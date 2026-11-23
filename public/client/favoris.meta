@@ -1,0 +1,16 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/client/layout,_N_T_/client/favoris/layout,_N_T_/client/favoris/page,_N_T_/client/favoris"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/client/favoris/__PAGE__",
+    "/client/favoris",
+    "/client",
+    "/_index",
+    "/_head"
+  ]
+}

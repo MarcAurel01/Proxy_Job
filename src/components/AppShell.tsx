@@ -1,0 +1,284 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  api,
+  clearToken,
+  captureUrlToken,
+  cacheMe,
+  getCachedMe,
+  clearCachedMe,
+} from "@/lib/api-client";
+import type { MeResponse, Space } from "@/lib/types";
+import { Avatar, Spinner } from "@/components/ui";
+import {
+  ArrowLeftRight,
+  Bell,
+  Briefcase,
+  Heart,
+  Home,
+  IdCard,
+  MessageCircle,
+  Search,
+  UserRound,
+  MapPin,
+} from "lucide-react";
+
+const SessionContext = createContext<{
+  me: MeResponse | null;
+  loading: boolean;
+  refresh: () => Promise<void>;
+  logout: () => Promise<void>;
+}>({
+  me: null,
+  loading: true,
+  refresh: async () => {},
+  logout: async () => {},
+});
+
+export function useSession() {
+  return useContext(SessionContext);
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  // Session initiale depuis le cache : l&apos;application s&apos;ouvre immédiatement,
+  // même si le réseau ou le stockage font défaut au premier chargement.
+  const [me, setMe] = useState<MeResponse | null>(() => getCachedMe());
+  const [loading, setLoading] = useState(true);
+
+  const refresh = useCallback(async () => {
+    try {
+      const data = await api<MeResponse>("/api/auth/me");
+      setMe(data);
+      cacheMe(data);
+    } catch {
+      const cached = getCachedMe();
+      if (cached) {
+        // Mode dégradé : le serveur est injoignable ou la session a expiré,
+        // on garde la session en cache pour ne pas bloquer l&apos;utilisateur.
+        setMe(cached);
+      } else {
+        setMe(null);
+        clearCachedMe();
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // Récupère un éventuel jeton passé via l&apos;URL (filet de sécurité après
+    // inscription), puis recharge la session depuis le serveur.
+    captureUrlToken();
+    refresh();
+  }, [refresh]);
+
+  const logout = useCallback(async () => {
+    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+    clearToken();
+    clearCachedMe();
+    setMe(null);
+    window.location.href = "/auth";
+  }, []);
+
+  return (
+    <SessionContext.Provider value={{ me, loading, refresh, logout }}>
+      {children}
+    </SessionContext.Provider>
+  );
+}
+
+function Logo({ dark = false }: { dark?: boolean }) {
+  return (
+    <span className="flex items-center gap-2">
+      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-artisan-400 shadow-sm">
+        <MapPin size={18} className="text-gray-900" />
+      </span>
+      <span className={`text-lg font-extrabold tracking-tight ${dark ? "text-white" : "text-gray-900"}`}>
+        Proxi<span className="text-client-600">Job</span>
+      </span>
+    </span>
+  );
+}
+
+function Shell({ space, title, children }: { space: Space; title?: string; children: ReactNode }) {
+  const { me, loading } = useSession();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (loading) return;
+    if (!me) {
+      router.replace("/auth");
+      return;
+    }
+    // Garde-fou : l&apos;espace demandé doit être activé pour cet utilisateur.
+    // Sinon, redirection vers l&apos;autre espace activé, ou vers les paramètres.
+    if (!me.spaces.includes(space)) {
+      const fallback = me.spaces.includes("client") ? "/client" : me.spaces.includes("artisan") ? "/artisan" : "/profil";
+      router.replace(fallback);
+    }
+  }, [loading, me, space, router]);
+
+  if (loading) {
+    return (
+      <div className="mx-auto min-h-screen max-w-md bg-gray-50">
+        <Spinner />
+      </div>
+    );
+  }
+  if (!me) return null;
+
+  const isClient = space === "client";
+  const active = isClient ? "text-client-600" : "text-artisan-600";
+  const fabBg = isClient ? "bg-client-600" : "bg-artisan-500";
+  const fabText = isClient ? "text-white" : "text-gray-900";
+
+  const clientNav = [
+    { href: "/client", label: "Accueil", icon: Home },
+    { href: "/messagerie", label: "Messages", icon: MessageCircle },
+    { href: "/client/favoris", label: "Favoris", icon: Heart },
+    { href: "/profil", label: "Profil", icon: UserRound },
+  ];
+  const artisanNav = [
+    { href: "/artisan", label: "Accueil", icon: Home },
+    { href: "/messagerie", label: "Messages", icon: MessageCircle },
+    { href: "/artisan/profil", label: "Profil pro", icon: IdCard },
+    { href: "/profil", label: "Compte", icon: UserRound },
+  ];
+  const nav = isClient ? clientNav : artisanNav;
+  // Bouton principal (icône seule) : bleu = Rechercher un artisan (client),
+  // jaune = Voir les demandes (artisan).
+  const fabHref = isClient ? "/client/recherche" : "/artisan/offres";
+  const FabIcon = isClient ? Search : Briefcase;
+
+  const otherSpace = isClient ? "artisan" : "client";
+  const otherLabel = isClient ? "Artisan" : "Client";
+
+  return (
+    <div className="mx-auto min-h-screen max-w-md bg-gray-50">
+      <header className="sticky top-0 z-40 border-b border-gray-100 bg-white/95 backdrop-blur">
+        <div className="flex items-center justify-between px-4 py-3">
+          <Link href={isClient ? "/client" : "/artisan"} className="flex items-center gap-2">
+            <Image
+              src="/images/proxijob-icon-2.png"
+              alt="ProxiJob"
+              width={32}
+              height={32}
+              className="rounded-lg ring-1 ring-gray-100"
+            />
+            <span className="text-lg font-extrabold tracking-tight text-gray-900">
+              Proxi<span className="text-client-600">Job</span>
+            </span>
+            {title && <span className="ml-1 text-sm font-semibold text-gray-400">/ {title}</span>}
+          </Link>
+          <div className="flex items-center gap-2">
+            {me.spaces.length > 1 && (
+              <Link
+                href={otherSpace === "client" ? "/client" : "/artisan"}
+                className={`flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-extrabold shadow-md ring-2 transition active:scale-95 ${
+                  isClient
+                    ? "bg-artisan-500 text-gray-900 ring-artisan-300 hover:bg-artisan-400"
+                    : "bg-client-600 text-white ring-client-300 hover:bg-client-500"
+                }`}
+                title={`Basculer en mode ${otherLabel}`}
+              >
+                <ArrowLeftRight size={15} strokeWidth={2.5} />
+                {otherLabel}
+              </Link>
+            )}
+            <Link href="/notifications" className="relative rounded-full p-1.5 text-gray-600 hover:bg-gray-100">
+              <Bell size={20} />
+              {me.counts.notifications > 0 && (
+                <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+              )}
+            </Link>
+            <Link href="/messagerie" className="relative rounded-full p-1.5 text-gray-600 hover:bg-gray-100">
+              <MessageCircle size={20} />
+              {me.counts.messages > 0 && (
+                <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+              )}
+            </Link>
+            <Link href="/profil" className="rounded-full">
+              <Avatar name={me.user.name} src={me.user.avatar} size="sm" />
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="px-4 pb-28 pt-4">{children}</main>
+
+      <nav className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md border-t border-gray-100 bg-white/95 backdrop-blur">
+        <div className="grid grid-cols-5 items-center px-2 pb-2 pt-1">
+          {nav.slice(0, 2).map((item) => (
+            <NavItem key={item.href} {...item} activeClass={active} pathname={pathname} />
+          ))}
+          <div className="flex justify-center">
+            <Link
+              href={fabHref}
+              className={`-mt-7 flex h-14 w-14 items-center justify-center rounded-2xl ${fabBg} ${fabText} shadow-lg ring-4 ring-white`}
+              aria-label={isClient ? "Rechercher un artisan" : "Voir les demandes"}
+            >
+              <FabIcon size={26} strokeWidth={2.5} />
+            </Link>
+          </div>
+          {nav.slice(2).map((item) => (
+            <NavItem key={item.href} {...item} activeClass={active} pathname={pathname} />
+          ))}
+        </div>
+      </nav>
+    </div>
+  );
+}
+
+function NavItem({
+  href,
+  label,
+  icon: Icon,
+  activeClass,
+  pathname,
+}: {
+  href: string;
+  label: string;
+  icon: typeof Home;
+  activeClass: string;
+  pathname: string;
+}) {
+  const active = pathname === href || (href !== "/profil" && pathname.startsWith(href));
+  return (
+    <Link href={href} className="flex flex-col items-center gap-0.5 py-1">
+      <Icon size={22} className={active ? activeClass : "text-gray-400"} />
+      <span className={`text-[10px] font-semibold ${active ? activeClass : "text-gray-400"}`}>{label}</span>
+    </Link>
+  );
+}
+
+export default function AppShell({
+  space,
+  title,
+  children,
+}: {
+  space: Space;
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <SessionProvider>
+      <Shell space={space} title={title}>
+        {children}
+      </Shell>
+    </SessionProvider>
+  );
+}
+
+export { Logo };

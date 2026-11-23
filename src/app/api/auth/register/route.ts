@@ -1,0 +1,54 @@
+import { NextRequest } from "next/server";
+import { db } from "@/db";
+import { users } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import bcrypt from "bcryptjs";
+import { createSession, publicUser } from "@/lib/auth";
+import { activateSpace, activateArtisanSpace } from "@/lib/spaces";
+import type { Space } from "@/lib/types";
+
+type SignupRole = "client" | "artisan" | "both";
+
+export async function POST(req: NextRequest) {
+  const body = await req.json().catch(() => ({}));
+  const { email, phone, password, name, role, activity } = body ?? {};
+  if (!email || !password || !name || !role) {
+    return Response.json({ error: "Veuillez remplir tous les champs obligatoires." }, { status: 400 });
+  }
+  if (String(password).length < 6) {
+    return Response.json({ error: "Le mot de passe doit contenir au moins 6 caractères." }, { status: 400 });
+  }
+  if (!["client", "artisan", "both"].includes(role)) {
+    return Response.json({ error: "Choix invalide." }, { status: 400 });
+  }
+  const normalized = String(email).toLowerCase().trim();
+  const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, normalized)).limit(1);
+  if (existing.length > 0) {
+    return Response.json({ error: "Un compte existe déjà avec cet email." }, { status: 409 });
+  }
+  const hash = await bcrypt.hash(String(password), 10);
+  const [user] = await db
+    .insert(users)
+    .values({
+      email: normalized,
+      phone: String(phone ?? ""),
+      passwordHash: hash,
+      name: String(name).trim(),
+    })
+    .returning();
+
+  // Le choix d'inscription active les espaces correspondants (client et/ou artisan).
+  const signupRole = role as SignupRole;
+  const spaces: Space[] = [];
+  if (signupRole === "client" || signupRole === "both") {
+    await activateSpace(user.id, "client");
+    spaces.push("client");
+  }
+  if (signupRole === "artisan" || signupRole === "both") {
+    await activateArtisanSpace(user.id, { activity: activity ? String(activity) : "Bricolage" });
+    spaces.push("artisan");
+  }
+
+  const token = await createSession(user.id);
+  return Response.json({ user: publicUser(user), token, spaces });
+}

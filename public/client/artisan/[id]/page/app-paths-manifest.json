@@ -1,0 +1,3 @@
+{
+  "/client/artisan/[id]/page": "app/client/artisan/[id]/page.js"
+}

@@ -1,0 +1,115 @@
+export type Space = "client" | "artisan";
+
+export type MeUser = {
+  id: string;
+  email: string;
+  phone: string;
+  name: string;
+  bio: string | null;
+  avatar: string | null;
+  city: string | null;
+  lat: number | null;
+  lng: number | null;
+  emailVerified: boolean;
+  phoneVerified: boolean;
+  createdAt: string;
+};
+
+export type MeArtisan = {
+  id: string;
+  userId: string;
+  activity: string;
+  entityType: "particulier" | "entreprise";
+  companyName: string | null;
+  description: string | null;
+  skills: string[];
+  availability: { days: string[]; hours: string };
+  views: number;
+  completedJobs: number;
+  createdAt: string;
+};
+
+export type MeResponse = {
+  user: MeUser;
+  /** Espaces activés pour cet utilisateur (ex. ["client"] ou ["client","artisan"]). */
+  spaces: Space[];
+  artisanProfile: MeArtisan | null;
+  counts: { notifications: number; messages: number; favorites: number };
+};
+
+export type AuthResult = {
+  user: MeUser;
+  token: string;
+  spaces: Space[];
+};
+
+export type ArtisanListItem = {
+  id: string;
+  name: string;
+  avatar: string | null;
+  activity: string;
+  entityType: "particulier" | "entreprise";
+  companyName: string | null;
+  description: string | null;
+  skills: string[];
+  city: string | null;
+  lat: number | null;
+  lng: number | null;
+  distanceKm: number;
+  rating: number;
+  reviewCount: number;
+  completedJobs: number;
+  views: number;
+  isFavorite: boolean;
+  availability: { days: string[]; hours: string };
+};
+
+export type ReviewItem = {
+  id: string;
+  clientId: string;
+  clientName: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+};
+
+export type OfferItem = {
+  id: string;
+  clientId: string;
+  clientName: string;
+  title: string;
+  description: string;
+  category: string;
+  budget: number | null;
+  urgent: boolean;
+  status: "open" | "in_progress" | "completed" | "cancelled";
+  lat: number | null;
+  lng: number | null;
+  imageUrl: string | null;
+  distanceKm: number | null;
+  proposalCount: number;
+  myProposal?: { id: string; price: number | null; status: string } | null;
+  proposals?: ProposalItem[];
+  createdAt: string;
+};
+
+export type ProposalItem = {
+  id: string;
+  offerId: string;
+  artisanId: string;
+  artisanName: string;
+  activity: string;
+  message: string | null;
+  price: number | null;
+  status: "pending" | "accepted" | "declined";
+  createdAt: string;
+};
+
+export type Conversation = {
+  otherId: string;
+  otherName: string;
+  otherAvatar: string | null;
+  lastContent: string;
+  lastAt: string;
+  unread: number;
+};

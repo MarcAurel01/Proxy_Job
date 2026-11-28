@@ -180,23 +180,33 @@ export async function loginFirebase(email: string, password: string): Promise<Au
   };
 }
 
-// ── Connexion via Google (Google Sign-In) ─────────────────────
+// ── Connexion & Inscription via Google (Google Sign-In) ─────────
 export async function loginWithGoogleFirebase(): Promise<AuthResult> {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
-  
+
   const userCredential = await signInWithPopup(auth, provider);
   const fbUser = userCredential.user;
   const token = await fbUser.getIdToken();
 
   const userRef = doc(firestore, "users", fbUser.uid);
   const userSnap = await getDoc(userRef);
+
   let userDoc: UserDoc;
+  let isNewUser = false;
+  let needsProfileCompletion = false;
 
   if (userSnap.exists()) {
     userDoc = userSnap.data() as UserDoc;
+    // Si l'utilisateur n'a pas de numéro de téléphone ou n'a pas configuré ses espaces
+    if (!userDoc.phone || !userDoc.spaces || userDoc.spaces.length === 0) {
+      needsProfileCompletion = true;
+    }
   } else {
-    // Premier login Google : initialisation du document utilisateur
+    // Premier login Google : nouvel utilisateur
+    isNewUser = true;
+    needsProfileCompletion = true;
+    const now = new Date().toISOString();
     userDoc = {
       id: fbUser.uid,
       email: fbUser.email || "",
@@ -209,22 +219,94 @@ export async function loginWithGoogleFirebase(): Promise<AuthResult> {
       lng: DEFAULT_LOCATION.lng,
       emailVerified: fbUser.emailVerified,
       phoneVerified: !!fbUser.phoneNumber,
-      spaces: ["client"],
-      createdAt: new Date().toISOString(),
+      spaces: [],
+      createdAt: now,
     };
     await setDoc(userRef, userDoc);
   }
 
   // Présence en temps réel
-  await set(ref(rtdb, `presence/${fbUser.uid}`), {
-    online: true,
-    lastSeen: Date.now(),
-  });
+  try {
+    await set(ref(rtdb, `presence/${fbUser.uid}`), {
+      online: true,
+      lastSeen: Date.now(),
+    });
+  } catch {}
 
   return {
     user: userDoc,
     token,
-    spaces: userDoc.spaces || ["client"],
+    spaces: userDoc.spaces || [],
+    isNewUser,
+    needsProfileCompletion,
+  };
+}
+
+// ── Compléter le profil utilisateur (ex: post Google Sign-In) ──
+export async function completeGoogleProfileFirebase(params: {
+  role: "client" | "artisan" | "both";
+  phone: string;
+  name?: string;
+  activity?: string;
+  entityType?: "particulier" | "entreprise";
+  companyName?: string;
+}): Promise<AuthResult> {
+  const fbUser = auth.currentUser;
+  if (!fbUser) throw new Error("Aucun utilisateur connecté.");
+
+  const token = await fbUser.getIdToken();
+  const spaces: Space[] = [];
+  if (params.role === "client" || params.role === "both") spaces.push("client");
+  if (params.role === "artisan" || params.role === "both") spaces.push("artisan");
+
+  const userRef = doc(firestore, "users", fbUser.uid);
+  const userSnap = await getDoc(userRef);
+  const existing = userSnap.exists() ? (userSnap.data() as UserDoc) : null;
+
+  const now = new Date().toISOString();
+  const updatedUser: UserDoc = {
+    id: fbUser.uid,
+    email: existing?.email || fbUser.email || "",
+    name: params.name?.trim() || existing?.name || fbUser.displayName || "Utilisateur",
+    phone: params.phone.trim(),
+    bio: existing?.bio || "",
+    avatar: existing?.avatar || fbUser.photoURL || "",
+    city: existing?.city || "Paris",
+    lat: existing?.lat ?? DEFAULT_LOCATION.lat,
+    lng: existing?.lng ?? DEFAULT_LOCATION.lng,
+    emailVerified: fbUser.emailVerified,
+    phoneVerified: !!params.phone.trim(),
+    spaces,
+    createdAt: existing?.createdAt || now,
+  };
+
+  await setDoc(userRef, updatedUser, { merge: true });
+
+  // Si artisan demandé, créer ou mettre à jour le profil artisan
+  if (spaces.includes("artisan")) {
+    const artisanRef = doc(firestore, "artisanProfiles", fbUser.uid);
+    const artisanDoc: ArtisanProfileDoc = {
+      id: fbUser.uid,
+      userId: fbUser.uid,
+      activity: params.activity || "Bricolage",
+      entityType: params.entityType || "particulier",
+      companyName: params.companyName?.trim() || "",
+      description: "",
+      skills: [],
+      availability: { days: ["Lun", "Mar", "Mer", "Jeu", "Ven"], hours: "9h - 18h" },
+      views: 0,
+      completedJobs: 0,
+      createdAt: now,
+    };
+    await setDoc(artisanRef, artisanDoc, { merge: true });
+  }
+
+  return {
+    user: updatedUser,
+    token,
+    spaces,
+    isNewUser: false,
+    needsProfileCompletion: false,
   };
 }
 

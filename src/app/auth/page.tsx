@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, setToken, getToken, cacheMe } from "@/lib/api-client";
-import { registerFirebase, loginFirebase, loginWithGoogleFirebase } from "@/lib/firebase-service";
+import { registerFirebase, loginFirebase, loginWithGoogleFirebase, completeGoogleProfileFirebase } from "@/lib/firebase-service";
 import { AUTRES, CATEGORIES } from "@/lib/constants";
 import type { AuthResult, MeUser, Space } from "@/lib/types";
 import {
@@ -40,6 +40,9 @@ export default function AuthPage() {
   const [showPwd, setShowPwd] = useState(false);
   const [forgot, setForgot] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+
+  const [googleUserPending, setGoogleUserPending] = useState<MeUser | null>(null);
+  const [isGoogleCompletion, setIsGoogleCompletion] = useState(false);
 
   const [form, setForm] = useState({
     name: "",
@@ -127,6 +130,24 @@ export default function AuthPage() {
     try {
       const res = await loginWithGoogleFirebase();
       setToken(res.token);
+
+      // Si le profil nécessite d'être complété (nouveau compte Google ou compte sans rôle/téléphone)
+      if (res.needsProfileCompletion || !res.user.phone || !res.spaces || res.spaces.length === 0) {
+        setGoogleUserPending(res.user);
+        setIsGoogleCompletion(true);
+        setMode("signup");
+        setStep(1); // Étape 1 : choix du rôle (Client, Artisan, ou les deux)
+        setForm((prev) => ({
+          ...prev,
+          name: res.user.name || prev.name,
+          email: res.user.email || prev.email,
+          phone: res.user.phone || "",
+        }));
+        setGoogleLoading(false);
+        return;
+      }
+
+      // Utilisateur existant avec profil complet
       cacheMe({
         user: res.user,
         spaces: res.spaces,
@@ -152,6 +173,50 @@ export default function AuthPage() {
         setError(err.message || "Échec de la connexion avec Google. Veuillez réessayer.");
       }
       setGoogleLoading(false);
+    }
+  }
+
+  async function submitGoogleCompletion() {
+    setError("");
+    if (!form.name.trim()) {
+      setError("Le nom complet est requis.");
+      return;
+    }
+    if (!form.phone.trim()) {
+      setError("Le numéro de téléphone est obligatoire pour finaliser votre compte.");
+      return;
+    }
+
+    const resolvedActivity =
+      form.activity === AUTRES ? form.customActivity.trim() : form.activity;
+    if (role !== "client" && form.activity === AUTRES && !resolvedActivity) {
+      setError("Précisez votre activité dans le champ prévu.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await completeGoogleProfileFirebase({
+        role,
+        phone: form.phone,
+        name: form.name,
+        activity: resolvedActivity,
+        entityType: form.entityType as "particulier" | "entreprise",
+        companyName: form.companyName,
+      });
+
+      setToken(res.token);
+      cacheMe({
+        user: res.user,
+        spaces: res.spaces,
+        artisanProfile: null,
+        counts: { notifications: 0, messages: 0, favorites: 0 },
+      });
+      setRegisteredSpaces(res.spaces);
+      goHome(res.spaces);
+    } catch (e) {
+      setError((e as Error).message);
+      setLoading(false);
     }
   }
 
@@ -353,36 +418,106 @@ export default function AuthPage() {
             </div>
 
             {step === 1 && (
-              <div className="space-y-3">
-                <p className="text-sm font-semibold text-gray-600">Comment souhaitez-vous utiliser ProxiJob ?</p>
-                {ROLE_CARDS.map((c) => (
+              <div className="space-y-4">
+                {!isGoogleCompletion && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={submitGoogle}
+                      disabled={loading || googleLoading}
+                      className="flex w-full items-center justify-center gap-3 rounded-2xl border-2 border-gray-200 bg-white px-6 py-3.5 font-bold text-gray-700 shadow-sm transition hover:bg-gray-50 active:scale-95 disabled:opacity-60"
+                    >
+                      {googleLoading ? (
+                        <span className="flex items-center gap-2 text-sm text-gray-600">
+                          <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-client-600 border-t-transparent" />
+                          Connexion Google en cours…
+                        </span>
+                      ) : (
+                        <>
+                          <svg className="h-5 w-5" viewBox="0 0 24 24">
+                            <path
+                              fill="#4285F4"
+                              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                            />
+                            <path
+                              fill="#34A853"
+                              d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z"
+                            />
+                            <path
+                              fill="#FBBC05"
+                              d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
+                            />
+                            <path
+                              fill="#EA4335"
+                              d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
+                            />
+                          </svg>
+                          <span>S&apos;inscrire avec Google</span>
+                        </>
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-3">
+                      <span className="h-px flex-1 bg-gray-200" />
+                      <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">ou avec un email</span>
+                      <span className="h-px flex-1 bg-gray-200" />
+                    </div>
+                  </>
+                )}
+
+                {isGoogleCompletion && (
+                  <div className="rounded-2xl border border-client-100 bg-client-50/60 p-4">
+                    <p className="text-xs font-semibold text-client-800">
+                      Compte Google authentifié : <strong>{form.email}</strong>
+                    </p>
+                    <p className="mt-1 text-xs text-client-600">
+                      Choisissez comment vous souhaitez utiliser ProxiJob pour finaliser votre inscription.
+                    </p>
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  <p className="text-sm font-semibold text-gray-600">Comment souhaitez-vous utiliser ProxiJob ?</p>
+                  {ROLE_CARDS.map((c) => (
+                    <button
+                      key={c.role}
+                      onClick={() => setRole(c.role)}
+                      className={`flex w-full items-center gap-4 rounded-2xl border-2 p-4 text-left transition active:scale-95 ${
+                        role === c.role ? `${c.style} border-transparent ring-2 ring-client-500` : "border-gray-100 bg-white"
+                      }`}
+                    >
+                      <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${c.iconStyle}`}>
+                        <c.icon size={22} />
+                      </span>
+                      <span>
+                        <span className="block font-bold text-gray-900">{c.title}</span>
+                        <span className="block text-xs text-gray-500">{c.desc}</span>
+                      </span>
+                    </button>
+                  ))}
                   <button
-                    key={c.role}
-                    onClick={() => setRole(c.role)}
-                    className={`flex w-full items-center gap-4 rounded-2xl border-2 p-4 text-left transition active:scale-95 ${
-                      role === c.role ? `${c.style} border-transparent ring-2 ring-client-500` : "border-gray-100 bg-white"
-                    }`}
+                    onClick={() => setStep(2)}
+                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-4 font-bold text-white shadow-md transition active:scale-95"
                   >
-                    <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${c.iconStyle}`}>
-                      <c.icon size={22} />
-                    </span>
-                    <span>
-                      <span className="block font-bold text-gray-900">{c.title}</span>
-                      <span className="block text-xs text-gray-500">{c.desc}</span>
-                    </span>
+                    Continuer <ArrowRight size={18} />
                   </button>
-                ))}
-                <button
-                  onClick={() => setStep(2)}
-                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-4 font-bold text-white shadow-md transition active:scale-95"
-                >
-                  Continuer <ArrowRight size={18} />
-                </button>
+                </div>
               </div>
             )}
 
             {step === 2 && (
               <div className="space-y-4">
+                {isGoogleCompletion && (
+                  <div className="rounded-2xl border border-green-200 bg-green-50 p-4">
+                    <p className="text-xs font-bold text-green-800">
+                      ✓ Authentification Google réussie
+                    </p>
+                    <p className="mt-1 text-xs text-green-700">
+                      Veuillez renseigner votre numéro de téléphone pour finaliser votre inscription.
+                    </p>
+                  </div>
+                )}
+
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-gray-700">Nom complet</label>
                   <input
@@ -396,15 +531,18 @@ export default function AuthPage() {
                   <div>
                     <label className="mb-1.5 block text-sm font-semibold text-gray-700">Email</label>
                     <input
-                      className={inputCls}
+                      className={`${inputCls} ${isGoogleCompletion ? "bg-gray-100 text-gray-500 cursor-not-allowed" : ""}`}
                       type="email"
                       placeholder="vous@exemple.fr"
                       value={form.email}
+                      disabled={isGoogleCompletion}
                       onChange={(e) => setForm({ ...form, email: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-gray-700">Téléphone</label>
+                    <label className="mb-1.5 block text-sm font-semibold text-gray-700">
+                      Téléphone {isGoogleCompletion && <span className="text-red-500">*</span>}
+                    </label>
                     <input
                       className={inputCls}
                       placeholder="06 12 34 56 78"
@@ -413,25 +551,28 @@ export default function AuthPage() {
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-semibold text-gray-700">Mot de passe</label>
-                  <div className="relative">
-                    <input
-                      className={inputCls}
-                      type={showPwd ? "text" : "password"}
-                      placeholder="6 caractères minimum"
-                      value={form.password}
-                      onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPwd(!showPwd)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
-                    >
-                      {showPwd ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
+
+                {!isGoogleCompletion && (
+                  <div>
+                    <label className="mb-1.5 block text-sm font-semibold text-gray-700">Mot de passe</label>
+                    <div className="relative">
+                      <input
+                        className={inputCls}
+                        type={showPwd ? "text" : "password"}
+                        placeholder="6 caractères minimum"
+                        value={form.password}
+                        onChange={(e) => setForm({ ...form, password: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPwd(!showPwd)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                      >
+                        {showPwd ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {role !== "client" && (
                   <>
@@ -504,11 +645,18 @@ export default function AuthPage() {
                     Retour
                   </button>
                   <button
-                    onClick={submitRegister}
+                    onClick={isGoogleCompletion ? submitGoogleCompletion : submitRegister}
                     disabled={loading}
                     className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-4 font-bold text-white shadow-md transition active:scale-95 disabled:opacity-60"
                   >
-                    {loading ? "Création…" : "Créer mon compte"} <ArrowRight size={18} />
+                    {loading
+                      ? isGoogleCompletion
+                        ? "Enregistrement…"
+                        : "Création…"
+                      : isGoogleCompletion
+                      ? "Finaliser mon inscription"
+                      : "Créer mon compte"}{" "}
+                    <ArrowRight size={18} />
                   </button>
                 </div>
               </div>

@@ -41,6 +41,8 @@ export type AuthResult = {
   user: MeUser;
   token: string;
   spaces: Space[];
+  isNewUser?: boolean;
+  needsProfileCompletion?: boolean;
 };
 
 export type ArtisanListItem = {

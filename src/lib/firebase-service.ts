@@ -1,6 +1,8 @@
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
   signOut,
   onAuthStateChanged,
   type User as FirebaseUser,
@@ -166,6 +168,54 @@ export async function loginFirebase(email: string, password: string): Promise<Au
   }
 
   // Marquer l'utilisateur en ligne dans la Realtime Database
+  await set(ref(rtdb, `presence/${fbUser.uid}`), {
+    online: true,
+    lastSeen: Date.now(),
+  });
+
+  return {
+    user: userDoc,
+    token,
+    spaces: userDoc.spaces || ["client"],
+  };
+}
+
+// ── Connexion via Google (Google Sign-In) ─────────────────────
+export async function loginWithGoogleFirebase(): Promise<AuthResult> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  
+  const userCredential = await signInWithPopup(auth, provider);
+  const fbUser = userCredential.user;
+  const token = await fbUser.getIdToken();
+
+  const userRef = doc(firestore, "users", fbUser.uid);
+  const userSnap = await getDoc(userRef);
+  let userDoc: UserDoc;
+
+  if (userSnap.exists()) {
+    userDoc = userSnap.data() as UserDoc;
+  } else {
+    // Premier login Google : initialisation du document utilisateur
+    userDoc = {
+      id: fbUser.uid,
+      email: fbUser.email || "",
+      name: fbUser.displayName || fbUser.email?.split("@")[0] || "Utilisateur",
+      phone: fbUser.phoneNumber || "",
+      bio: "",
+      avatar: fbUser.photoURL || "",
+      city: "Paris",
+      lat: DEFAULT_LOCATION.lat,
+      lng: DEFAULT_LOCATION.lng,
+      emailVerified: fbUser.emailVerified,
+      phoneVerified: !!fbUser.phoneNumber,
+      spaces: ["client"],
+      createdAt: new Date().toISOString(),
+    };
+    await setDoc(userRef, userDoc);
+  }
+
+  // Présence en temps réel
   await set(ref(rtdb, `presence/${fbUser.uid}`), {
     online: true,
     lastSeen: Date.now(),

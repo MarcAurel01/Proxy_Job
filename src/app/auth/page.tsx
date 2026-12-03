@@ -3,18 +3,17 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api, setToken, getToken, cacheMe } from "@/lib/api-client";
+import { setToken, getToken, cacheMe } from "@/lib/api-client";
 import { registerFirebase, loginFirebase, loginWithGoogleFirebase, completeGoogleProfileFirebase } from "@/lib/firebase-service";
+import { validateEmail, validatePhone } from "@/lib/validation";
 import { AUTRES, CATEGORIES } from "@/lib/constants";
-import type { AuthResult, MeUser, Space } from "@/lib/types";
+import type { MeUser, Space } from "@/lib/types";
 import {
   ArrowLeft,
   ArrowRight,
   Home,
   Wrench,
   Users,
-  Mail,
-  Phone,
   ShieldCheck,
   CheckCircle2,
   Eye,
@@ -54,12 +53,6 @@ export default function AuthPage() {
     entityType: "particulier",
     companyName: "",
   });
-  const [emailCode, setEmailCode] = useState("");
-  const [phoneCode, setPhoneCode] = useState("");
-  const [emailSent, setEmailSent] = useState(false);
-  const [phoneSent, setPhoneSent] = useState(false);
-  const [devCode, setDevCode] = useState<{ email?: string; phone?: string }>({});
-  const [sending, setSending] = useState<"email" | "phone" | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [registeredSpaces, setRegisteredSpaces] = useState<Space[]>([]);
   const [login, setLogin] = useState({ email: "", password: "" });
@@ -71,7 +64,7 @@ export default function AuthPage() {
 
   /**
    * Après inscription/connexion, on redirige vers le premier espace activé
-   * (Client prioritaire s&apos;il est activé, sinon Artisan).
+   * (Client prioritaire s'il est activé, sinon Artisan).
    */
   const goHome = (spaces: Space[]) => {
     const home = spaces.includes("client") ? "/client" : "/artisan";
@@ -85,17 +78,27 @@ export default function AuthPage() {
 
   async function submitRegister() {
     setError("");
-    if (!form.name || !form.email || !form.phone || !form.password) {
-      setError("Veuillez remplir tous les champs.");
+    if (!form.name.trim()) {
+      setError("Veuillez saisir votre nom complet.");
       return;
     }
-    if (form.password.length < 6) {
+    const emailCheck = validateEmail(form.email);
+    if (!emailCheck.ok) {
+      setError(emailCheck.error);
+      return;
+    }
+    const phoneCheck = validatePhone(form.phone);
+    if (!phoneCheck.ok) {
+      setError(phoneCheck.error);
+      return;
+    }
+    if (!form.password || form.password.length < 6) {
       setError("Le mot de passe doit contenir au moins 6 caractères.");
       return;
     }
     const resolvedActivity =
       form.activity === AUTRES ? form.customActivity.trim() : form.activity;
-    if (form.activity === AUTRES && !resolvedActivity) {
+    if (role !== "client" && form.activity === AUTRES && !resolvedActivity) {
       setError("Précisez votre activité dans le champ prévu.");
       return;
     }
@@ -103,11 +106,13 @@ export default function AuthPage() {
     try {
       const res = await registerFirebase({
         name: form.name,
-        email: form.email,
-        phone: form.phone,
+        email: emailCheck.value,
+        phone: phoneCheck.value,
         password: form.password,
         role,
         activity: resolvedActivity,
+        entityType: form.entityType as "particulier" | "entreprise",
+        companyName: form.companyName,
       });
       setToken(res.token);
       cacheMe({
@@ -117,7 +122,8 @@ export default function AuthPage() {
         counts: { notifications: 0, messages: 0, favorites: 0 },
       });
       setRegisteredSpaces(res.spaces);
-      goHome(res.spaces);
+      setLoading(false);
+      setStep(3);
     } catch (e) {
       setError((e as Error).message);
       setLoading(false);
@@ -182,8 +188,9 @@ export default function AuthPage() {
       setError("Le nom complet est requis.");
       return;
     }
-    if (!form.phone.trim()) {
-      setError("Le numéro de téléphone est obligatoire pour finaliser votre compte.");
+    const phoneCheck = validatePhone(form.phone);
+    if (!phoneCheck.ok) {
+      setError(phoneCheck.error);
       return;
     }
 
@@ -198,7 +205,7 @@ export default function AuthPage() {
     try {
       const res = await completeGoogleProfileFirebase({
         role,
-        phone: form.phone,
+        phone: phoneCheck.value,
         name: form.name,
         activity: resolvedActivity,
         entityType: form.entityType as "particulier" | "entreprise",
@@ -213,7 +220,8 @@ export default function AuthPage() {
         counts: { notifications: 0, messages: 0, favorites: 0 },
       });
       setRegisteredSpaces(res.spaces);
-      goHome(res.spaces);
+      setLoading(false);
+      setStep(3);
     } catch (e) {
       setError((e as Error).message);
       setLoading(false);
@@ -222,13 +230,18 @@ export default function AuthPage() {
 
   async function submitLogin() {
     setError("");
-    if (!login.email || !login.password) {
+    const emailCheck = validateEmail(login.email);
+    if (!emailCheck.ok) {
+      setError(emailCheck.error);
+      return;
+    }
+    if (!login.password) {
       setError("Email et mot de passe requis.");
       return;
     }
     setLoading(true);
     try {
-      const res = await loginFirebase(login.email, login.password);
+      const res = await loginFirebase(emailCheck.value, login.password);
       setToken(res.token);
       cacheMe({
         user: res.user,
@@ -240,45 +253,6 @@ export default function AuthPage() {
     } catch (e) {
       setError((e as Error).message);
       setLoading(false);
-    }
-  }
-
-  async function submitVerify() {
-    setError("");
-    if (!emailCode && !phoneCode) {
-      setError("Saisissez au moins un code reçu.");
-      return;
-    }
-    setLoading(true);
-    try {
-      await api("/api/auth/verify", { method: "POST", body: JSON.stringify({ emailCode, phoneCode }) });
-      setStep(4);
-      setLoading(false);
-    } catch (e) {
-      setError((e as Error).message);
-      setLoading(false);
-    }
-  }
-
-  async function sendCode(channel: "email" | "phone") {
-    setError("");
-    setSending(channel);
-    try {
-      const res = await api<{ ok: boolean; code?: string }>(`/api/auth/otp`, {
-        method: "POST",
-        body: JSON.stringify({ channel }),
-      });
-      if (channel === "email") {
-        setEmailSent(true);
-        if (res.code) setDevCode((d) => ({ ...d, email: res.code }));
-      } else {
-        setPhoneSent(true);
-        if (res.code) setDevCode((d) => ({ ...d, phone: res.code }));
-      }
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSending(null);
     }
   }
 
@@ -409,7 +383,7 @@ export default function AuthPage() {
         ) : (
           <div>
             <div className="mb-6 flex items-center justify-center gap-1.5">
-              {[1, 2, 3, 4].map((s) => (
+              {[1, 2, 3].map((s) => (
                 <span
                   key={s}
                   className={`h-1.5 rounded-full transition-all ${s === step ? "w-6 bg-client-600" : "w-3 bg-gray-200"}`}
@@ -527,12 +501,13 @@ export default function AuthPage() {
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-sm font-semibold text-gray-700">Email</label>
                     <input
                       className={`${inputCls} ${isGoogleCompletion ? "bg-gray-100 text-gray-500 cursor-not-allowed" : ""}`}
                       type="email"
+                      autoComplete="email"
                       placeholder="vous@exemple.fr"
                       value={form.email}
                       disabled={isGoogleCompletion}
@@ -545,7 +520,9 @@ export default function AuthPage() {
                     </label>
                     <input
                       className={inputCls}
-                      placeholder="06 12 34 56 78"
+                      type="tel"
+                      autoComplete="tel"
+                      placeholder="06 45 78 90 12"
                       value={form.phone}
                       onChange={(e) => setForm({ ...form, phone: e.target.value })}
                     />
@@ -664,97 +641,17 @@ export default function AuthPage() {
 
             {step === 3 && (
               <div className="space-y-4">
-                <p className="text-sm leading-relaxed text-gray-600">
-                  Pour votre sécurité, vérifions votre <strong>adresse email</strong> et votre{" "}
-                  <strong>numéro de téléphone</strong>.
-                </p>
-
-                <div className="rounded-2xl border border-gray-100 bg-white p-4">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-client-50 text-client-600">
-                      <Mail size={18} />
-                    </span>
-                    <div className="flex-1">
-                      <p className="text-sm font-bold text-gray-900">Email</p>
-                      <p className="text-xs text-gray-400">{form.email || "votre email"}</p>
-                    </div>
-                    <button
-                      onClick={() => sendCode("email")}
-                      disabled={sending === "email"}
-                      className={`rounded-xl px-3 py-2 text-xs font-bold ${
-                        emailSent ? "bg-green-100 text-green-700" : "bg-client-600 text-white"
-                      } disabled:opacity-60`}
-                    >
-                      {sending === "email" ? "Envoi…" : emailSent ? "Renvoyer" : "Envoyer le code"}
-                    </button>
-                  </div>
-                  {emailSent && (
-                    <input
-                      className={`${inputCls} mt-3 text-center text-lg font-bold tracking-[0.5em]`}
-                      placeholder="______"
-                      maxLength={6}
-                      value={emailCode}
-                      onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, ""))}
-                    />
-                  )}
-                  {devCode.email && (
-                    <p className="mt-2 rounded-lg bg-client-50 px-3 py-1.5 text-center text-xs font-bold text-client-700">
-                      (Développement) Code email : {devCode.email}
-                    </p>
-                  )}
-                </div>
-
-                <div className="rounded-2xl border border-gray-100 bg-white p-4">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-artisan-100 text-artisan-600">
-                      <Phone size={18} />
-                    </span>
-                    <div className="flex-1">
-                      <p className="text-sm font-bold text-gray-900">Téléphone</p>
-                      <p className="text-xs text-gray-400">{form.phone || "votre numéro"}</p>
-                    </div>
-                    <button
-                      onClick={() => sendCode("phone")}
-                      disabled={sending === "phone"}
-                      className={`rounded-xl px-3 py-2 text-xs font-bold ${
-                        phoneSent ? "bg-green-100 text-green-700" : "bg-artisan-500 text-gray-900"
-                      } disabled:opacity-60`}
-                    >
-                      {sending === "phone" ? "Envoi…" : phoneSent ? "Renvoyer" : "Envoyer le code"}
-                    </button>
-                  </div>
-                  {phoneSent && (
-                    <input
-                      className={`${inputCls} mt-3 text-center text-lg font-bold tracking-[0.5em]`}
-                      placeholder="______"
-                      maxLength={6}
-                      value={phoneCode}
-                      onChange={(e) => setPhoneCode(e.target.value.replace(/\D/g, ""))}
-                    />
-                  )}
-                  {devCode.phone && (
-                    <p className="mt-2 rounded-lg bg-artisan-50 px-3 py-1.5 text-center text-xs font-bold text-artisan-600">
-                      (Développement) Code SMS : {devCode.phone}
-                    </p>
-                  )}
-                </div>
-
-                {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
-                <button
-                  onClick={submitVerify}
-                  disabled={loading}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-4 font-bold text-white shadow-md transition active:scale-95 disabled:opacity-60"
-                >
-                  {loading ? "Vérification…" : "Vérifier mon compte"} <CheckCircle2 size={18} />
-                </button>
-              </div>
-            )}
-
-            {step === 4 && (
-              <div className="space-y-4">
                 <div className="rounded-2xl bg-green-50 p-4 text-center">
                   <CheckCircle2 size={36} className="mx-auto text-green-600" />
-                  <p className="mt-2 font-bold text-green-800">Compte vérifié !</p>
+                  <p className="mt-2 font-bold text-green-800">Compte créé !</p>
+                  {!isGoogleCompletion && (
+                    <p className="mt-1 text-xs text-green-700">
+                      Un email de vérification a été envoyé à <strong>{form.email}</strong>.
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs text-gray-600">
+                    Numéro enregistré : <strong>{form.phone}</strong> (vérification SMS en attente).
+                  </p>
                 </div>
                 <div className="rounded-2xl border border-gray-100 bg-white p-4">
                   <div className="flex items-start gap-3">

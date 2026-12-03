@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { createSession, publicUser } from "@/lib/auth";
 import { activateSpace, activateArtisanSpace } from "@/lib/spaces";
+import { validateEmail, validatePhone } from "@/lib/validation";
 import type { Space } from "@/lib/types";
 
 type SignupRole = "client" | "artisan" | "both";
@@ -12,8 +13,16 @@ type SignupRole = "client" | "artisan" | "both";
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const { email, phone, password, name, role, activity } = body ?? {};
-  if (!email || !password || !name || !role) {
+  if (!email || !phone || !password || !name || !role) {
     return Response.json({ error: "Veuillez remplir tous les champs obligatoires." }, { status: 400 });
+  }
+  const emailCheck = validateEmail(String(email));
+  if (!emailCheck.ok) {
+    return Response.json({ error: emailCheck.error }, { status: 400 });
+  }
+  const phoneCheck = validatePhone(String(phone));
+  if (!phoneCheck.ok) {
+    return Response.json({ error: phoneCheck.error }, { status: 400 });
   }
   if (String(password).length < 6) {
     return Response.json({ error: "Le mot de passe doit contenir au moins 6 caractères." }, { status: 400 });
@@ -21,7 +30,7 @@ export async function POST(req: NextRequest) {
   if (!["client", "artisan", "both"].includes(role)) {
     return Response.json({ error: "Choix invalide." }, { status: 400 });
   }
-  const normalized = String(email).toLowerCase().trim();
+  const normalized = emailCheck.value;
   const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, normalized)).limit(1);
   if (existing.length > 0) {
     return Response.json({ error: "Un compte existe déjà avec cet email." }, { status: 409 });
@@ -31,7 +40,7 @@ export async function POST(req: NextRequest) {
     .insert(users)
     .values({
       email: normalized,
-      phone: String(phone ?? ""),
+      phone: phoneCheck.value,
       passwordHash: hash,
       name: String(name).trim(),
     })

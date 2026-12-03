@@ -3,16 +3,24 @@ import { getFirestore, type Firestore } from "firebase/firestore";
 import { getDatabase, type Database } from "firebase/database";
 import { getAuth, type Auth } from "firebase/auth";
 
+// Les valeurs sont chargées depuis .env.local (jamais committées en clair dans Git).
+// IMPORTANT : Ces variables NEXT_PUBLIC_ sont intégrées au bundle JS au build.
+// La vraie barrière de sécurité est assurée par les règles Firestore/RTDB
+// et les restrictions HTTP / domaines autorisés dans Google Cloud & Firebase Console.
 const firebaseConfig = {
-  projectId: "proxyjob-2137d",
-  appId: "1:237572710734:web:f17b3642b5b48d5b71fe1f",
-  databaseURL: "https://proxyjob-2137d-default-rtdb.europe-west1.firebasedatabase.app",
-  storageBucket: "proxyjob-2137d.firebasestorage.app",
-  apiKey: "AIzaSyBKVef66OCqF15S8WaN0FF4N7V2fVJEWew",
-  authDomain: "proxyjob-2137d.firebaseapp.com",
-  messagingSenderId: "237572710734",
-  measurementId: "G-XPXKDD86M4",
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? "",
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "",
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? "",
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? "",
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ?? "",
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID ?? "",
+  databaseURL: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL ?? "",
+  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
 };
+
+if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
+  throw new Error("Configuration Firebase manquante : vérifiez vos variables d'environnement NEXT_PUBLIC_FIREBASE_*.");
+}
 
 const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const firestore: Firestore = getFirestore(app);

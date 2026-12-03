@@ -2,14 +2,14 @@
   "rules": {
     "presence": {
       "$userId": {
-        ".read": true,
+        ".read": "auth != null",
         ".write": "auth != null && auth.uid == $userId"
       }
     },
     "chats": {
       "$chatId": {
-        ".read": "auth != null",
-        ".write": "auth != null"
+        ".read": "auth != null && data.child('participants').child(auth.uid).val() === true",
+        ".write": "auth != null && (data.child('participants').child(auth.uid).val() === true || (!data.exists() && newData.child('participants').child(auth.uid).val() === true))"
       }
     },
     ".read": false,

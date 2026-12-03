@@ -7,6 +7,7 @@ import { Avatar, Badge, Spinner } from "@/components/ui";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { Lightbox } from "@/components/Lightbox";
 import { api } from "@/lib/api-client";
+import { validatePhone } from "@/lib/validation";
 import { ShieldCheck, LogOut, CheckCircle2, Wrench, Home, ArrowRight, KeyRound, Users } from "lucide-react";
 import type { Space } from "@/lib/types";
 
@@ -48,6 +49,13 @@ function ProfilView() {
   const hasArtisan = me.spaces.includes("artisan");
 
   async function save() {
+    if (form?.phone) {
+      const phoneCheck = validatePhone(form.phone);
+      if (!phoneCheck.ok) {
+        alert(phoneCheck.error);
+        return;
+      }
+    }
     setBusy(true);
     try {
       await api("/api/auth/update", {

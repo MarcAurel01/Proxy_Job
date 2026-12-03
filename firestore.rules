@@ -2,30 +2,97 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Les règles par défaut pour sécuriser l'accès direct client
+
+    // ── UTILISATEURS ──
+    // Lecture et écriture strictement limitées au propriétaire du compte
+    // Empêche le scraping des emails/téléphones/GPS et la falsification des flags vérifiés
     match /users/{userId} {
-      allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.id == userId
+        && (request.resource.data.emailVerified == false || request.auth.token.email_verified == true)
+        && (request.resource.data.phoneVerified == false || request.auth.token.phone_number != null);
+      allow update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.id == userId
+        && (request.resource.data.emailVerified == resource.data.emailVerified || request.auth.token.email_verified == true)
+        && (request.resource.data.phoneVerified == resource.data.phoneVerified || request.auth.token.phone_number != null);
+      allow delete: if false;
     }
+
+    // ── PROFILS ARTISANS ──
+    // Lecture publique (annuaire artisans sans données sensibles)
+    // Création / modification / suppression strictement réservées au propriétaire (profileId == userId == UID)
     match /artisanProfiles/{profileId} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow create: if request.auth != null
+        && profileId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.id == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.id == resource.data.id;
+      allow delete: if request.auth != null
+        && resource.data.userId == request.auth.uid;
     }
+
+    // ── OFFRES (missions clients) ──
+    // Lecture publique
+    // Création : clientId doit être l'UID authentifié
+    // Modification / suppression : uniquement le client auteur sans transfert de propriété
     match /offers/{offerId} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.clientId == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.clientId == request.auth.uid
+        && request.resource.data.clientId == resource.data.clientId;
+      allow delete: if request.auth != null
+        && resource.data.clientId == request.auth.uid;
     }
+
+    // ── PROPOSITIONS (devis artisans) ──
+    // Lecture : uniquement l'artisan auteur ou le client propriétaire de l'offre
+    // Création : artisanId doit être l'UID authentifié
+    // Modification / suppression : uniquement l'artisan auteur
     match /proposals/{proposalId} {
-      allow read, write: if request.auth != null;
+      allow read: if request.auth != null
+        && (resource.data.artisanId == request.auth.uid
+            || resource.data.clientId == request.auth.uid
+            || get(/databases/$(database)/documents/offers/$(resource.data.offerId)).data.clientId == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.artisanId == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.artisanId == request.auth.uid
+        && request.resource.data.artisanId == resource.data.artisanId;
+      allow delete: if request.auth != null
+        && resource.data.artisanId == request.auth.uid;
     }
+
+    // ── AVIS / NOTES ──
+    // Lecture publique
+    // Création : uniquement par l'auteur authentifié avec note valide (1..5)
+    // Immuable après publication
     match /reviews/{reviewId} {
       allow read: if true;
-      allow create: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.clientId == request.auth.uid
+        && request.resource.data.rating is number
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5;
+      allow update, delete: if false;
     }
+
+    // ── CATÉGORIES ──
+    // Lecture publique, écriture interdite côté client
     match /categories/{categoryId} {
       allow read: if true;
       allow write: if false;
     }
+
+    // ── BLOCAGE PAR DÉFAUT ──
     match /{document=**} {
       allow read, write: if false;
     }

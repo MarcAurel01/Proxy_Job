@@ -3,6 +3,7 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   GoogleAuthProvider,
+  sendEmailVerification,
   signOut,
   onAuthStateChanged,
   type User as FirebaseUser,
@@ -36,6 +37,7 @@ import type {
 } from "./types";
 import { DEFAULT_LOCATION } from "./constants";
 import { haversineKm } from "./distance";
+import { validateEmail, validatePhone } from "./validation";
 
 export interface UserDoc {
   id: string;
@@ -75,11 +77,36 @@ export async function registerFirebase(params: {
   password: string;
   role: "client" | "artisan" | "both";
   activity?: string;
+  entityType?: "particulier" | "entreprise";
+  companyName?: string;
 }): Promise<AuthResult> {
-  const { name, email, phone = "", password, role, activity = "Bricolage" } = params;
-  const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const {
+    name,
+    email,
+    phone = "",
+    password,
+    role,
+    activity = "Bricolage",
+    entityType = "particulier",
+    companyName = "",
+  } = params;
+
+  const emailCheck = validateEmail(email);
+  if (!emailCheck.ok) throw new Error(emailCheck.error);
+
+  const phoneCheck = validatePhone(phone);
+  if (!phoneCheck.ok) throw new Error(phoneCheck.error);
+
+  const userCredential = await createUserWithEmailAndPassword(auth, emailCheck.value, password);
   const fbUser = userCredential.user;
   const token = await fbUser.getIdToken();
+
+  // Envoi réel de l'email de vérification via Firebase Auth
+  try {
+    await sendEmailVerification(fbUser);
+  } catch {
+    // Ne bloque pas la création du compte si le quota d'envoi email est atteint
+  }
 
   const spaces: Space[] = [];
   if (role === "client" || role === "both") spaces.push("client");
@@ -88,9 +115,9 @@ export async function registerFirebase(params: {
   const now = new Date().toISOString();
   const userDoc: UserDoc = {
     id: fbUser.uid,
-    email: fbUser.email || email.trim(),
+    email: fbUser.email || emailCheck.value,
     name: name.trim(),
-    phone: phone.trim(),
+    phone: phoneCheck.value,
     bio: "",
     avatar: "",
     city: "Paris",
@@ -111,8 +138,8 @@ export async function registerFirebase(params: {
       id: fbUser.uid,
       userId: fbUser.uid,
       activity: activity || "Bricolage",
-      entityType: "particulier",
-      companyName: "",
+      entityType,
+      companyName: companyName.trim(),
       description: "",
       skills: [],
       availability: { days: ["Lun", "Mar", "Mer", "Jeu", "Ven"], hours: "9h - 18h" },
@@ -254,6 +281,9 @@ export async function completeGoogleProfileFirebase(params: {
   const fbUser = auth.currentUser;
   if (!fbUser) throw new Error("Aucun utilisateur connecté.");
 
+  const phoneCheck = validatePhone(params.phone);
+  if (!phoneCheck.ok) throw new Error(phoneCheck.error);
+
   const token = await fbUser.getIdToken();
   const spaces: Space[] = [];
   if (params.role === "client" || params.role === "both") spaces.push("client");
@@ -268,14 +298,15 @@ export async function completeGoogleProfileFirebase(params: {
     id: fbUser.uid,
     email: existing?.email || fbUser.email || "",
     name: params.name?.trim() || existing?.name || fbUser.displayName || "Utilisateur",
-    phone: params.phone.trim(),
+    phone: phoneCheck.value,
     bio: existing?.bio || "",
     avatar: existing?.avatar || fbUser.photoURL || "",
     city: existing?.city || "Paris",
     lat: existing?.lat ?? DEFAULT_LOCATION.lat,
     lng: existing?.lng ?? DEFAULT_LOCATION.lng,
     emailVerified: fbUser.emailVerified,
-    phoneVerified: !!params.phone.trim(),
+    // Jamais marquer un numéro comme vérifié sans preuve Firebase Auth réelle
+    phoneVerified: !!fbUser.phoneNumber,
     spaces,
     createdAt: existing?.createdAt || now,
   };

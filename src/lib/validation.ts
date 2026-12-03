@@ -160,3 +160,99 @@ export function validateContact(raw: string): ContactValidationResult {
     authEmail: phoneToAuthEmail(phoneRes.value),
   };
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SAFE_LOCAL_IMAGE_RE = /^\/images\/[a-zA-Z0-9_.\-/]+$/;
+const SAFE_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const MAX_EXTERNAL_URL_LEN = 500;
+const MAX_DATA_URL_LEN = 350_000;
+
+function isBlockedHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  if (
+    host === "localhost" ||
+    host === "[::1]" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+  // Bloquer les plages IPv4 privées/loopback/link-local
+  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return true;
+  const match172 = /^172\.(\d+)\./.exec(host);
+  if (match172) {
+    const second = Number(match172[1]);
+    if (second >= 16 && second <= 31) return true;
+  }
+  return false;
+}
+
+/**
+ * Vérifie qu'une chaîne correspond à un UUID valide.
+ */
+export function isValidUuid(raw: unknown): raw is string {
+  return typeof raw === "string" && UUID_RE.test(raw.trim());
+}
+
+/**
+ * Valide une URL d'image (avatar, photo de message, offre ou portfolio).
+ * Autorise uniquement : chaîne vide, chemin local `/images/...`, URL `https://`
+ * publique (<= 500 car.), ou image raster compressée `data:image/(jpeg|png|webp|gif);base64,...`
+ * (<= 350 000 car.). Rejette SVG, `javascript:`, `http://` et hôtes internes.
+ */
+export function validateImageUrl(raw: unknown): ValidationResult {
+  if (raw === undefined || raw === null || raw === "") {
+    return { ok: true, value: "" };
+  }
+  if (typeof raw !== "string") {
+    return { ok: false, error: "URL d'image invalide." };
+  }
+  const value = raw.trim();
+  if (!value) return { ok: true, value: "" };
+
+  // 1. Chemin statique local autorisé (/images/...)
+  if (value.startsWith("/images/")) {
+    if (value.includes("..") || value.length > MAX_EXTERNAL_URL_LEN || !SAFE_LOCAL_IMAGE_RE.test(value)) {
+      return { ok: false, error: "Chemin d'image local invalide." };
+    }
+    return { ok: true, value };
+  }
+
+  // 2. Data URL image raster sécurisée (SVG explicitement exclu pour prévenir le XSS)
+  if (value.startsWith("data:")) {
+    if (value.length > MAX_DATA_URL_LEN) {
+      return {
+        ok: false,
+        error: "Image trop volumineuse (taille maximale dépassée après compression).",
+      };
+    }
+    if (!SAFE_DATA_IMAGE_RE.test(value)) {
+      return {
+        ok: false,
+        error: "Format d'image non supporté (uniquement JPEG, PNG, WebP ou GIF).",
+      };
+    }
+    return { ok: true, value };
+  }
+
+  // 3. URL HTTPS externe stricte
+  if (value.length > MAX_EXTERNAL_URL_LEN) {
+    return {
+      ok: false,
+      error: `URL d'image trop longue (${MAX_EXTERNAL_URL_LEN} caractères maximum).`,
+    };
+  }
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "https:") {
+      return { ok: false, error: "Seules les URL d'image sécurisées en https:// sont autorisées." };
+    }
+    if (parsed.username || parsed.password || isBlockedHostname(parsed.hostname)) {
+      return { ok: false, error: "Hôte d'URL d'image non autorisé." };
+    }
+    return { ok: true, value };
+  } catch {
+    return { ok: false, error: "Format d'URL d'image invalide." };
+  }
+}

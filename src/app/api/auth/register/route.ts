@@ -6,11 +6,22 @@ import bcrypt from "bcryptjs";
 import { createSession, publicUser } from "@/lib/auth";
 import { activateSpace, activateArtisanSpace } from "@/lib/spaces";
 import { validateEmail, validatePhone } from "@/lib/validation";
+import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import type { Space } from "@/lib/types";
 
 type SignupRole = "client" | "artisan" | "both";
+const WINDOW_1_HOUR_MS = 60 * 60 * 1000;
 
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req);
+  const ipLimit = checkRateLimit(`register:ip:${ip}`, 5, WINDOW_1_HOUR_MS);
+  if (!ipLimit.allowed) {
+    return rateLimitResponse(
+      ipLimit.retryAfterSeconds,
+      "Trop de créations de compte depuis cette adresse IP. Réessayez plus tard."
+    );
+  }
+
   const body = await req.json().catch(() => ({}));
   const { email, phone, password, name, role, activity } = body ?? {};
   if (!email || !phone || !password || !name || !role) {

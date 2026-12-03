@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { users, messages } from "@/db/schema";
 import { eq, and, or, inArray } from "drizzle-orm";
 import { getSessionUser, publicUser } from "@/lib/auth";
+import { isValidUuid, validateImageUrl } from "@/lib/validation";
 import type { Conversation } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -70,10 +71,14 @@ export async function POST(req: NextRequest) {
   if (!me) return Response.json({ error: "Non connecté" }, { status: 401 });
 
   const body = await req.json().catch(() => ({}));
-  const to = String(body.to ?? "");
+  const to = String(body.to ?? "").trim();
   const content = typeof body.content === "string" ? body.content.trim().slice(0, 2000) : "";
-  const imageUrl = typeof body.imageUrl === "string" ? body.imageUrl.slice(0, 1500000) : "";
-  if (!to || to === me.id || (!content && !imageUrl)) {
+  const imageCheck = validateImageUrl(body.imageUrl);
+  if (!imageCheck.ok) {
+    return Response.json({ error: imageCheck.error }, { status: 400 });
+  }
+  const imageUrl = imageCheck.value;
+  if (!isValidUuid(to) || to === me.id || (!content && !imageUrl)) {
     return Response.json({ error: "Message invalide" }, { status: 400 });
   }
   const target = (

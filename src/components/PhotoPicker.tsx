@@ -23,16 +23,18 @@ export function PhotoPicker({
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
 
   async function pick(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
+    setErr("");
     setBusy(true);
     try {
       const url = await fileToDataUrl(f);
       onChange(url);
-    } catch {
-      // fichier illisible : ignoré
+    } catch (ex) {
+      setErr((ex as Error).message || "Fichier image invalide.");
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -69,7 +71,8 @@ export function PhotoPicker({
         {busy ? <Loader2 size={15} className="animate-spin" /> : <Camera size={15} />}
         {busy ? "Traitement…" : value ? "Changer" : label}
       </label>
-      <input ref={inputRef} id={id} type="file" accept="image/*" className="hidden" onChange={pick} disabled={busy} />
+      <input ref={inputRef} id={id} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={pick} disabled={busy} />
+      {err && <p className="text-xs font-semibold text-red-600">{err}</p>}
     </div>
   );
 }

@@ -37,7 +37,15 @@ import type {
 } from "./types";
 import { DEFAULT_LOCATION } from "./constants";
 import { haversineKm } from "./distance";
-import { validateContact, validatePhone, isSyntheticPhoneEmail } from "./validation";
+import {
+  validateContact,
+  validatePhone,
+  validateImageUrl,
+  isSyntheticPhoneEmail,
+} from "./validation";
+import { checkRateLimit, resetRateLimit } from "./rate-limit";
+
+const AUTH_WINDOW_MS = 15 * 60 * 1000;
 
 export interface UserDoc {
   id: string;
@@ -98,6 +106,11 @@ export async function registerFirebase(params: {
 
   const authEmail = contactCheck.kind === "email" ? contactCheck.value : contactCheck.authEmail;
 
+  const regLimit = checkRateLimit(`fb:register`, 5, 60 * 60 * 1000);
+  if (!regLimit.allowed) {
+    throw new Error("Trop de tentatives d'inscription. Patientez quelques minutes avant de réessayer.");
+  }
+
   let fbUser: FirebaseUser;
   try {
     const userCredential = await createUserWithEmailAndPassword(auth, authEmail, password);
@@ -110,6 +123,9 @@ export async function registerFirebase(params: {
           ? "Un compte existe déjà avec ce numéro de téléphone."
           : "Un compte existe déjà avec cette adresse email."
       );
+    }
+    if (code === "auth/too-many-requests") {
+      throw new Error("Trop de tentatives. Patientez quelques minutes avant de réessayer.");
     }
     throw e;
   }
@@ -186,13 +202,24 @@ export async function loginFirebase(contact: string, password: string): Promise<
   if (!contactCheck.ok) throw new Error(contactCheck.error);
 
   const authEmail = contactCheck.kind === "email" ? contactCheck.value : contactCheck.authEmail;
+  const loginKey = `fb:login:${authEmail}`;
+  const loginLimit = checkRateLimit(loginKey, 5, AUTH_WINDOW_MS);
+  if (!loginLimit.allowed) {
+    throw new Error(
+      "Trop de tentatives de connexion. Patientez quelques minutes avant de réessayer."
+    );
+  }
 
   let fbUser: FirebaseUser;
   try {
     const userCredential = await signInWithEmailAndPassword(auth, authEmail, password);
     fbUser = userCredential.user;
+    resetRateLimit(loginKey);
   } catch (e: unknown) {
     const code = (e as { code?: string }).code;
+    if (code === "auth/too-many-requests") {
+      throw new Error("Trop de tentatives. Compte temporairement bloqué, réessayez plus tard.");
+    }
     if (
       code === "auth/invalid-credential" ||
       code === "auth/user-not-found" ||
@@ -262,6 +289,9 @@ export async function loginWithGoogleFirebase(): Promise<AuthResult> {
   let isNewUser = false;
   let needsProfileCompletion = false;
 
+  const avatarCheck = validateImageUrl(fbUser.photoURL ?? "");
+  const safeAvatar = avatarCheck.ok ? avatarCheck.value : "";
+
   if (userSnap.exists()) {
     userDoc = userSnap.data() as UserDoc;
     // Si l'utilisateur n'a pas de numéro de téléphone ou n'a pas configuré ses espaces
@@ -279,7 +309,7 @@ export async function loginWithGoogleFirebase(): Promise<AuthResult> {
       name: fbUser.displayName || fbUser.email?.split("@")[0] || "Utilisateur",
       phone: fbUser.phoneNumber || "",
       bio: "",
-      avatar: fbUser.photoURL || "",
+      avatar: safeAvatar,
       city: "Paris",
       lat: DEFAULT_LOCATION.lat,
       lng: DEFAULT_LOCATION.lng,

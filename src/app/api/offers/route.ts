@@ -7,6 +7,7 @@ import { hasSpace } from "@/lib/spaces";
 import { haversineKm } from "@/lib/distance";
 import { AUTRES, DEFAULT_LOCATION, isStandardCategory } from "@/lib/constants";
 import { notify } from "@/lib/notify";
+import { validateImageUrl } from "@/lib/validation";
 import type { OfferItem, ProposalItem } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -132,6 +133,11 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: "Titre et description requis." }, { status: 400 });
   }
 
+  const imageCheck = validateImageUrl(body.imageUrl);
+  if (!imageCheck.ok) {
+    return Response.json({ error: imageCheck.error }, { status: 400 });
+  }
+
   const [offer] = await db
     .insert(offers)
     .values({
@@ -143,7 +149,7 @@ export async function POST(req: NextRequest) {
       urgent: !!body.urgent,
       lat: typeof body.lat === "number" ? body.lat : me.lat,
       lng: typeof body.lng === "number" ? body.lng : me.lng,
-      imageUrl: typeof body.imageUrl === "string" ? body.imageUrl : "",
+      imageUrl: imageCheck.value,
     })
     .returning();
 

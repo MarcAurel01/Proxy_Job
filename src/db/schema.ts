@@ -60,6 +60,9 @@ export const sessions = pgTable("sessions", {
   id: uuid("id").primaryKey().$defaultFn(() => randomUUID()),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   token: text("token").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true })
+    .notNull()
+    .$defaultFn(() => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

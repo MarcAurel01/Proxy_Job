@@ -196,6 +196,18 @@ export function isValidUuid(raw: unknown): raw is string {
 }
 
 /**
+ * Nettoie un texte saisi par l'utilisateur (supprime caractères de contrôle
+ * invisibles et tronque à `maxLen`) pour éviter les injections de contrôle.
+ */
+export function sanitizeText(raw: unknown, maxLen = 1000): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .trim()
+    .slice(0, maxLen);
+}
+
+/**
  * Valide une URL d'image (avatar, photo de message, offre ou portfolio).
  * Autorise uniquement : chaîne vide, chemin local `/images/...`, URL `https://`
  * publique (<= 500 car.), ou image raster compressée `data:image/(jpeg|png|webp|gif);base64,...`

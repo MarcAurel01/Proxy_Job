@@ -12,25 +12,21 @@ let memoryMe: MeResponse | null = null;
 
 function safeGet(key: string): string | null {
   try {
-    return window.localStorage.getItem(key);
+    return window.sessionStorage.getItem(key);
   } catch {
-    try {
-      return window.sessionStorage.getItem(key);
-    } catch {
-      return null;
-    }
+    return null;
   }
 }
 
 function safeSet(key: string, value: string): void {
   try {
-    window.localStorage.setItem(key, value);
-    return;
-  } catch {
-    // stockage bloqué : on continue en mémoire
-  }
-  try {
     window.sessionStorage.setItem(key, value);
+  } catch {
+    // stockage bloqué : on continue en mémoire uniquement
+  }
+  // Nettoyage d'éventuelles anciennes clés dans localStorage (migration sécurité)
+  try {
+    window.localStorage.removeItem(key);
   } catch {
     // ignoré
   }
@@ -38,12 +34,12 @@ function safeSet(key: string, value: string): void {
 
 function safeRemove(key: string): void {
   try {
-    window.localStorage.removeItem(key);
+    window.sessionStorage.removeItem(key);
   } catch {
     // ignoré
   }
   try {
-    window.sessionStorage.removeItem(key);
+    window.localStorage.removeItem(key);
   } catch {
     // ignoré
   }
@@ -68,24 +64,20 @@ export function clearToken(): void {
 }
 
 /**
- * Capture un jeton passé en paramètre d'URL (?pj_t=…), le stocke puis le
- * retire de l'URL. C'est le filet de sécurité qui garantit l'ouverture de
- * l'application après inscription, même si le stockage local est bloqué.
+ * Nettoie un éventuel ancien paramètre `?pj_t=` de l'URL sans jamais le consommer
+ * (évite la fuite de jeton via l'historique ou les en-têtes Referer).
  */
 export function captureUrlToken(): string | null {
   if (typeof window === "undefined") return null;
   try {
     const url = new URL(window.location.href);
-    const t = url.searchParams.get("pj_t");
-    if (t) {
-      setToken(t);
+    if (url.searchParams.has("pj_t")) {
       url.searchParams.delete("pj_t");
       try {
         window.history.replaceState({}, "", url.toString());
       } catch {
         // ignoré
       }
-      return t;
     }
   } catch {
     // URL illisible : ignoré

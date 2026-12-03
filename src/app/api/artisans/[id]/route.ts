@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { db } from "@/db";
 import { users, artisanProfiles, portfolioItems, reviews, favorites, messages } from "@/db/schema";
 import { eq, and, inArray } from "drizzle-orm";
-import { getSessionUser, publicUser } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
+import { isValidUuid } from "@/lib/validation";
 import { haversineKm } from "@/lib/distance";
 import { DEFAULT_LOCATION } from "@/lib/constants";
 import type { ReviewItem } from "@/lib/types";
@@ -11,7 +12,12 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const me = await getSessionUser();
+  if (!me) return Response.json({ error: "Non connecté" }, { status: 401 });
+
   const { id } = await params;
+  if (!isValidUuid(id)) {
+    return Response.json({ error: "Identifiant artisan invalide" }, { status: 400 });
+  }
   const url = new URL(req.url);
   const lat = Number(url.searchParams.get("lat") || DEFAULT_LOCATION.lat);
   const lng = Number(url.searchParams.get("lng") || DEFAULT_LOCATION.lng);
@@ -94,7 +100,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   return Response.json({
     artisan: {
-      ...publicUser(user),
+      id: user.id,
+      name: user.name,
+      avatar: user.avatar,
+      city: user.city,
+      emailVerified: user.emailVerified,
+      phoneVerified: user.phoneVerified,
       activity: profile.activity,
       entityType: profile.entityType,
       companyName: profile.companyName,

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { setToken, getToken, cacheMe } from "@/lib/api-client";
+import { setToken, cacheMe, captureUrlToken } from "@/lib/api-client";
 import { registerFirebase, loginFirebase, loginWithGoogleFirebase, completeGoogleProfileFirebase } from "@/lib/firebase-service";
 import { validateContact, validatePhone } from "@/lib/validation";
 import { AUTRES, CATEGORIES } from "@/lib/constants";
@@ -58,6 +58,7 @@ export default function AuthPage() {
   const [login, setLogin] = useState({ contact: "", password: "" });
 
   useEffect(() => {
+    captureUrlToken();
     const m = new URLSearchParams(window.location.search).get("mode");
     if (m === "login" || m === "signup") setMode(m);
   }, []);
@@ -65,15 +66,11 @@ export default function AuthPage() {
   /**
    * Après inscription/connexion, on redirige vers le premier espace activé
    * (Client prioritaire s'il est activé, sinon Artisan).
+   * Le jeton n'est jamais transmis dans l'URL.
    */
   const goHome = (spaces: Space[]) => {
     const home = spaces.includes("client") ? "/client" : "/artisan";
-    const token = getToken();
-    if (token) {
-      router.replace(`${home}?pj_t=${encodeURIComponent(token)}`);
-    } else {
-      router.replace(home);
-    }
+    router.replace(home);
   };
 
   async function submitRegister() {

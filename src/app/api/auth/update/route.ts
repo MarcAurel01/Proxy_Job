@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getSessionUser, publicUser } from "@/lib/auth";
-import { validatePhone, validateImageUrl } from "@/lib/validation";
+import { validatePhone, validateImageUrl, sanitizeText } from "@/lib/validation";
 
 /**
  * Mise à jour de l'identité (pas des espaces : ceux-ci se gèrent via
@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => ({}));
   const patch: Record<string, unknown> = {};
-  if (typeof body.name === "string" && body.name.trim()) patch.name = body.name.trim().slice(0, 120);
+  if (typeof body.name === "string" && body.name.trim()) patch.name = sanitizeText(body.name, 120);
   if (typeof body.phone === "string") {
     const phoneCheck = validatePhone(body.phone);
     if (!phoneCheck.ok) {
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
     }
     patch.phone = phoneCheck.value;
   }
-  if (typeof body.bio === "string") patch.bio = body.bio.slice(0, 1000);
+  if (typeof body.bio === "string") patch.bio = sanitizeText(body.bio, 1000);
   if (body.avatar !== undefined) {
     const avatarCheck = validateImageUrl(body.avatar);
     if (!avatarCheck.ok) {
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
     }
     patch.avatar = avatarCheck.value;
   }
-  if (typeof body.city === "string") patch.city = body.city.trim().slice(0, 100);
+  if (typeof body.city === "string") patch.city = sanitizeText(body.city, 100);
 
   const [updated] = await db.update(users).set(patch).where(eq(users.id, user.id)).returning();
   return Response.json({ user: publicUser(updated) });

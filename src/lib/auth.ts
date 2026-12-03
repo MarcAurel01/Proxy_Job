@@ -1,20 +1,34 @@
 import { cookies, headers } from "next/headers";
 import { db } from "@/db";
 import { sessions, users, type User } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, and, gt } from "drizzle-orm";
 import { randomUUID } from "crypto";
 
 const COOKIE = "proxijob_session";
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours
 
 /**
- * Crée une session pour l'utilisateur et renvoie le jeton.
- * Le jeton est également déposé dans un cookie (secours) mais l'authentification
- * principale passe par l'en-tête Authorization, insensible au blocage des
- * cookies tiers dans les iframes d'aperçu.
+ * Vérifie si une session enregistrée en base est expirée (via `expiresAt` ou `createdAt`).
+ */
+export function isSessionExpired(
+  session: { createdAt: Date; expiresAt?: Date | null },
+  nowMs = Date.now()
+): boolean {
+  if (session.expiresAt) {
+    return session.expiresAt.getTime() <= nowMs;
+  }
+  return session.createdAt.getTime() + SESSION_TTL_MS <= nowMs;
+}
+
+/**
+ * Crée une session pour l'utilisateur avec date d'expiration en base et renvoie le jeton.
+ * Le jeton est également déposé dans un cookie HttpOnly (secours) mais
+ * l'authentification principale passe par l'en-tête Authorization.
  */
 export async function createSession(userId: string): Promise<string> {
   const token = `${randomUUID()}${randomUUID()}`.replace(/-/g, "");
-  await db.insert(sessions).values({ userId, token });
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  await db.insert(sessions).values({ userId, token, expiresAt });
   try {
     const store = await cookies();
     store.set(COOKIE, token, {
@@ -66,13 +80,27 @@ export async function destroySession(): Promise<void> {
 export async function getSessionUser(): Promise<User | null> {
   const token = await getToken();
   if (!token) return null;
+  const now = new Date();
   const rows = await db
-    .select({ user: users })
+    .select({
+      user: users,
+      sessionId: sessions.id,
+      expiresAt: sessions.expiresAt,
+      createdAt: sessions.createdAt,
+    })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
-    .where(eq(sessions.token, token))
+    .where(and(eq(sessions.token, token), gt(sessions.expiresAt, now)))
     .limit(1);
-  return rows[0]?.user ?? null;
+
+  const row = rows[0];
+  if (!row) return null;
+
+  if (isSessionExpired({ createdAt: row.createdAt, expiresAt: row.expiresAt }, now.getTime())) {
+    await db.delete(sessions).where(eq(sessions.id, row.sessionId)).catch(() => {});
+    return null;
+  }
+  return row.user;
 }
 
 export function publicUser(u: User) {

@@ -4,7 +4,7 @@ import { artisanProfiles, portfolioItems } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { getSessionUser } from "@/lib/auth";
 import { hasSpace } from "@/lib/spaces";
-import { isValidUuid, validateImageUrl } from "@/lib/validation";
+import { isValidUuid, validateImageUrl, sanitizeText } from "@/lib/validation";
 import { randomUUID } from "crypto";
 
 export const dynamic = "force-dynamic";
@@ -40,11 +40,13 @@ export async function PUT(req: NextRequest) {
   )[0];
 
   const values = {
-    activity: typeof body.activity === "string" && body.activity ? body.activity : "Bricolage",
+    activity: typeof body.activity === "string" && body.activity ? sanitizeText(body.activity, 80) || "Bricolage" : "Bricolage",
     entityType: (body.entityType === "entreprise" ? "entreprise" : "particulier") as "particulier" | "entreprise",
-    companyName: typeof body.companyName === "string" ? body.companyName : "",
-    description: typeof body.description === "string" ? body.description : "",
-    skills: Array.isArray(body.skills) ? body.skills.filter((s: unknown) => typeof s === "string") : [],
+    companyName: sanitizeText(body.companyName, 120),
+    description: sanitizeText(body.description, 2000),
+    skills: Array.isArray(body.skills)
+      ? body.skills.filter((s: unknown) => typeof s === "string").map((s: string) => sanitizeText(s, 50)).filter(Boolean).slice(0, 20)
+      : [],
     availability: body.availability && typeof body.availability === "object" ? body.availability : { days: [], hours: "9h - 18h" },
   };
 

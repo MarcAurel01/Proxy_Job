@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setToken, getToken, cacheMe } from "@/lib/api-client";
 import { registerFirebase, loginFirebase, loginWithGoogleFirebase, completeGoogleProfileFirebase } from "@/lib/firebase-service";
-import { validateEmail, validatePhone } from "@/lib/validation";
+import { validateContact, validatePhone } from "@/lib/validation";
 import { AUTRES, CATEGORIES } from "@/lib/constants";
-import type { MeUser, Space } from "@/lib/types";
+import type { Space } from "@/lib/types";
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,7 +26,7 @@ type RoleChoice = "client" | "artisan" | "both";
 const ROLE_CARDS = [
   { role: "client" as RoleChoice, icon: Home, title: "Client", desc: "Je cherche un artisan près de chez moi", style: "border-client-200 bg-client-50", iconStyle: "bg-client-600 text-white" },
   { role: "artisan" as RoleChoice, icon: Wrench, title: "Artisan", desc: "Je propose mes services et cherche des clients", style: "border-artisan-300 bg-artisan-50", iconStyle: "bg-artisan-500 text-gray-900" },
-  { role: "both" as RoleChoice, icon: Users, title: "Les deux", desc: "Aujourd&apos;hui artisan, demain client — un seul compte", style: "border-gray-200 bg-white", iconStyle: "bg-gray-900 text-white" },
+  { role: "both" as RoleChoice, icon: Users, title: "Les deux", desc: "Aujourd'hui artisan, demain client — un seul compte", style: "border-gray-200 bg-white", iconStyle: "bg-gray-900 text-white" },
 ];
 
 export default function AuthPage() {
@@ -40,13 +40,13 @@ export default function AuthPage() {
   const [forgot, setForgot] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  const [googleUserPending, setGoogleUserPending] = useState<MeUser | null>(null);
   const [isGoogleCompletion, setIsGoogleCompletion] = useState(false);
+  const [googleEmail, setGoogleEmail] = useState("");
+  const [createdContact, setCreatedContact] = useState<{ kind: "email" | "phone"; value: string } | null>(null);
 
   const [form, setForm] = useState({
     name: "",
-    email: "",
-    phone: "",
+    contact: "",
     password: "",
     activity: "Plomberie",
     customActivity: "",
@@ -55,7 +55,7 @@ export default function AuthPage() {
   });
   const [accepted, setAccepted] = useState(false);
   const [registeredSpaces, setRegisteredSpaces] = useState<Space[]>([]);
-  const [login, setLogin] = useState({ email: "", password: "" });
+  const [login, setLogin] = useState({ contact: "", password: "" });
 
   useEffect(() => {
     const m = new URLSearchParams(window.location.search).get("mode");
@@ -82,14 +82,9 @@ export default function AuthPage() {
       setError("Veuillez saisir votre nom complet.");
       return;
     }
-    const emailCheck = validateEmail(form.email);
-    if (!emailCheck.ok) {
-      setError(emailCheck.error);
-      return;
-    }
-    const phoneCheck = validatePhone(form.phone);
-    if (!phoneCheck.ok) {
-      setError(phoneCheck.error);
+    const contactCheck = validateContact(form.contact);
+    if (!contactCheck.ok) {
+      setError(contactCheck.error);
       return;
     }
     if (!form.password || form.password.length < 6) {
@@ -106,8 +101,7 @@ export default function AuthPage() {
     try {
       const res = await registerFirebase({
         name: form.name,
-        email: emailCheck.value,
-        phone: phoneCheck.value,
+        contact: contactCheck.value,
         password: form.password,
         role,
         activity: resolvedActivity,
@@ -121,6 +115,7 @@ export default function AuthPage() {
         artisanProfile: null,
         counts: { notifications: 0, messages: 0, favorites: 0 },
       });
+      setCreatedContact({ kind: contactCheck.kind, value: contactCheck.value });
       setRegisteredSpaces(res.spaces);
       setLoading(false);
       setStep(3);
@@ -139,15 +134,14 @@ export default function AuthPage() {
 
       // Si le profil nécessite d'être complété (nouveau compte Google ou compte sans rôle/téléphone)
       if (res.needsProfileCompletion || !res.user.phone || !res.spaces || res.spaces.length === 0) {
-        setGoogleUserPending(res.user);
         setIsGoogleCompletion(true);
+        setGoogleEmail(res.user.email || "");
         setMode("signup");
         setStep(1); // Étape 1 : choix du rôle (Client, Artisan, ou les deux)
         setForm((prev) => ({
           ...prev,
           name: res.user.name || prev.name,
-          email: res.user.email || prev.email,
-          phone: res.user.phone || "",
+          contact: res.user.phone || "",
         }));
         setGoogleLoading(false);
         return;
@@ -188,7 +182,7 @@ export default function AuthPage() {
       setError("Le nom complet est requis.");
       return;
     }
-    const phoneCheck = validatePhone(form.phone);
+    const phoneCheck = validatePhone(form.contact);
     if (!phoneCheck.ok) {
       setError(phoneCheck.error);
       return;
@@ -219,6 +213,7 @@ export default function AuthPage() {
         artisanProfile: null,
         counts: { notifications: 0, messages: 0, favorites: 0 },
       });
+      setCreatedContact({ kind: "phone", value: phoneCheck.value });
       setRegisteredSpaces(res.spaces);
       setLoading(false);
       setStep(3);
@@ -230,18 +225,18 @@ export default function AuthPage() {
 
   async function submitLogin() {
     setError("");
-    const emailCheck = validateEmail(login.email);
-    if (!emailCheck.ok) {
-      setError(emailCheck.error);
+    const contactCheck = validateContact(login.contact);
+    if (!contactCheck.ok) {
+      setError(contactCheck.error);
       return;
     }
     if (!login.password) {
-      setError("Email et mot de passe requis.");
+      setError("Mot de passe requis.");
       return;
     }
     setLoading(true);
     try {
-      const res = await loginFirebase(emailCheck.value, login.password);
+      const res = await loginFirebase(contactCheck.value, login.password);
       setToken(res.token);
       cacheMe({
         user: res.user,
@@ -297,13 +292,16 @@ export default function AuthPage() {
               </div>
             )}
             <div>
-              <label className="mb-1.5 block text-sm font-semibold text-gray-700">Email</label>
+              <label className="mb-1.5 block text-sm font-semibold text-gray-700">
+                Email ou numéro de téléphone
+              </label>
               <input
                 className={inputCls}
-                type="email"
-                placeholder="vous@exemple.fr"
-                value={login.email}
-                onChange={(e) => setLogin({ ...login, email: e.target.value })}
+                type="text"
+                autoComplete="username"
+                placeholder="vous@exemple.fr ou 06 45 78 90 12"
+                value={login.contact}
+                onChange={(e) => setLogin({ ...login, contact: e.target.value })}
               />
             </div>
             <div>
@@ -433,7 +431,7 @@ export default function AuthPage() {
 
                     <div className="flex items-center gap-3">
                       <span className="h-px flex-1 bg-gray-200" />
-                      <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">ou avec un email</span>
+                      <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">ou avec email / téléphone</span>
                       <span className="h-px flex-1 bg-gray-200" />
                     </div>
                   </>
@@ -442,7 +440,7 @@ export default function AuthPage() {
                 {isGoogleCompletion && (
                   <div className="rounded-2xl border border-client-100 bg-client-50/60 p-4">
                     <p className="text-xs font-semibold text-client-800">
-                      Compte Google authentifié : <strong>{form.email}</strong>
+                      Compte Google authentifié : <strong>{googleEmail}</strong>
                     </p>
                     <p className="mt-1 text-xs text-client-600">
                       Choisissez comment vous souhaitez utiliser ProxiJob pour finaliser votre inscription.
@@ -501,32 +499,29 @@ export default function AuthPage() {
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                   />
                 </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-gray-700">Email</label>
-                    <input
-                      className={`${inputCls} ${isGoogleCompletion ? "bg-gray-100 text-gray-500 cursor-not-allowed" : ""}`}
-                      type="email"
-                      autoComplete="email"
-                      placeholder="vous@exemple.fr"
-                      value={form.email}
-                      disabled={isGoogleCompletion}
-                      onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-gray-700">
-                      Téléphone {isGoogleCompletion && <span className="text-red-500">*</span>}
-                    </label>
-                    <input
-                      className={inputCls}
-                      type="tel"
-                      autoComplete="tel"
-                      placeholder="06 45 78 90 12"
-                      value={form.phone}
-                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    />
-                  </div>
+                <div>
+                  <label className="mb-1.5 block text-sm font-semibold text-gray-700">
+                    {isGoogleCompletion ? (
+                      <>
+                        Numéro de téléphone <span className="text-red-500">*</span>
+                      </>
+                    ) : (
+                      "Email ou numéro de téléphone"
+                    )}
+                  </label>
+                  <input
+                    className={inputCls}
+                    type={isGoogleCompletion ? "tel" : "text"}
+                    autoComplete={isGoogleCompletion ? "tel" : "username"}
+                    placeholder={isGoogleCompletion ? "06 45 78 90 12" : "vous@exemple.fr ou 06 45 78 90 12"}
+                    value={form.contact}
+                    onChange={(e) => setForm({ ...form, contact: e.target.value })}
+                  />
+                  {!isGoogleCompletion && (
+                    <p className="mt-1 text-xs text-gray-500">
+                      Saisissez une adresse email ou un numéro de téléphone, selon votre choix.
+                    </p>
+                  )}
                 </div>
 
                 {!isGoogleCompletion && (
@@ -644,14 +639,16 @@ export default function AuthPage() {
                 <div className="rounded-2xl bg-green-50 p-4 text-center">
                   <CheckCircle2 size={36} className="mx-auto text-green-600" />
                   <p className="mt-2 font-bold text-green-800">Compte créé !</p>
-                  {!isGoogleCompletion && (
+                  {createdContact?.kind === "email" && (
                     <p className="mt-1 text-xs text-green-700">
-                      Un email de vérification a été envoyé à <strong>{form.email}</strong>.
+                      Un email de vérification a été envoyé à <strong>{createdContact.value}</strong>.
                     </p>
                   )}
-                  <p className="mt-1 text-xs text-gray-600">
-                    Numéro enregistré : <strong>{form.phone}</strong> (vérification SMS en attente).
-                  </p>
+                  {createdContact?.kind === "phone" && (
+                    <p className="mt-1 text-xs text-gray-600">
+                      Numéro enregistré : <strong>{createdContact.value}</strong> (vérification SMS en attente).
+                    </p>
+                  )}
                 </div>
                 <div className="rounded-2xl border border-gray-100 bg-white p-4">
                   <div className="flex items-start gap-3">

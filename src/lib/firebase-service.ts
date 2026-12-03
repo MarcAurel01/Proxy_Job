@@ -37,7 +37,7 @@ import type {
 } from "./types";
 import { DEFAULT_LOCATION } from "./constants";
 import { haversineKm } from "./distance";
-import { validateEmail, validatePhone } from "./validation";
+import { validateContact, validatePhone, isSyntheticPhoneEmail } from "./validation";
 
 export interface UserDoc {
   id: string;
@@ -72,7 +72,8 @@ export interface ArtisanProfileDoc {
 // ── Inscription Client Firebase ─────────────────────────────
 export async function registerFirebase(params: {
   name: string;
-  email: string;
+  contact?: string;
+  email?: string;
   phone?: string;
   password: string;
   role: "client" | "artisan" | "both";
@@ -82,7 +83,8 @@ export async function registerFirebase(params: {
 }): Promise<AuthResult> {
   const {
     name,
-    email,
+    contact,
+    email = "",
     phone = "",
     password,
     role,
@@ -91,21 +93,36 @@ export async function registerFirebase(params: {
     companyName = "",
   } = params;
 
-  const emailCheck = validateEmail(email);
-  if (!emailCheck.ok) throw new Error(emailCheck.error);
+  const contactCheck = validateContact(contact ?? (email || phone));
+  if (!contactCheck.ok) throw new Error(contactCheck.error);
 
-  const phoneCheck = validatePhone(phone);
-  if (!phoneCheck.ok) throw new Error(phoneCheck.error);
+  const authEmail = contactCheck.kind === "email" ? contactCheck.value : contactCheck.authEmail;
 
-  const userCredential = await createUserWithEmailAndPassword(auth, emailCheck.value, password);
-  const fbUser = userCredential.user;
+  let fbUser: FirebaseUser;
+  try {
+    const userCredential = await createUserWithEmailAndPassword(auth, authEmail, password);
+    fbUser = userCredential.user;
+  } catch (e: unknown) {
+    const code = (e as { code?: string }).code;
+    if (code === "auth/email-already-in-use") {
+      throw new Error(
+        contactCheck.kind === "phone"
+          ? "Un compte existe déjà avec ce numéro de téléphone."
+          : "Un compte existe déjà avec cette adresse email."
+      );
+    }
+    throw e;
+  }
+
   const token = await fbUser.getIdToken();
 
-  // Envoi réel de l'email de vérification via Firebase Auth
-  try {
-    await sendEmailVerification(fbUser);
-  } catch {
-    // Ne bloque pas la création du compte si le quota d'envoi email est atteint
+  // Envoi réel de l'email de vérification uniquement pour les comptes email
+  if (contactCheck.kind === "email") {
+    try {
+      await sendEmailVerification(fbUser);
+    } catch {
+      // Ne bloque pas la création du compte si le quota d'envoi email est atteint
+    }
   }
 
   const spaces: Space[] = [];
@@ -115,15 +132,15 @@ export async function registerFirebase(params: {
   const now = new Date().toISOString();
   const userDoc: UserDoc = {
     id: fbUser.uid,
-    email: fbUser.email || emailCheck.value,
+    email: contactCheck.kind === "email" ? contactCheck.value : "",
     name: name.trim(),
-    phone: phoneCheck.value,
+    phone: contactCheck.kind === "phone" ? contactCheck.value : phone.trim(),
     bio: "",
     avatar: "",
     city: "Paris",
     lat: DEFAULT_LOCATION.lat,
     lng: DEFAULT_LOCATION.lng,
-    emailVerified: fbUser.emailVerified,
+    emailVerified: contactCheck.kind === "email" ? fbUser.emailVerified : false,
     phoneVerified: false,
     spaces,
     createdAt: now,
@@ -164,9 +181,28 @@ export async function registerFirebase(params: {
 }
 
 // ── Connexion Client Firebase ───────────────────────────────
-export async function loginFirebase(email: string, password: string): Promise<AuthResult> {
-  const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
-  const fbUser = userCredential.user;
+export async function loginFirebase(contact: string, password: string): Promise<AuthResult> {
+  const contactCheck = validateContact(contact);
+  if (!contactCheck.ok) throw new Error(contactCheck.error);
+
+  const authEmail = contactCheck.kind === "email" ? contactCheck.value : contactCheck.authEmail;
+
+  let fbUser: FirebaseUser;
+  try {
+    const userCredential = await signInWithEmailAndPassword(auth, authEmail, password);
+    fbUser = userCredential.user;
+  } catch (e: unknown) {
+    const code = (e as { code?: string }).code;
+    if (
+      code === "auth/invalid-credential" ||
+      code === "auth/user-not-found" ||
+      code === "auth/wrong-password"
+    ) {
+      throw new Error("Identifiants incorrects. Vérifiez votre email ou téléphone et votre mot de passe.");
+    }
+    throw e;
+  }
+
   const token = await fbUser.getIdToken();
 
   const userSnap = await getDoc(doc(firestore, "users", fbUser.uid));
@@ -175,18 +211,21 @@ export async function loginFirebase(email: string, password: string): Promise<Au
   if (userSnap.exists()) {
     userDoc = userSnap.data() as UserDoc;
   } else {
+    const cleanEmail = isSyntheticPhoneEmail(fbUser.email) ? "" : fbUser.email || "";
+    const fallbackName =
+      fbUser.displayName || (cleanEmail ? cleanEmail.split("@")[0] : contactCheck.value);
     // Si l'utilisateur existait dans Auth mais pas dans Firestore, on initialise
     userDoc = {
       id: fbUser.uid,
-      email: fbUser.email || email.trim(),
-      name: fbUser.displayName || email.split("@")[0],
-      phone: fbUser.phoneNumber || "",
+      email: cleanEmail,
+      name: fallbackName,
+      phone: contactCheck.kind === "phone" ? contactCheck.value : fbUser.phoneNumber || "",
       bio: "",
       avatar: fbUser.photoURL || "",
       city: "Paris",
       lat: DEFAULT_LOCATION.lat,
       lng: DEFAULT_LOCATION.lng,
-      emailVerified: fbUser.emailVerified,
+      emailVerified: cleanEmail ? fbUser.emailVerified : false,
       phoneVerified: !!fbUser.phoneNumber,
       spaces: ["client"],
       createdAt: new Date().toISOString(),

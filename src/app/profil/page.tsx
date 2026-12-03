@@ -107,7 +107,7 @@ function ProfilView() {
           )}
           <div className="min-w-0 flex-1">
             <p className="text-lg font-extrabold">{me.user.name}</p>
-            <p className="text-sm text-client-100">{me.user.email}</p>
+            <p className="text-sm text-client-100">{me.user.email || me.user.phone}</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {me.user.emailVerified && (
                 <Badge tone="yellow">

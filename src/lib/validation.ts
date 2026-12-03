@@ -6,6 +6,12 @@ export type ValidationResult =
   | { ok: true; value: string }
   | { ok: false; error: string };
 
+export type ContactValidationResult =
+  | { ok: true; kind: "email"; value: string }
+  | { ok: true; kind: "phone"; value: string; authEmail: string }
+  | { ok: false; error: string };
+
+const SYNTHETIC_PHONE_DOMAIN = "@phone.proxijob.app";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const FR_NATIONAL_RE = /^0[1-9]\d{8}$/;
 const FR_INTL_RE = /^\+33[1-9]\d{8}$/;
@@ -23,6 +29,25 @@ const OBVIOUS_FAKE_SEQUENCES = new Set([
 ]);
 
 /**
+ * Indique si une adresse email Firebase interne correspond à un compte créé par téléphone.
+ */
+export function isSyntheticPhoneEmail(email: string | null | undefined): boolean {
+  return Boolean(email && email.toLowerCase().endsWith(SYNTHETIC_PHONE_DOMAIN));
+}
+
+/**
+ * Convertit un numéro validé en adresse email technique canonique pour Firebase Auth
+ * (ex. 0645789012 et +33645789012 donnent exactement la même adresse).
+ */
+export function phoneToAuthEmail(normalizedPhone: string): string {
+  const e164 = normalizedPhone.startsWith("0")
+    ? `+33${normalizedPhone.slice(1)}`
+    : normalizedPhone;
+  const digits = e164.replace(/[^\d]/g, "");
+  return `${digits}${SYNTHETIC_PHONE_DOMAIN}`;
+}
+
+/**
  * Valide et normalise une adresse email.
  */
 export function validateEmail(raw: string): ValidationResult {
@@ -30,7 +55,7 @@ export function validateEmail(raw: string): ValidationResult {
   if (!value) {
     return { ok: false, error: "L'adresse email est requise." };
   }
-  if (value.length > 254 || !EMAIL_RE.test(value)) {
+  if (value.length > 254 || !EMAIL_RE.test(value) || value.endsWith(SYNTHETIC_PHONE_DOMAIN)) {
     return { ok: false, error: "Format d'adresse email invalide (ex. nom@domaine.fr)." };
   }
   return { ok: true, value };
@@ -101,4 +126,37 @@ export function validatePhone(raw: string): ValidationResult {
   }
 
   return { ok: true, value: cleaned };
+}
+
+/**
+ * Valide un champ combiné "Email ou numéro de téléphone".
+ */
+export function validateContact(raw: string): ContactValidationResult {
+  const input = String(raw ?? "").trim();
+  if (!input) {
+    return { ok: false, error: "Veuillez saisir votre email ou votre numéro de téléphone." };
+  }
+
+  if (input.includes("@")) {
+    const emailRes = validateEmail(input);
+    if (!emailRes.ok) return emailRes;
+    return { ok: true, kind: "email", value: emailRes.value };
+  }
+
+  // Si l'entrée contient des lettres sans '@', guider clairement l'utilisateur
+  if (/[a-zA-Z]/.test(input)) {
+    return {
+      ok: false,
+      error: "Saisissez un email valide (ex. nom@domaine.fr) ou un numéro de téléphone valide (ex. 06 45 78 90 12).",
+    };
+  }
+
+  const phoneRes = validatePhone(input);
+  if (!phoneRes.ok) return phoneRes;
+  return {
+    ok: true,
+    kind: "phone",
+    value: phoneRes.value,
+    authEmail: phoneToAuthEmail(phoneRes.value),
+  };
 }

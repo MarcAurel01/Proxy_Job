@@ -166,34 +166,38 @@ function Shell({ space, title, children }: { space: Space; title?: string; child
   const otherLabel = isClient ? "Artisan" : "Client";
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-gray-50">
+    <div className="mx-auto min-h-screen max-w-md overflow-x-hidden bg-gray-50">
       <header className="sticky top-0 z-40 border-b border-gray-100 bg-white/95 backdrop-blur">
-        <div className="flex items-center justify-between px-4 py-3">
-          <Link href={isClient ? "/client" : "/artisan"} className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
+          <Link href={isClient ? "/client" : "/artisan"} className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <Image
               src="/images/proxijob-icon-2.png"
               alt="ProxiJob"
               width={32}
               height={32}
-              className="rounded-lg ring-1 ring-gray-100"
+              className="h-8 w-8 shrink-0 rounded-lg ring-1 ring-gray-100"
             />
-            <span aria-label="ProxiJob" className="text-lg font-extrabold tracking-tight text-gray-900">
+            <span aria-label="ProxiJob" className="shrink-0 text-base font-extrabold tracking-tight text-gray-900 sm:text-lg">
               Proxi<span className="text-client-600">Job</span>
             </span>
-            {title && <span className="ml-1 text-sm font-semibold text-gray-400">/ {title}</span>}
+            {title && (
+              <span className="hidden min-[425px]:inline truncate text-sm font-semibold text-gray-400">
+                / {title}
+              </span>
+            )}
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
             {me.spaces.length > 1 && (
               <Link
                 href={otherSpace === "client" ? "/client" : "/artisan"}
-                className={`flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-extrabold shadow-md ring-2 transition active:scale-95 ${
+                className={`flex min-h-11 items-center gap-1 rounded-full px-3 py-2 text-xs font-extrabold shadow-md ring-2 transition active:scale-95 sm:gap-1.5 sm:px-3.5 sm:text-sm ${
                   isClient
                     ? "bg-artisan-500 text-gray-900 ring-artisan-300 hover:bg-artisan-400"
                     : "bg-client-600 text-white ring-client-300 hover:bg-client-500"
                 }`}
                 title={`Basculer en mode ${otherLabel}`}
               >
-                <ArrowLeftRight size={15} strokeWidth={2.5} />
+                <ArrowLeftRight size={14} strokeWidth={2.5} />
                 {otherLabel}
               </Link>
             )}

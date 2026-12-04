@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import AppShell, { useSession } from "@/components/AppShell";
 import { ArtisanCard, OfferCard } from "@/components/cards";
 import { Badge, CategoryTile, Empty, SectionTitle, SkeletonList } from "@/components/ui";
+import { LocationBar } from "@/components/LocationBar";
 import { api } from "@/lib/api-client";
-import { getStoredLocation } from "@/lib/location";
+import { getStoredLocation, LOCATION_EVENT } from "@/lib/location";
 import type { ArtisanListItem, OfferItem } from "@/lib/types";
 import { CheckCircle2, ClipboardList, History, MapPin, Plus, Search, ShieldCheck, Zap } from "lucide-react";
 
@@ -48,6 +49,9 @@ function ClientDashboard() {
   const loadOnMount = useRef(load);
   useEffect(() => {
     loadOnMount.current();
+    const onLoc = () => loadOnMount.current();
+    window.addEventListener(LOCATION_EVENT, onLoc);
+    return () => window.removeEventListener(LOCATION_EVENT, onLoc);
   }, []);
 
   if (!me) return null;
@@ -128,7 +132,7 @@ function ClientDashboard() {
       </Link>
 
       {/* Jobeurs proches */}
-      <section>
+      <section className="space-y-3">
         <SectionTitle
           right={
             <Link href="/client/recherche" className="inline-flex min-h-10 items-center text-xs font-bold text-client-600 hover:underline sm:text-sm">
@@ -138,6 +142,9 @@ function ClientDashboard() {
         >
           Jobeurs proches
         </SectionTitle>
+        <div className="soft-card px-4 py-3">
+          <LocationBar tone="client" onChange={() => load()} />
+        </div>
         {loading ? (
           <SkeletonList count={2} />
         ) : nearby.length === 0 ? (

@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import AppShell, { useSession } from "@/components/AppShell";
 import { OfferCard } from "@/components/cards";
+import { LocationBar } from "@/components/LocationBar";
 import { Badge, CategoryTile, Empty, SkeletonList } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { CATEGORIES, RADII } from "@/lib/constants";
-import { getStoredLocation } from "@/lib/location";
+import { getStoredLocation, LOCATION_EVENT } from "@/lib/location";
 import type { OfferItem } from "@/lib/types";
 import { Inbox, Send, Zap } from "lucide-react";
 
@@ -42,20 +43,44 @@ function OffresView() {
   const [offers, setOffers] = useState<OfferItem[]>([]);
   const [proposals, setProposals] = useState<MyProposal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [pos, setPos] = useState(() => getStoredLocation());
+
+  useEffect(() => {
+    const sync = () => setPos(getStoredLocation());
+    sync();
+    window.addEventListener(LOCATION_EVENT, sync);
+    return () => window.removeEventListener(LOCATION_EVENT, sync);
+  }, []);
 
   const loadOffers = useCallback(async () => {
-    const { lat, lng } = getStoredLocation();
-    const params = new URLSearchParams({ radius: String(radius), lat: String(lat), lng: String(lng) });
-    if (category !== "Tous") params.set("category", category);
-    const res = await api<{ offers: OfferItem[] }>(`/api/offers?${params.toString()}`);
-    setOffers(res.offers);
-    setLoading(false);
-  }, [radius, category]);
+    setLoadError("");
+    try {
+      const params = new URLSearchParams({
+        radius: String(radius),
+        lat: String(pos.lat),
+        lng: String(pos.lng),
+      });
+      if (category !== "Tous") params.set("category", category);
+      const res = await api<{ offers: OfferItem[] }>(`/api/offers?${params.toString()}`);
+      setOffers(res.offers);
+    } catch (e) {
+      setLoadError((e as Error).message || "Impossible de charger les offres.");
+    } finally {
+      setLoading(false);
+    }
+  }, [radius, category, pos]);
 
   const loadProposals = useCallback(async () => {
-    const res = await api<{ proposals: MyProposal[] }>("/api/proposals");
-    setProposals(res.proposals);
-    setLoading(false);
+    setLoadError("");
+    try {
+      const res = await api<{ proposals: MyProposal[] }>("/api/proposals");
+      setProposals(res.proposals);
+    } catch (e) {
+      setLoadError((e as Error).message || "Impossible de charger vos candidatures.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -89,35 +114,46 @@ function OffresView() {
 
       {tab === "offres" ? (
         <>
-          <div className="soft-card flex flex-wrap items-center justify-between gap-3 p-4">
-            <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-1">
-              {RADII.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setRadius(r)}
-                  className={`min-h-9 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                    radius === r ? "bg-artisan-500 text-slate-950 shadow-xs" : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  {r} km
-                </button>
-              ))}
+          <div className="soft-card space-y-3 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-1">
+                {RADII.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRadius(r)}
+                    className={`min-h-9 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                      radius === r ? "bg-artisan-500 text-slate-950 shadow-xs" : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    {r} km
+                  </button>
+                ))}
+              </div>
+              <select
+                aria-label="Filtrer par catégorie"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 outline-none focus:border-artisan-500"
+              >
+                <option value="Tous">Toutes catégories</option>
+                {CATEGORIES.map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </div>
-            <select
-              aria-label="Filtrer par catégorie"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 outline-none focus:border-artisan-500"
-            >
-              <option value="Tous">Toutes catégories</option>
-              {CATEGORIES.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <div className="border-t border-slate-100 pt-3">
+              <LocationBar tone="artisan" onChange={(p) => setPos(p)} />
+            </div>
           </div>
+
+          {loadError && (
+            <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
+              {loadError}
+            </p>
+          )}
 
           {loading ? (
             <SkeletonList count={4} />

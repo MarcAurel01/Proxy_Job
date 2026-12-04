@@ -4,10 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import AppShell, { useSession } from "@/components/AppShell";
 import { OfferCard } from "@/components/cards";
 import { Badge, CategoryTile, Empty, SkeletonList } from "@/components/ui";
+import { LocationBar } from "@/components/LocationBar";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { api } from "@/lib/api-client";
 import { AUTRES, CATEGORIES } from "@/lib/constants";
-import { getStoredLocation } from "@/lib/location";
+import { getStoredLocation, LOCATION_EVENT } from "@/lib/location";
 import type { OfferItem } from "@/lib/types";
 import { CheckCircle2, ClipboardList, Lightbulb, Zap } from "lucide-react";
 
@@ -39,6 +40,14 @@ function OffresView() {
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [offerPos, setOfferPos] = useState(() => getStoredLocation());
+
+  useEffect(() => {
+    const sync = () => setOfferPos(getStoredLocation());
+    sync();
+    window.addEventListener(LOCATION_EVENT, sync);
+    return () => window.removeEventListener(LOCATION_EVENT, sync);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -75,7 +84,6 @@ function OffresView() {
     }
     setBusy(true);
     try {
-      const { lat, lng } = getStoredLocation();
       await api("/api/offers", {
         method: "POST",
         body: JSON.stringify({
@@ -85,8 +93,8 @@ function OffresView() {
           budget: form.budget ? Number(form.budget) : null,
           urgent: form.urgent,
           imageUrl: form.imageUrl,
-          lat,
-          lng,
+          lat: offerPos.lat,
+          lng: offerPos.lng,
         }),
       });
       setForm({ title: "", category: "Plomberie", customCategory: "", description: "", budget: "", urgent: false, imageUrl: "" });
@@ -233,8 +241,11 @@ function OffresView() {
             {form.urgent && <Zap size={17} />}
             {busy ? "Publication…" : form.urgent ? "Publier en urgence" : "Publier ma demande"}
           </button>
+          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5">
+            <LocationBar tone="client" onChange={(p) => setOfferPos(p)} />
+          </div>
           <p className="text-center text-xs text-slate-400">
-            Votre position (rayon 25 km) sera utilisée pour notifier les jobeurs proches.
+            Cette position (rayon 25 km) est utilisée pour afficher votre demande aux jobeurs proches.
           </p>
         </div>
       ) : loading ? (

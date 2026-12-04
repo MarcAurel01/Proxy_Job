@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import AppShell, { useSession } from "@/components/AppShell";
 import { Badge, CategoryIcon, CategoryTile, Spinner, Stars } from "@/components/ui";
+import { LocationBar } from "@/components/LocationBar";
 import { api } from "@/lib/api-client";
-import { getStoredLocation } from "@/lib/location";
+import { getStoredLocation, LOCATION_EVENT } from "@/lib/location";
 import type { OfferItem } from "@/lib/types";
 import { AlertTriangle, Briefcase, ChevronRight, Clock, Eye, Inbox, RefreshCw, Star } from "lucide-react";
 
@@ -58,6 +59,9 @@ function ArtisanDashboard() {
   const loadOnMount = useRef(load);
   useEffect(() => {
     loadOnMount.current();
+    const onLoc = () => loadOnMount.current();
+    window.addEventListener(LOCATION_EVENT, onLoc);
+    return () => window.removeEventListener(LOCATION_EVENT, onLoc);
   }, []);
 
   if (loading || !me) return <Spinner tone="artisan" />;
@@ -142,13 +146,16 @@ function ArtisanDashboard() {
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         <section className="soft-card p-5 lg:col-span-7">
-          <div className="mb-3.5 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
               <Clock size={16} className="text-amber-700" /> Demandes à proximité
             </h2>
             <Link href="/artisan/offres" className="text-xs font-bold text-client-600 hover:underline">
               Voir tout
             </Link>
+          </div>
+          <div className="mb-3.5 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5">
+            <LocationBar tone="artisan" onChange={() => load()} />
           </div>
           {pending === 0 && offers.length === 0 ? (
             <p className="text-sm text-slate-400">Aucune demande pour le moment. Les nouvelles demandes apparaîtront ici.</p>

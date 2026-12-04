@@ -23,6 +23,7 @@ import {
 } from "./firebase-service";
 import { AUTRES, DEFAULT_LOCATION, isStandardCategory } from "./constants";
 import { haversineKm } from "./distance";
+import { isValidGeoPoint, lookupCityCoords, resolveCoords } from "./geo";
 import { sanitizeText, validateImageUrl } from "./validation";
 import type {
   ArtisanListItem,
@@ -74,8 +75,13 @@ function toArtisanListItem(
   lat: number,
   lng: number
 ): ArtisanListItem {
-  const aLat = p.lat ?? DEFAULT_LOCATION.lat;
-  const aLng = p.lng ?? DEFAULT_LOCATION.lng;
+  const fallbackCity = !isValidGeoPoint(p.lat, p.lng) ? lookupCityCoords(p.city) : null;
+  const resolved = resolveCoords(
+    p.lat,
+    p.lng,
+    fallbackCity?.lat ?? DEFAULT_LOCATION.lat,
+    fallbackCity?.lng ?? DEFAULT_LOCATION.lng
+  );
   const revs = reviews.filter((r) => r.artisanId === p.userId);
   const rating = revs.length ? revs.reduce((s, r) => s + r.rating, 0) / revs.length : 0;
   return {
@@ -88,9 +94,9 @@ function toArtisanListItem(
     description: p.description || "",
     skills: p.skills || [],
     city: p.city || "Paris",
-    lat: p.lat ?? null,
-    lng: p.lng ?? null,
-    distanceKm: haversineKm(lat, lng, aLat, aLng),
+    lat: resolved.lat,
+    lng: resolved.lng,
+    distanceKm: haversineKm(lat, lng, resolved.lat, resolved.lng),
     rating,
     reviewCount: revs.length,
     completedJobs: p.completedJobs ?? 0,
@@ -102,12 +108,16 @@ function toArtisanListItem(
 
 // ── Artisans ────────────────────────────────────────────────
 async function listArtisans(searchParams: URLSearchParams) {
-  const { uid } = await requireUser();
+  const { uid, doc: me } = await requireUser();
   const category = searchParams.get("category") || "";
   const radius = Number(searchParams.get("radius") || 25);
   const q = (searchParams.get("q") || "").toLowerCase();
-  const lat = Number(searchParams.get("lat") || DEFAULT_LOCATION.lat);
-  const lng = Number(searchParams.get("lng") || DEFAULT_LOCATION.lng);
+  const { lat, lng } = resolveCoords(
+    searchParams.get("lat"),
+    searchParams.get("lng"),
+    me.lat ?? DEFAULT_LOCATION.lat,
+    me.lng ?? DEFAULT_LOCATION.lng
+  );
   const sort = searchParams.get("sort") || "distance";
 
   const [artSnap, revSnap, favSet] = await Promise.all([
@@ -137,9 +147,13 @@ async function listArtisans(searchParams: URLSearchParams) {
 }
 
 async function getArtisanDetail(artisanId: string, searchParams: URLSearchParams) {
-  const { uid } = await requireUser();
-  const lat = Number(searchParams.get("lat") || DEFAULT_LOCATION.lat);
-  const lng = Number(searchParams.get("lng") || DEFAULT_LOCATION.lng);
+  const { uid, doc: me } = await requireUser();
+  const { lat, lng } = resolveCoords(
+    searchParams.get("lat"),
+    searchParams.get("lng"),
+    me.lat ?? DEFAULT_LOCATION.lat,
+    me.lng ?? DEFAULT_LOCATION.lng
+  );
 
   const artSnap = await getDoc(doc(firestore, "artisanProfiles", artisanId));
   if (!artSnap.exists()) throw new Error("Artisan introuvable");
@@ -176,8 +190,13 @@ async function getArtisanDetail(artisanId: string, searchParams: URLSearchParams
     .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
 
   const rating = reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : 0;
-  const aLat = p.lat ?? DEFAULT_LOCATION.lat;
-  const aLng = p.lng ?? DEFAULT_LOCATION.lng;
+  const fallbackCity = !isValidGeoPoint(p.lat, p.lng) ? lookupCityCoords(p.city) : null;
+  const { lat: aLat, lng: aLng } = resolveCoords(
+    p.lat,
+    p.lng,
+    fallbackCity?.lat ?? DEFAULT_LOCATION.lat,
+    fallbackCity?.lng ?? DEFAULT_LOCATION.lng
+  );
 
   return {
     artisan: {
@@ -215,8 +234,7 @@ async function listFavorites() {
     getDocs(collection(firestore, "reviews")),
   ]);
   const revs = revSnap.docs.map((d) => d.data() as { artisanId: string; rating: number });
-  const lat = me.lat ?? DEFAULT_LOCATION.lat;
-  const lng = me.lng ?? DEFAULT_LOCATION.lng;
+  const { lat, lng } = resolveCoords(me.lat, me.lng, DEFAULT_LOCATION.lat, DEFAULT_LOCATION.lng);
 
   const artisans = artSnap.docs
     .map((d) => d.data() as ArtisanProfileDoc)
@@ -274,8 +292,12 @@ async function listOffers(searchParams: URLSearchParams) {
   const status = searchParams.get("status") || "";
   const radius = Number(searchParams.get("radius") || 25);
   const category = searchParams.get("category") || "";
-  const lat = Number(searchParams.get("lat") || me.lat || DEFAULT_LOCATION.lat);
-  const lng = Number(searchParams.get("lng") || me.lng || DEFAULT_LOCATION.lng);
+  const { lat, lng } = resolveCoords(
+    searchParams.get("lat"),
+    searchParams.get("lng"),
+    me.lat ?? DEFAULT_LOCATION.lat,
+    me.lng ?? DEFAULT_LOCATION.lng
+  );
 
   if (mine) {
     const [offSnap, propSnap] = await Promise.all([
@@ -338,8 +360,12 @@ async function listOffers(searchParams: URLSearchParams) {
     .map((d) => ({ id: d.id, ...(d.data() as RawOffer) }))
     .filter((r) => r.clientId !== uid)
     .map((r) => {
-      const oLat = r.lat ?? me.lat ?? DEFAULT_LOCATION.lat;
-      const oLng = r.lng ?? me.lng ?? DEFAULT_LOCATION.lng;
+      const { lat: oLat, lng: oLng } = resolveCoords(
+        r.lat,
+        r.lng,
+        DEFAULT_LOCATION.lat,
+        DEFAULT_LOCATION.lng
+      );
       const distanceKm = haversineKm(lat, lng, oLat, oLng);
       return {
         id: r.id,
@@ -384,6 +410,12 @@ async function createOffer(body: JsonBody) {
   const imgCheck = validateImageUrl(body.imageUrl);
   if (!imgCheck.ok) throw new Error(imgCheck.error);
 
+  const offerCoords = resolveCoords(
+    body.lat,
+    body.lng,
+    me.lat ?? DEFAULT_LOCATION.lat,
+    me.lng ?? DEFAULT_LOCATION.lng
+  );
   const now = new Date().toISOString();
   const payload: RawOffer = {
     clientId: uid,
@@ -394,8 +426,8 @@ async function createOffer(body: JsonBody) {
     budget: typeof body.budget === "number" && body.budget > 0 ? Math.round(body.budget) : null,
     urgent: Boolean(body.urgent),
     status: "open",
-    lat: typeof body.lat === "number" ? body.lat : me.lat,
-    lng: typeof body.lng === "number" ? body.lng : me.lng,
+    lat: offerCoords.lat,
+    lng: offerCoords.lng,
     imageUrl: imgCheck.value,
     createdAt: now,
   };
@@ -884,7 +916,11 @@ export async function dispatchFirebaseApi<T = unknown>(
     )) as T;
   }
   if (pathname === "/api/geo" && method === "POST") {
-    await updateGeoFirebase({ lat: Number(body.lat), lng: Number(body.lng) });
+    await updateGeoFirebase({
+      lat: Number(body.lat),
+      lng: Number(body.lng),
+      city: typeof body.city === "string" ? body.city : undefined,
+    });
     return { ok: true } as T;
   }
   if (pathname === "/api/artisans" && method === "GET") {

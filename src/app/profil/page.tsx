@@ -8,6 +8,12 @@ import { Avatar, Badge, Spinner } from "@/components/ui";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { Lightbox } from "@/components/Lightbox";
 import { api } from "@/lib/api-client";
+import {
+  geocodeCity,
+  requestLocation,
+  storeLocation,
+  SUGGESTED_CITIES,
+} from "@/lib/location";
 import { validatePhone } from "@/lib/validation";
 import {
   ArrowLeftRight,
@@ -15,6 +21,7 @@ import {
   CheckCircle2,
   Home,
   KeyRound,
+  LocateFixed,
   LogOut,
   ShieldCheck,
   Users,
@@ -31,11 +38,13 @@ export default function ProfilPage() {
 }
 
 function ProfilView() {
-  const { me, loading: sessionLoading, refresh, logout } = useSession();
+  const { me, loading: sessionLoading, loggingOut, refresh, logout } = useSession();
   const [form, setForm] = useState<{ name: string; phone: string; city: string; bio: string; avatar: string } | null>(null);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState("");
   const [activating, setActivating] = useState<Space | null>(null);
   const [avatarView, setAvatarView] = useState(false);
 
@@ -74,10 +83,22 @@ function ProfilView() {
       return;
     }
     setBusy(true);
+    setGpsStatus("");
     try {
+      const payload: Record<string, unknown> = { ...form };
+      if (form?.city?.trim()) {
+        const resolved = await geocodeCity(form.city.trim());
+        if (resolved) {
+          payload.city = resolved.city;
+          payload.lat = resolved.lat;
+          payload.lng = resolved.lng;
+          setForm((prev) => (prev ? { ...prev, city: resolved.city } : prev));
+          storeLocation(resolved.lat, resolved.lng, { source: "city", city: resolved.city });
+        }
+      }
       await api("/api/auth/update", {
         method: "POST",
-        body: JSON.stringify({ ...form }),
+        body: JSON.stringify(payload),
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
@@ -86,6 +107,25 @@ function ProfilView() {
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function locateMe() {
+    setError("");
+    setGpsStatus("");
+    setLocating(true);
+    try {
+      const coords = await requestLocation();
+      await api("/api/geo", {
+        method: "POST",
+        body: JSON.stringify({ lat: coords.lat, lng: coords.lng }),
+      });
+      setGpsStatus("Position GPS mise à jour !");
+      refresh();
+    } catch (e) {
+      setGpsStatus((e as Error).message);
+    } finally {
+      setLocating(false);
     }
   }
 
@@ -275,9 +315,11 @@ function ProfilView() {
           <button
             type="button"
             onClick={logout}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-red-200/80 bg-red-50 px-4 py-3.5 text-sm font-bold text-red-600 transition-transform active:scale-[0.98]"
+            disabled={loggingOut}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-red-200/80 bg-red-50 px-4 py-3.5 text-sm font-bold text-red-600 transition-transform active:scale-[0.98] disabled:opacity-60"
           >
-            <LogOut size={16} /> Se déconnecter
+            <LogOut size={16} className={loggingOut ? "animate-pulse" : ""} />
+            {loggingOut ? "Déconnexion…" : "Se déconnecter"}
           </button>
         </div>
 
@@ -322,11 +364,24 @@ function ProfilView() {
                 />
               </div>
               <div>
-                <label htmlFor="profil-city" className="mb-1.5 block text-sm font-bold text-slate-700">
-                  Ville
-                </label>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label htmlFor="profil-city" className="block text-sm font-bold text-slate-700">
+                    Ville
+                  </label>
+                  <button
+                    type="button"
+                    onClick={locateMe}
+                    disabled={locating}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-full bg-client-50 px-2.5 py-1 text-[11px] font-bold text-client-700 ring-1 ring-client-200/80 transition-transform active:scale-95 disabled:opacity-60"
+                  >
+                    <LocateFixed size={12} className={locating ? "animate-spin" : ""} />
+                    {locating ? "GPS…" : "Ma position"}
+                  </button>
+                </div>
                 <input
                   id="profil-city"
+                  list="profil-cities-list"
+                  placeholder="Ex. Paris, Lyon, Marseille…"
                   className={inputCls}
                   value={form.city}
                   onChange={(e) => {
@@ -334,6 +389,16 @@ function ProfilView() {
                     if (error) setError("");
                   }}
                 />
+                <datalist id="profil-cities-list">
+                  {SUGGESTED_CITIES.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+                {gpsStatus && (
+                  <p role="status" className="mt-1.5 text-xs font-semibold text-client-700">
+                    {gpsStatus}
+                  </p>
+                )}
               </div>
             </div>
             <div>

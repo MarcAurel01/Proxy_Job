@@ -27,6 +27,7 @@ import type {
   Space,
 } from "./types";
 import { DEFAULT_LOCATION } from "./constants";
+import { isValidGeoPoint, lookupCityCoords } from "./geo";
 import {
   validateContact,
   validatePhone,
@@ -468,6 +469,8 @@ export async function updateUserProfileFirebase(patch: {
   city?: string;
   bio?: string;
   avatar?: string;
+  lat?: number | null;
+  lng?: number | null;
 }): Promise<UserDoc> {
   const fbUser = await waitForAuthUser();
   if (!fbUser) throw new Error("Non connecté");
@@ -496,6 +499,17 @@ export async function updateUserProfileFirebase(patch: {
   if (typeof patch.city === "string") {
     nextPatch.city = sanitizeText(patch.city, 100);
   }
+  if (typeof patch.lat === "number" && typeof patch.lng === "number" && isValidGeoPoint(patch.lat, patch.lng)) {
+    nextPatch.lat = patch.lat;
+    nextPatch.lng = patch.lng;
+  } else if (typeof patch.city === "string" && patch.city.trim()) {
+    const resolved = lookupCityCoords(patch.city);
+    if (resolved) {
+      nextPatch.city = resolved.city;
+      nextPatch.lat = resolved.lat;
+      nextPatch.lng = resolved.lng;
+    }
+  }
   if (typeof patch.bio === "string") {
     nextPatch.bio = sanitizeText(patch.bio, 1000);
   }
@@ -517,25 +531,33 @@ export async function updateUserProfileFirebase(patch: {
         name: updated.name,
         avatar: updated.avatar,
         city: updated.city,
+        ...(isValidGeoPoint(updated.lat, updated.lng)
+          ? { lat: updated.lat, lng: updated.lng }
+          : {}),
       });
     }
   }
   return updated;
 }
 
-export async function updateGeoFirebase(coords: { lat: number; lng: number }): Promise<void> {
+export async function updateGeoFirebase(coords: {
+  lat: number;
+  lng: number;
+  city?: string;
+}): Promise<void> {
   const fbUser = await waitForAuthUser();
   if (!fbUser) throw new Error("Non connecté");
-  if (!Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) {
+  if (!isValidGeoPoint(coords.lat, coords.lng)) {
     throw new Error("Coordonnées invalides.");
   }
-  await updateDoc(doc(firestore, "users", fbUser.uid), { lat: coords.lat, lng: coords.lng });
+  const patch: Record<string, unknown> = { lat: coords.lat, lng: coords.lng };
+  if (typeof coords.city === "string" && coords.city.trim()) {
+    patch.city = sanitizeText(coords.city, 100);
+  }
+  await updateDoc(doc(firestore, "users", fbUser.uid), patch);
   const artSnap = await getDoc(doc(firestore, "artisanProfiles", fbUser.uid));
   if (artSnap.exists()) {
-    await updateDoc(doc(firestore, "artisanProfiles", fbUser.uid), {
-      lat: coords.lat,
-      lng: coords.lng,
-    });
+    await updateDoc(doc(firestore, "artisanProfiles", fbUser.uid), patch);
   }
 }
 
@@ -592,16 +614,25 @@ export async function activateSpaceFirebase(
 }
 
 // ── Déconnexion ─────────────────────────────────────────────
+function raceTimeout(promise: Promise<unknown>, ms: number): Promise<void> {
+  return Promise.race([
+    promise.then(() => undefined, () => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  ]);
+}
+
 export async function logoutFirebase(): Promise<void> {
   if (auth.currentUser) {
-    try {
-      await set(ref(rtdb, `presence/${auth.currentUser.uid}`), {
+    // Borne l'écriture RTDB à 700ms max pour ne jamais bloquer la déconnexion (offline/pare-feu)
+    await raceTimeout(
+      set(ref(rtdb, `presence/${auth.currentUser.uid}`), {
         online: false,
         lastSeen: Date.now(),
-      });
-    } catch {}
+      }),
+      700
+    );
   }
-  await signOut(auth);
+  await raceTimeout(signOut(auth), 2000);
 }
 
 // ── Récupération de la session courante (Me) ────────────────

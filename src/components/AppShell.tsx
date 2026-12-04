@@ -18,6 +18,7 @@ import {
   getCachedMe,
   clearCachedMe,
 } from "@/lib/api-client";
+import { clearStoredLocation, syncLocationFromUser } from "@/lib/location";
 import type { MeResponse, Space } from "@/lib/types";
 import { Avatar, Spinner } from "@/components/ui";
 import {
@@ -28,6 +29,7 @@ import {
   Heart,
   Home,
   IdCard,
+  LogOut,
   MessageCircle,
   Search,
   UserRound,
@@ -36,11 +38,13 @@ import {
 const SessionContext = createContext<{
   me: MeResponse | null;
   loading: boolean;
+  loggingOut: boolean;
   refresh: () => Promise<void>;
   logout: () => Promise<void>;
 }>({
   me: null,
   loading: true,
+  loggingOut: false,
   refresh: async () => {},
   logout: async () => {},
 });
@@ -52,12 +56,14 @@ export function useSession() {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<MeResponse | null>(() => getCachedMe());
   const [loading, setLoading] = useState(true);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
       const data = await api<MeResponse>("/api/auth/me");
       setMe(data);
       cacheMe(data);
+      syncLocationFromUser(data.user);
     } catch (e) {
       const msg = (e as Error)?.message;
       if (msg === "Non connecté") {
@@ -79,22 +85,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const logout = useCallback(async () => {
-    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
-    clearToken();
-    clearCachedMe();
-    setMe(null);
-    window.location.href = "/auth";
-  }, []);
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await Promise.race([
+        api("/api/auth/logout", { method: "POST" }).catch(() => {}),
+        new Promise((r) => setTimeout(r, 2500)),
+      ]);
+    } finally {
+      clearToken();
+      clearCachedMe();
+      clearStoredLocation();
+      window.location.replace("/auth");
+    }
+  }, [loggingOut]);
 
   return (
-    <SessionContext.Provider value={{ me, loading, refresh, logout }}>
+    <SessionContext.Provider value={{ me, loading, loggingOut, refresh, logout }}>
       {children}
     </SessionContext.Provider>
   );
 }
 
 function Shell({ space, title, children }: { space: Space; title?: string; children: ReactNode }) {
-  const { me, loading } = useSession();
+  const { me, loading, loggingOut, logout } = useSession();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -224,30 +238,40 @@ function Shell({ space, title, children }: { space: Space; title?: string; child
             <Link
               href="/notifications"
               aria-label="Notifications"
-              className="relative flex h-11 w-11 items-center justify-center rounded-2xl text-slate-600 transition-transform hover:bg-slate-100 active:scale-95"
+              className="relative flex h-11 w-10 items-center justify-center rounded-2xl text-slate-600 transition-transform hover:bg-slate-100 active:scale-95 sm:w-11"
             >
               <Bell size={20} />
               {me.counts.notifications > 0 && (
-                <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+                <span className="absolute right-2 top-2.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white sm:right-2.5" />
               )}
             </Link>
             <Link
               href="/messagerie"
               aria-label="Messages"
-              className="relative flex h-11 w-11 items-center justify-center rounded-2xl text-slate-600 transition-transform hover:bg-slate-100 active:scale-95"
+              className="relative flex h-11 w-10 items-center justify-center rounded-2xl text-slate-600 transition-transform hover:bg-slate-100 active:scale-95 sm:w-11"
             >
               <MessageCircle size={20} />
               {me.counts.messages > 0 && (
-                <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+                <span className="absolute right-2 top-2.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white sm:right-2.5" />
               )}
             </Link>
             <Link
               href="/profil"
               aria-label="Mon profil"
-              className="flex h-11 w-11 items-center justify-center rounded-full transition-transform hover:bg-slate-100 active:scale-95"
+              className="flex h-11 w-10 items-center justify-center rounded-full transition-transform hover:bg-slate-100 active:scale-95 sm:w-11"
             >
               <Avatar name={me.user.name} src={me.user.avatar} size="sm" tone={space} />
             </Link>
+            <button
+              type="button"
+              onClick={logout}
+              disabled={loggingOut}
+              aria-label="Se déconnecter"
+              title="Se déconnecter"
+              className="flex h-11 w-10 items-center justify-center rounded-2xl text-slate-500 transition-transform hover:bg-red-50 hover:text-red-600 active:scale-95 disabled:opacity-50 sm:w-11"
+            >
+              <LogOut size={19} className={loggingOut ? "animate-pulse" : ""} />
+            </button>
           </div>
         </div>
       </header>

@@ -3,12 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import AppShell, { useSession } from "@/components/AppShell";
-import { Spinner, Stars, Badge } from "@/components/ui";
+import { Badge, CategoryIcon, CategoryTile, Spinner, Stars } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { getStoredLocation } from "@/lib/location";
-import { emojiFor } from "@/lib/constants";
 import type { OfferItem } from "@/lib/types";
-import { Eye, Inbox, Star, Send, ChevronRight, AlertTriangle, CheckCircle2, Clock } from "lucide-react";
+import { AlertTriangle, Briefcase, ChevronRight, Clock, Eye, Inbox, RefreshCw, Star } from "lucide-react";
 
 type MyProposal = {
   id: string;
@@ -61,127 +60,177 @@ function ArtisanDashboard() {
     loadOnMount.current();
   }, []);
 
-  if (loading || !me) return <Spinner />;
+  if (loading || !me) return <Spinner tone="artisan" />;
 
   const profileComplete = (me.artisanProfile?.description?.length ?? 0) > 10;
   const pending = proposals.filter((p) => p.status === "pending").length;
   const stats = [
-    { icon: Eye, label: "Vues profil", value: me.artisanProfile?.views ?? 0, color: "bg-client-50 text-client-600" },
-    { icon: Inbox, label: "Nouvelles demandes", value: offers.length, color: "bg-artisan-100 text-artisan-600" },
-    { icon: Star, label: "Avis reçus", value: `${reviews.avg.toFixed(1)} ★ (${reviews.count})`, color: "bg-yellow-50 text-yellow-600" },
+    { icon: Eye, label: "Vues profil", value: String(me.artisanProfile?.views ?? 0), color: "bg-client-50 text-client-600" },
+    { icon: Inbox, label: "Nouvelles demandes", value: String(offers.length), color: "bg-artisan-100 text-amber-900" },
+    { icon: Star, label: "Note moyenne", value: `${reviews.avg.toFixed(1)} / 5 (${reviews.count})`, color: "bg-amber-50 text-amber-700" },
   ];
 
   return (
     <div className="space-y-6">
       {loadError && (
-        <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
           {loadError}
         </div>
       )}
-      <section>
-        <h1 className="text-2xl font-extrabold text-gray-900">Bonjour {me.user.name.split(" ")[0]} 👋</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          {me.artisanProfile
-            ? `${emojiFor(me.artisanProfile.activity)} ${me.artisanProfile.activity} — trouvez vos prochains clients.`
-            : "Complétez votre profil professionnel pour recevoir des demandes."}
-        </p>
+
+      {/* Hero Jobeur (#FBBF24) */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-artisan-300 via-artisan-500 to-amber-400 p-5 text-slate-950 shadow-md sm:p-7">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/30 blur-2xl" />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/10 px-3 py-1 text-xs font-extrabold text-slate-950">
+              Espace Jobeur
+            </span>
+            <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
+              Bonjour {me.user.name.split(" ")[0]}
+            </h1>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900/80">
+              {me.artisanProfile ? (
+                <>
+                  <CategoryIcon category={me.artisanProfile.activity} size={15} />
+                  <span>{me.artisanProfile.activity} — trouvez vos prochains clients près de chez vous.</span>
+                </>
+              ) : (
+                "Complétez votre profil professionnel pour recevoir des demandes."
+              )}
+            </p>
+          </div>
+          <Link
+            href="/artisan/offres"
+            className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-2xl bg-slate-950 px-5 py-3 text-sm font-bold text-white shadow-sm transition-transform active:scale-95"
+          >
+            <Briefcase size={17} /> Voir les missions
+          </Link>
+        </div>
       </section>
 
       {!profileComplete && (
         <Link
           href="/artisan/profil"
-          className="flex items-center gap-3 rounded-2xl border border-artisan-300 bg-artisan-50 p-4"
+          className="flex items-center gap-3 rounded-2xl border border-artisan-300 bg-artisan-50 p-4 shadow-xs transition-transform active:scale-[0.99]"
         >
-          <AlertTriangle size={20} className="shrink-0 text-artisan-600" />
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-artisan-500 text-slate-950">
+            <AlertTriangle size={19} />
+          </span>
           <div className="flex-1">
-            <p className="text-sm font-bold text-artisan-700">Profil incomplet</p>
-            <p className="text-xs text-artisan-600">Ajoutez une description pour être mieux référencé.</p>
+            <p className="text-sm font-extrabold text-slate-900">Profil professionnel à compléter</p>
+            <p className="text-xs text-slate-600">Ajoutez une présentation et vos disponibilités pour être mieux mis en avant.</p>
           </div>
-          <ChevronRight size={18} className="text-artisan-600" />
+          <ChevronRight size={18} className="text-slate-500" />
         </Link>
       )}
 
-      <section className="grid grid-cols-3 gap-3">
+      {/* Indicateurs clés */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {stats.map((s) => (
-          <div key={s.label} className="rounded-2xl border border-gray-100 bg-white p-3 text-center shadow-sm">
-            <span className={`mx-auto flex h-9 w-9 items-center justify-center rounded-xl ${s.color}`}>
-              <s.icon size={17} />
+          <div key={s.label} className="soft-card flex items-center gap-3.5 p-4 sm:flex-col sm:text-center">
+            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${s.color}`}>
+              <s.icon size={19} />
             </span>
-            <p className="mt-2 text-lg font-extrabold text-gray-900">{s.value}</p>
-            <p className="text-[10px] font-semibold text-gray-400">{s.label}</p>
+            <div>
+              <p className="text-lg font-extrabold text-slate-900">{s.value}</p>
+              <p className="text-xs font-semibold text-slate-400">{s.label}</p>
+            </div>
           </div>
         ))}
       </section>
 
-      <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
-            <Clock size={15} className="text-client-600" /> Demandes en attente
-          </h2>
-          <Link href="/artisan/offres" className="text-xs font-bold text-client-600">
-            Voir tout
-          </Link>
-        </div>
-        {pending === 0 && offers.length === 0 ? (
-          <p className="text-sm text-gray-400">Aucune demande pour le moment. Les nouvelles demandes apparaîtront ici.</p>
-        ) : (
-          <div className="space-y-2">
-            {pending > 0 && (
-              <div className="rounded-xl bg-client-50 p-3">
-                <p className="text-sm font-bold text-client-700">
-                  {pending} candidature{pending > 1 ? "s" : ""} en attente de réponse du client
-                </p>
-                <p className="text-xs text-client-600">Continuez à postuler pour augmenter vos chances.</p>
-              </div>
-            )}
-            {offers.slice(0, 3).map((o) => (
-              <Link key={o.id} href="/artisan/offres" className="flex items-center justify-between rounded-xl bg-gray-50 px-3 py-2.5">
-                <div className="flex items-center gap-2">
-                  <span>{emojiFor(o.category)}</span>
-                  <div>
-                    <p className="text-sm font-semibold text-gray-800">{o.title}</p>
-                    <p className="text-xs text-gray-400">par {o.clientName}</p>
-                  </div>
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        <section className="soft-card p-5 lg:col-span-7">
+          <div className="mb-3.5 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+              <Clock size={16} className="text-amber-700" /> Demandes à proximité
+            </h2>
+            <Link href="/artisan/offres" className="text-xs font-bold text-client-600 hover:underline">
+              Voir tout
+            </Link>
+          </div>
+          {pending === 0 && offers.length === 0 ? (
+            <p className="text-sm text-slate-400">Aucune demande pour le moment. Les nouvelles demandes apparaîtront ici.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {pending > 0 && (
+                <div className="rounded-2xl border border-client-100 bg-client-50/70 p-3.5">
+                  <p className="text-sm font-extrabold text-client-700">
+                    {pending} candidature{pending > 1 ? "s" : ""} en attente de réponse
+                  </p>
+                  <p className="text-xs text-client-600">Continuez à postuler pour maximiser vos missions.</p>
                 </div>
-                {o.urgent && <Badge tone="red">Urgent</Badge>}
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-        <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-gray-900">
-          <Star size={15} className="text-artisan-500" /> Avis récents
-        </h2>
-        {reviews.count === 0 ? (
-          <p className="text-sm text-gray-400">Aucun avis pour l&apos;instant.</p>
-        ) : (
-          <p className="flex items-center gap-2 text-sm text-gray-600">
-            <Stars value={reviews.avg} /> {reviews.avg.toFixed(1)}/5 — {reviews.count} avis reçus
-          </p>
-        )}
-        <Link href="/artisan/profil" className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-artisan-500 px-4 py-3 text-sm font-bold text-gray-900 transition active:scale-95">
-          <Send size={15} /> Gérer mon profil & portfolio
-        </Link>
-      </section>
-
-      {notifs.length > 0 && (
-        <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-          <h2 className="mb-2 text-sm font-bold text-gray-900">Dernières notifications</h2>
-          <div className="space-y-2">
-            {notifs.map((n) => (
-              <Link key={n.id} href={n.link || "/notifications"} className="block rounded-xl bg-gray-50 px-3 py-2.5 text-sm text-gray-600">
-                {n.content}
-              </Link>
-            ))}
-          </div>
+              )}
+              {offers.slice(0, 4).map((o) => (
+                <Link
+                  key={o.id}
+                  href="/artisan/offres"
+                  className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3.5 py-3 transition-transform active:scale-[0.99] hover:bg-slate-100/80"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <CategoryTile category={o.category} tone="artisan" size="sm" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-slate-800">{o.title}</p>
+                      <p className="text-xs text-slate-400">par {o.clientName}</p>
+                    </div>
+                  </div>
+                  {o.urgent && <Badge tone="red">Urgent</Badge>}
+                </Link>
+              ))}
+            </div>
+          )}
         </section>
-      )}
 
-      <button onClick={() => refresh()} className="w-full rounded-2xl border border-gray-200 py-3 text-sm font-bold text-gray-500">
-        Actualiser
-      </button>
+        <div className="space-y-4 lg:col-span-5">
+          <section className="soft-card p-5">
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-slate-900">
+              <Star size={16} className="fill-artisan-500 text-artisan-500" /> Avis récents
+            </h2>
+            {reviews.count === 0 ? (
+              <p className="text-sm text-slate-400">Aucun avis pour l&apos;instant.</p>
+            ) : (
+              <p className="flex items-center gap-2 text-sm font-medium text-slate-600">
+                <Stars value={reviews.avg} /> {reviews.avg.toFixed(1)}/5 — {reviews.count} avis reçus
+              </p>
+            )}
+            <Link
+              href="/artisan/profil"
+              className="mt-4 flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-xs transition-transform active:scale-95"
+            >
+              <Briefcase size={16} /> Gérer mon profil & portfolio
+            </Link>
+          </section>
+
+          {notifs.length > 0 && (
+            <section className="soft-card p-5">
+              <h2 className="mb-2.5 text-sm font-extrabold text-slate-900">Dernières notifications</h2>
+              <div className="space-y-2">
+                {notifs.map((n) => (
+                  <Link
+                    key={n.id}
+                    href={n.link || "/notifications"}
+                    className="block rounded-2xl bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600 transition hover:bg-slate-100"
+                  >
+                    {n.content}
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              refresh();
+              load();
+            }}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600 shadow-xs transition-transform active:scale-95"
+          >
+            <RefreshCw size={15} /> Actualiser
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

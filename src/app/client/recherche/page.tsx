@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { ArtisanCard } from "@/components/cards";
-import { Empty, SkeletonList } from "@/components/ui";
+import { CategoryIcon, Empty, SkeletonList } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { CATEGORIES, RADII } from "@/lib/constants";
 import { getStoredLocation, requestLocation } from "@/lib/location";
 import type { ArtisanListItem } from "@/lib/types";
-import { LocateFixed, MapPin } from "lucide-react";
+import { LocateFixed, MapPin, Search } from "lucide-react";
 
 export default function RecherchePage() {
   return (
@@ -36,17 +36,20 @@ function SearchView() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const params = new URLSearchParams({
-      radius: String(radius),
-      lat: String(pos.lat),
-      lng: String(pos.lng),
-      sort,
-    });
-    if (category !== "Tous") params.set("category", category);
-    if (q.trim()) params.set("q", q.trim());
-    const res = await api<{ artisans: ArtisanListItem[] }>(`/api/artisans?${params.toString()}`);
-    setArtisans(res.artisans);
-    setLoading(false);
+    try {
+      const params = new URLSearchParams({
+        radius: String(radius),
+        lat: String(pos.lat),
+        lng: String(pos.lng),
+        sort,
+      });
+      if (category !== "Tous") params.set("category", category);
+      if (q.trim()) params.set("q", q.trim());
+      const res = await api<{ artisans: ArtisanListItem[] }>(`/api/artisans?${params.toString()}`);
+      setArtisans(res.artisans);
+    } finally {
+      setLoading(false);
+    }
   }, [q, category, radius, sort, pos]);
 
   useEffect(() => {
@@ -68,98 +71,113 @@ function SearchView() {
   }
 
   return (
-    <div className="space-y-4">
-      <div>
-        <input
-          aria-label="Rechercher un artisan"
-          className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm outline-none focus:border-client-500"
-          placeholder="🔍 Rechercher (nom, activité, compétence…)"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-      </div>
+    <div className="space-y-5">
+      <div className="soft-card p-4 sm:p-5">
+        <div className="relative">
+          <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            aria-label="Rechercher un artisan"
+            className="w-full rounded-2xl border border-slate-200 bg-slate-50/70 py-3 pl-11 pr-4 text-sm text-slate-900 outline-none transition focus:border-client-500 focus:bg-white focus:ring-2 focus:ring-client-100"
+            placeholder="Rechercher (nom, activité, compétence…)"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
 
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar">
-        {["Tous", ...CATEGORIES.map((c) => c.name)].map((c) => (
-          <button
-            key={c}
-            onClick={() => setCategory(c)}
-            className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-bold transition ${
-              category === c ? "bg-client-600 text-white shadow" : "border border-gray-200 bg-white text-gray-600"
-            }`}
-          >
-            {c === "Tous" ? "Tous" : `${CATEGORIES.find((x) => x.name === c)?.emoji} ${c}`}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 rounded-xl border border-gray-200 bg-white p-1">
-          {RADII.map((r) => (
+        <div className="no-scrollbar mt-3.5 flex gap-2 overflow-x-auto pb-1">
+          {["Tous", ...CATEGORIES.map((c) => c.name)].map((c) => (
             <button
-              key={r}
-              onClick={() => setRadius(r)}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                radius === r ? "bg-client-600 text-white" : "text-gray-500"
+              key={c}
+              type="button"
+              onClick={() => setCategory(c)}
+              className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition-transform active:scale-95 ${
+                category === c
+                  ? "bg-client-600 text-white shadow-xs"
+                  : "border border-slate-200/80 bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
-              {r} km
+              {c !== "Tous" && <CategoryIcon category={c} size={13} />}
+              {c}
             </button>
           ))}
         </div>
-        <button
-          onClick={useMyPosition}
-          disabled={locating}
-          className="flex items-center gap-1.5 rounded-xl bg-artisan-100 px-3 py-2 text-xs font-bold text-artisan-600 transition active:scale-95"
-        >
-          <LocateFixed size={14} className={locating ? "animate-spin" : ""} />
-          {locating ? "Localisation…" : "Ma position"}
-        </button>
-      </div>
 
-      <div className="flex items-center justify-between text-xs text-gray-400">
-        <span className="flex items-center gap-1">
-          <MapPin size={13} className="text-client-500" />
-          {defaultPos ? "Position par défaut : Paris" : "Position : ma localisation"}
-        </span>
-        <div className="flex gap-1">
-          {(
-            [
-              ["distance", "Distance"],
-              ["rating", "Note"],
-            ] as const
-          ).map(([val, label]) => (
-            <button
-              key={val}
-              onClick={() => setSort(val)}
-              className={`rounded-full px-2.5 py-1 font-bold ${sort === val ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-500"}`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-1">
+            {RADII.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRadius(r)}
+                className={`min-h-9 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  radius === r ? "bg-client-600 text-white shadow-xs" : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {r} km
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={useMyPosition}
+            disabled={locating}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-artisan-100 px-3.5 py-2 text-xs font-bold text-amber-900 ring-1 ring-artisan-300/70 transition-transform active:scale-95"
+          >
+            <LocateFixed size={14} className={locating ? "animate-spin" : ""} />
+            {locating ? "Localisation…" : "Ma position"}
+          </button>
+        </div>
+
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <MapPin size={14} className="text-client-600" />
+            {defaultPos ? "Position par défaut : Paris" : "Position : ma localisation"}
+          </span>
+          <div className="flex gap-1.5">
+            {(
+              [
+                ["distance", "Distance"],
+                ["rating", "Note"],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setSort(val)}
+                className={`min-h-8 rounded-full px-3 py-1 text-xs font-bold transition ${
+                  sort === val ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       {locError && (
-        <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+        <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900">
           {locError}
         </p>
       )}
 
-      <p className="text-xs font-semibold text-gray-500">
-        {loading ? "Recherche…" : `${artisans.length} artisan${artisans.length > 1 ? "s" : ""} trouvé${artisans.length > 1 ? "s" : ""} dans un rayon de ${radius} km`}
+      <p className="text-xs font-bold text-slate-500 sm:text-sm">
+        {loading
+          ? "Recherche en cours…"
+          : `${artisans.length} jobeur${artisans.length > 1 ? "s" : ""} trouvé${artisans.length > 1 ? "s" : ""} dans un rayon de ${radius} km`}
       </p>
 
       {loading ? (
-        <SkeletonList />
+        <SkeletonList count={4} />
       ) : artisans.length === 0 ? (
         <Empty
-          icon="🔎"
+          icon={Search}
+          tone="client"
           title="Aucun résultat"
           text="Essayez d'élargir le rayon ou de changer de catégorie."
         />
       ) : (
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
           {artisans.map((a) => (
             <ArtisanCard key={a.id} artisan={a} />
           ))}

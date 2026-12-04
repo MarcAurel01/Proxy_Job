@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import AppShell, { useSession } from "@/components/AppShell";
 import { OfferCard } from "@/components/cards";
-import { Empty, SkeletonList, Badge } from "@/components/ui";
+import { Badge, CategoryTile, Empty, SkeletonList } from "@/components/ui";
 import { api } from "@/lib/api-client";
-import { AUTRES, CATEGORIES, RADII, emojiFor } from "@/lib/constants";
+import { CATEGORIES, RADII } from "@/lib/constants";
 import { getStoredLocation } from "@/lib/location";
 import type { OfferItem } from "@/lib/types";
-import { Zap } from "lucide-react";
+import { Inbox, Send, Zap } from "lucide-react";
 
 type Tab = "offres" | "candidatures";
 
@@ -28,7 +28,7 @@ type MyProposal = {
 
 export default function ArtisanOffresPage() {
   return (
-    <AppShell space="artisan" title="Offres">
+    <AppShell space="artisan" title="Missions">
       <OffresView />
     </AppShell>
   );
@@ -66,8 +66,8 @@ function OffresView() {
   const pending = proposals.filter((p) => p.status === "pending").length;
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 rounded-2xl bg-gray-100 p-1">
+    <div className="space-y-5">
+      <div className="mx-auto grid max-w-xl grid-cols-2 rounded-2xl bg-slate-200/70 p-1">
         {(
           [
             ["offres", `Offres proches (${offers.length})`],
@@ -76,9 +76,10 @@ function OffresView() {
         ).map(([val, label]) => (
           <button
             key={val}
+            type="button"
             onClick={() => setTab(val)}
-            className={`rounded-xl py-2.5 text-sm font-bold transition ${
-              tab === val ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
+            className={`min-h-11 rounded-xl py-2.5 text-sm font-bold transition ${
+              tab === val ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
             }`}
           >
             {label}
@@ -88,14 +89,15 @@ function OffresView() {
 
       {tab === "offres" ? (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-xl border border-gray-200 bg-white p-1">
+          <div className="soft-card flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-1">
               {RADII.map((r) => (
                 <button
                   key={r}
+                  type="button"
                   onClick={() => setRadius(r)}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                    radius === r ? "bg-artisan-500 text-gray-900" : "text-gray-500"
+                  className={`min-h-9 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    radius === r ? "bg-artisan-500 text-slate-950 shadow-xs" : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
                   {r} km
@@ -103,29 +105,31 @@ function OffresView() {
               ))}
             </div>
             <select
+              aria-label="Filtrer par catégorie"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600 outline-none"
+              className="min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 outline-none focus:border-artisan-500"
             >
               <option value="Tous">Toutes catégories</option>
               {CATEGORIES.map((c) => (
                 <option key={c.name} value={c.name}>
-                  {c.emoji} {c.name}
+                  {c.name}
                 </option>
               ))}
             </select>
           </div>
 
           {loading ? (
-            <SkeletonList />
+            <SkeletonList count={4} />
           ) : offers.length === 0 ? (
             <Empty
-              icon="📭"
+              icon={Inbox}
+              tone="artisan"
               title="Aucune offre dans ce rayon"
-              text="Élargissez le rayon de recherche pour voir plus de demandes."
+              text="Élargissez le rayon de recherche pour découvrir plus de demandes."
             />
           ) : (
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
               {offers.map((o) => (
                 <OfferCard key={o.id} offer={o} artisanView onChanged={loadOffers} />
               ))}
@@ -133,37 +137,44 @@ function OffresView() {
           )}
         </>
       ) : loading ? (
-        <SkeletonList />
+        <SkeletonList count={4} />
       ) : proposals.length === 0 ? (
-        <Empty icon="📨" title="Aucune candidature" text="Postulez à des offres proches pour apparaître ici." />
+        <Empty
+          icon={Send}
+          tone="artisan"
+          title="Aucune candidature"
+          text="Postulez à des offres proches pour suivre vos réponses ici."
+        />
       ) : (
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
           {proposals.map((p) => (
-            <div key={p.id} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+            <div key={p.id} className="soft-card p-4 sm:p-5">
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span>{emojiFor(p.category)}</span>
-                    <p className="font-bold text-gray-900">{p.title}</p>
-                    {p.urgent && (
-                      <span className="flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">
-                        <Zap size={11} /> Urgent
-                      </span>
-                    )}
+                <div className="flex min-w-0 items-start gap-3">
+                  <CategoryTile category={p.category} tone="artisan" size="sm" />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-extrabold text-slate-900">{p.title}</p>
+                      {p.urgent && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200/80">
+                          <Zap size={11} /> Urgent
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Demande de {p.clientName} · {new Date(p.createdAt).toLocaleDateString("fr-FR")}
+                    </p>
                   </div>
-                  <p className="mt-1 text-xs text-gray-500">
-                    Demande de {p.clientName} · {new Date(p.createdAt).toLocaleDateString("fr-FR")}
-                  </p>
                 </div>
                 <Badge tone={p.status === "accepted" ? "green" : p.status === "declined" ? "red" : "yellow"}>
-                  {p.status === "accepted" ? "Acceptée 🎉" : p.status === "declined" ? "Déclinée" : "En attente"}
+                  {p.status === "accepted" ? "Acceptée" : p.status === "declined" ? "Déclinée" : "En attente"}
                 </Badge>
               </div>
               <div className="mt-3 flex flex-wrap gap-2 text-xs">
                 {p.price ? <Badge tone="yellow">{p.price} € proposés</Badge> : null}
                 {p.budget ? <Badge tone="gray">Budget client : {p.budget} €</Badge> : null}
               </div>
-              {p.message && <p className="mt-2 rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600">“{p.message}”</p>}
+              {p.message && <p className="mt-2.5 rounded-2xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">“{p.message}”</p>}
             </div>
           ))}
         </div>

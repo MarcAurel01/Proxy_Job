@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
   api,
@@ -25,13 +24,13 @@ import {
   ArrowLeftRight,
   Bell,
   Briefcase,
+  ClipboardList,
   Heart,
   Home,
   IdCard,
   MessageCircle,
   Search,
   UserRound,
-  MapPin,
 } from "lucide-react";
 
 const SessionContext = createContext<{
@@ -51,8 +50,6 @@ export function useSession() {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  // Session initiale depuis le cache : l&apos;application s&apos;ouvre immédiatement,
-  // même si le réseau ou le stockage font défaut au premier chargement.
   const [me, setMe] = useState<MeResponse | null>(() => getCachedMe());
   const [loading, setLoading] = useState(true);
 
@@ -77,8 +74,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    // Récupère un éventuel jeton passé via l&apos;URL (filet de sécurité après
-    // inscription), puis recharge la session depuis le serveur.
     captureUrlToken();
     refresh();
   }, [refresh]);
@@ -98,19 +93,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function Logo({ dark = false }: { dark?: boolean }) {
-  return (
-    <span className="flex items-center gap-2">
-      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-artisan-400 shadow-sm">
-        <MapPin size={18} className="text-gray-900" />
-      </span>
-      <span className={`text-lg font-extrabold tracking-tight ${dark ? "text-white" : "text-gray-900"}`}>
-        Proxi<span className="text-client-600">Job</span>
-      </span>
-    </span>
-  );
-}
-
 function Shell({ space, title, children }: { space: Space; title?: string; children: ReactNode }) {
   const { me, loading } = useSession();
   const router = useRouter();
@@ -122,8 +104,6 @@ function Shell({ space, title, children }: { space: Space; title?: string; child
       router.replace("/auth");
       return;
     }
-    // Garde-fou : l&apos;espace demandé doit être activé pour cet utilisateur.
-    // Sinon, redirection vers l&apos;autre espace activé, ou vers les paramètres.
     if (!me.spaces.includes(space)) {
       const fallback = me.spaces.includes("client") ? "/client" : me.spaces.includes("artisan") ? "/artisan" : "/profil";
       router.replace(fallback);
@@ -132,68 +112,108 @@ function Shell({ space, title, children }: { space: Space; title?: string; child
 
   if (loading) {
     return (
-      <div className="mx-auto min-h-screen max-w-md bg-gray-50">
-        <Spinner />
+      <div className="mx-auto min-h-screen max-w-6xl bg-[#F8FAFC] px-4">
+        <Spinner tone={space} />
       </div>
     );
   }
   if (!me) return null;
 
   const isClient = space === "client";
-  const active = isClient ? "text-client-600" : "text-artisan-600";
+  const activeNav = isClient
+    ? "bg-client-50 text-client-600 ring-1 ring-client-200/80"
+    : "bg-artisan-100 text-slate-900 ring-1 ring-artisan-300/80";
+  const activeMobile = isClient ? "text-client-600" : "text-amber-700";
   const fabBg = isClient ? "bg-client-600" : "bg-artisan-500";
-  const fabText = isClient ? "text-white" : "text-gray-900";
+  const fabText = isClient ? "text-white" : "text-slate-950";
 
-  const clientNav = [
+  const clientDesktopNav = [
+    { href: "/client", label: "Accueil", icon: Home },
+    { href: "/client/recherche", label: "Trouver", icon: Search },
+    { href: "/client/offres", label: "Demandes", icon: ClipboardList },
+    { href: "/client/favoris", label: "Favoris", icon: Heart },
+  ];
+  const artisanDesktopNav = [
+    { href: "/artisan", label: "Accueil", icon: Home },
+    { href: "/artisan/offres", label: "Missions", icon: Briefcase },
+    { href: "/artisan/profil", label: "Profil pro", icon: IdCard },
+    { href: "/profil", label: "Compte", icon: UserRound },
+  ];
+
+  const clientMobileNav = [
     { href: "/client", label: "Accueil", icon: Home },
     { href: "/messagerie", label: "Messages", icon: MessageCircle },
     { href: "/client/favoris", label: "Favoris", icon: Heart },
     { href: "/profil", label: "Profil", icon: UserRound },
   ];
-  const artisanNav = [
+  const artisanMobileNav = [
     { href: "/artisan", label: "Accueil", icon: Home },
     { href: "/messagerie", label: "Messages", icon: MessageCircle },
     { href: "/artisan/profil", label: "Profil pro", icon: IdCard },
     { href: "/profil", label: "Compte", icon: UserRound },
   ];
-  const nav = isClient ? clientNav : artisanNav;
-  // Bouton principal (icône seule) : bleu = Rechercher un artisan (client),
-  // jaune = Voir les demandes (artisan).
+
+  const mobileNav = isClient ? clientMobileNav : artisanMobileNav;
+  const desktopNav = isClient ? clientDesktopNav : artisanDesktopNav;
   const fabHref = isClient ? "/client/recherche" : "/artisan/offres";
   const FabIcon = isClient ? Search : Briefcase;
 
   const otherSpace = isClient ? "artisan" : "client";
-  const otherLabel = isClient ? "Artisan" : "Client";
+  const otherLabel = isClient ? "Jobeur" : "Client";
 
   return (
-    <div className="mx-auto min-h-screen max-w-md overflow-x-hidden bg-gray-50">
-      <header className="sticky top-0 z-40 border-b border-gray-100 bg-white/95 backdrop-blur">
-        <div className="flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
-          <Link href={isClient ? "/client" : "/artisan"} className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-            <Image
-              src="/images/proxijob-icon-2.png"
-              alt="ProxiJob"
-              width={32}
-              height={32}
-              className="h-8 w-8 shrink-0 rounded-lg ring-1 ring-gray-100"
-            />
-            <span aria-label="ProxiJob" className="shrink-0 text-base font-extrabold tracking-tight text-gray-900 sm:text-lg">
-              Proxi<span className="text-client-600">Job</span>
-            </span>
-            {title && (
-              <span className="hidden min-[425px]:inline truncate text-sm font-semibold text-gray-400">
-                / {title}
+    <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC]">
+      <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3">
+          <div className="flex min-w-0 items-center gap-4">
+            <Link href={isClient ? "/client" : "/artisan"} className="flex min-w-0 items-center gap-2">
+              <img
+                src="/images/proxyjob-icon.webp"
+                alt="ProxyJob"
+                width={34}
+                height={34}
+                className="h-8.5 w-8.5 shrink-0 object-contain"
+              />
+              <span aria-label="ProxyJob" className="shrink-0 text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+                Proxy<span className="text-client-600">Job</span>
               </span>
-            )}
-          </Link>
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+              {title && (
+                <span className="hidden min-[425px]:inline truncate text-sm font-semibold text-slate-400">
+                  / {title}
+                </span>
+              )}
+            </Link>
+
+            {/* Navigation tablette & desktop */}
+            <nav aria-label="Navigation principale" className="hidden items-center gap-1 md:flex">
+              {desktopNav.map((item) => {
+                const isActive =
+                  pathname === item.href ||
+                  (item.href !== "/client" && item.href !== "/artisan" && item.href !== "/profil" && pathname.startsWith(item.href));
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-bold transition-transform duration-150 active:scale-95 ${
+                      isActive ? activeNav : "text-slate-500 hover:bg-slate-100/80 hover:text-slate-900"
+                    }`}
+                  >
+                    <item.icon size={16} />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             {me.spaces.length > 1 && (
               <Link
                 href={otherSpace === "client" ? "/client" : "/artisan"}
-                className={`flex min-h-11 items-center gap-1 rounded-full px-3 py-2 text-xs font-extrabold shadow-md ring-2 transition active:scale-95 sm:gap-1.5 sm:px-3.5 sm:text-sm ${
+                className={`flex min-h-11 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-extrabold shadow-xs transition-transform duration-150 active:scale-95 sm:px-3.5 sm:text-sm ${
                   isClient
-                    ? "bg-artisan-500 text-gray-900 ring-artisan-300 hover:bg-artisan-400"
-                    : "bg-client-600 text-white ring-client-300 hover:bg-client-500"
+                    ? "bg-artisan-500 text-slate-950 ring-1 ring-artisan-300 hover:brightness-95"
+                    : "bg-client-600 text-white ring-1 ring-client-500 hover:brightness-110"
                 }`}
                 title={`Basculer en mode ${otherLabel}`}
               >
@@ -204,48 +224,55 @@ function Shell({ space, title, children }: { space: Space; title?: string; child
             <Link
               href="/notifications"
               aria-label="Notifications"
-              className="relative flex h-11 w-11 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100"
+              className="relative flex h-11 w-11 items-center justify-center rounded-2xl text-slate-600 transition-transform hover:bg-slate-100 active:scale-95"
             >
               <Bell size={20} />
               {me.counts.notifications > 0 && (
-                <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+                <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
               )}
             </Link>
             <Link
               href="/messagerie"
               aria-label="Messages"
-              className="relative flex h-11 w-11 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100"
+              className="relative flex h-11 w-11 items-center justify-center rounded-2xl text-slate-600 transition-transform hover:bg-slate-100 active:scale-95"
             >
               <MessageCircle size={20} />
               {me.counts.messages > 0 && (
-                <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+                <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
               )}
             </Link>
-            <Link href="/profil" aria-label="Mon profil" className="flex h-11 w-11 items-center justify-center rounded-full">
-              <Avatar name={me.user.name} src={me.user.avatar} size="sm" />
+            <Link
+              href="/profil"
+              aria-label="Mon profil"
+              className="flex h-11 w-11 items-center justify-center rounded-full transition-transform hover:bg-slate-100 active:scale-95"
+            >
+              <Avatar name={me.user.name} src={me.user.avatar} size="sm" tone={space} />
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="px-4 pb-28 pt-4">{children}</main>
+      <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 md:pb-12 md:pt-7">{children}</main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md border-t border-gray-100 bg-white/95 backdrop-blur">
-        <div className="grid grid-cols-5 items-center px-2 pb-2 pt-1">
-          {nav.slice(0, 2).map((item) => (
-            <NavItem key={item.href} {...item} activeClass={active} pathname={pathname} />
+      <nav
+        aria-label="Navigation mobile"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 backdrop-blur-md md:hidden"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 pb-2 pt-1">
+          {mobileNav.slice(0, 2).map((item) => (
+            <NavItem key={item.href} {...item} activeClass={activeMobile} pathname={pathname} />
           ))}
           <div className="flex justify-center">
             <Link
               href={fabHref}
-              className={`-mt-7 flex h-14 w-14 items-center justify-center rounded-2xl ${fabBg} ${fabText} shadow-lg ring-4 ring-white`}
-              aria-label={isClient ? "Rechercher un artisan" : "Voir les demandes"}
+              className={`-mt-7 flex h-14 w-14 items-center justify-center rounded-2xl ${fabBg} ${fabText} shadow-lg ring-4 ring-white transition-transform duration-150 active:scale-95`}
+              aria-label={isClient ? "Rechercher un jobeur" : "Voir les demandes"}
             >
-              <FabIcon size={26} strokeWidth={2.5} />
+              <FabIcon size={24} strokeWidth={2.4} />
             </Link>
           </div>
-          {nav.slice(2).map((item) => (
-            <NavItem key={item.href} {...item} activeClass={active} pathname={pathname} />
+          {mobileNav.slice(2).map((item) => (
+            <NavItem key={item.href} {...item} activeClass={activeMobile} pathname={pathname} />
           ))}
         </div>
       </nav>
@@ -266,11 +293,11 @@ function NavItem({
   activeClass: string;
   pathname: string;
 }) {
-  const active = pathname === href || (href !== "/profil" && pathname.startsWith(href));
+  const active = pathname === href || (href !== "/client" && href !== "/artisan" && href !== "/profil" && pathname.startsWith(href));
   return (
-    <Link href={href} className="flex flex-col items-center gap-0.5 py-1">
-      <Icon size={22} className={active ? activeClass : "text-gray-400"} />
-      <span className={`text-[10px] font-semibold ${active ? activeClass : "text-gray-400"}`}>{label}</span>
+    <Link href={href} className="flex min-h-11 flex-col items-center justify-center gap-0.5 py-1">
+      <Icon size={21} className={active ? activeClass : "text-slate-400"} />
+      <span className={`text-[10px] font-bold ${active ? activeClass : "text-slate-400"}`}>{label}</span>
     </Link>
   );
 }
@@ -292,5 +319,3 @@ export default function AppShell({
     </SessionProvider>
   );
 }
-
-export { Logo };

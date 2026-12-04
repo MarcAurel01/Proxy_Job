@@ -784,7 +784,7 @@ async function getMessages(searchParams: URLSearchParams) {
         otherId,
         otherName,
         otherAvatar,
-        lastContent: m.content || (m.imageUrl ? "📷 Photo" : ""),
+        lastContent: m.content || (m.imageUrl ? "Photo jointe" : ""),
         lastAt: m.createdAt,
         unread: (existing?.unread ?? 0) + (m.receiverId === uid && !m.read ? 1 : 0),
       });

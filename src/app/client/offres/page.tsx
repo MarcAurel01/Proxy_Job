@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import AppShell, { useSession } from "@/components/AppShell";
 import { OfferCard } from "@/components/cards";
-import { Empty, Spinner, Badge } from "@/components/ui";
+import { Badge, CategoryTile, Empty, SkeletonList } from "@/components/ui";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { api } from "@/lib/api-client";
-import { AUTRES, CATEGORIES, emojiFor } from "@/lib/constants";
+import { AUTRES, CATEGORIES } from "@/lib/constants";
 import { getStoredLocation } from "@/lib/location";
 import type { OfferItem } from "@/lib/types";
-import { Zap, CheckCircle2 } from "lucide-react";
+import { CheckCircle2, ClipboardList, Lightbulb, Zap } from "lucide-react";
 
 type Tab = "active" | "done" | "new";
 
@@ -41,9 +41,12 @@ function OffresView() {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const res = await api<{ offers: OfferItem[] }>("/api/offers?mine=1");
-    setOffers(res.offers);
-    setLoading(false);
+    try {
+      const res = await api<{ offers: OfferItem[] }>("/api/offers?mine=1");
+      setOffers(res.offers);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -100,11 +103,11 @@ function OffresView() {
   }
 
   const inputCls =
-    "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-client-500 focus:ring-2 focus:ring-client-100";
+    "w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-client-500 focus:bg-white focus:ring-2 focus:ring-client-100";
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-3 rounded-2xl bg-gray-100 p-1">
+    <div className="space-y-5">
+      <div className="mx-auto grid max-w-xl grid-cols-3 rounded-2xl bg-slate-200/70 p-1">
         {(
           [
             ["active", "En cours"],
@@ -114,9 +117,10 @@ function OffresView() {
         ).map(([val, label]) => (
           <button
             key={val}
+            type="button"
             onClick={() => setTab(val)}
-            className={`rounded-xl py-2.5 text-sm font-bold transition ${
-              tab === val ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
+            className={`min-h-11 rounded-xl py-2.5 text-sm font-bold transition ${
+              tab === val ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
             }`}
           >
             {label}
@@ -125,59 +129,57 @@ function OffresView() {
       </div>
 
       {saved && (
-        <div className="flex items-center gap-2 rounded-xl bg-green-50 px-4 py-3 text-sm font-bold text-green-700">
-          <CheckCircle2 size={16} /> Demande publiée ! Les artisans proches ont été notifiés.
+        <div role="status" className="mx-auto flex max-w-2xl items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
+          <CheckCircle2 size={17} /> Demande publiée ! Les jobeurs proches ont été notifiés.
         </div>
       )}
 
       {tab === "new" ? (
-        <div className="space-y-4 rounded-2xl border border-gray-100 bg-white p-4">
+        <div className="soft-card mx-auto max-w-2xl space-y-4 p-5 sm:p-7">
           <div>
-            <label className="mb-1.5 block text-sm font-bold text-gray-700">Titre de la demande *</label>
+            <label htmlFor="offer-title" className="mb-1.5 block text-sm font-bold text-slate-700">
+              Titre de la demande *
+            </label>
             <input
+              id="offer-title"
               className={inputCls}
               placeholder="ex. Fuite d'eau sous l'évier"
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
             />
           </div>
-          <div>
-            <label className="mb-1.5 block text-sm font-bold text-gray-700">Catégorie</label>
-            <select
-              className={inputCls}
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.emoji} {c.name}
-                </option>
-              ))}
-            </select>
-            {form.category === AUTRES && (
-              <input
-                className={`${inputCls} mt-2`}
-                placeholder="Précisez le service recherché (ex. serrurerie, garde d'animaux…)"
-                value={form.customCategory}
-                onChange={(e) => setForm({ ...form, customCategory: e.target.value })}
-              />
-            )}
-          </div>
-          <div>
-            <label className="mb-1.5 block text-sm font-bold text-gray-700">Description détaillée *</label>
-            <textarea
-              className={inputCls}
-              rows={4}
-              placeholder="Décrivez précisément votre besoin : surface, matériaux, contraintes…"
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-            />
-            <p className="mt-1 text-xs text-gray-400">Une description précise attire de meilleures propositions.</p>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-sm font-bold text-gray-700">Budget (€)</label>
+              <label htmlFor="offer-category" className="mb-1.5 block text-sm font-bold text-slate-700">
+                Catégorie
+              </label>
+              <select
+                id="offer-category"
+                className={inputCls}
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              {form.category === AUTRES && (
+                <input
+                  className={`${inputCls} mt-2`}
+                  placeholder="Précisez le service recherché (ex. serrurerie, garde d'animaux…)"
+                  value={form.customCategory}
+                  onChange={(e) => setForm({ ...form, customCategory: e.target.value })}
+                />
+              )}
+            </div>
+            <div>
+              <label htmlFor="offer-budget" className="mb-1.5 block text-sm font-bold text-slate-700">
+                Budget estimé (€)
+              </label>
               <input
+                id="offer-budget"
                 className={inputCls}
                 type="number"
                 placeholder="ex. 150"
@@ -185,16 +187,30 @@ function OffresView() {
                 onChange={(e) => setForm({ ...form, budget: e.target.value })}
               />
             </div>
-            <div className="col-span-2">
-              <label className="mb-1.5 block text-sm font-bold text-gray-700">Photo du besoin (optionnel)</label>
-              <PhotoPicker
-                value={form.imageUrl}
-                onChange={(v) => setForm({ ...form, imageUrl: v })}
-                label="Joindre une photo"
-              />
-            </div>
           </div>
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-red-100 bg-red-50 px-4 py-3">
+          <div>
+            <label htmlFor="offer-desc" className="mb-1.5 block text-sm font-bold text-slate-700">
+              Description détaillée *
+            </label>
+            <textarea
+              id="offer-desc"
+              className={inputCls}
+              rows={4}
+              placeholder="Décrivez précisément votre besoin : surface, matériaux, contraintes…"
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
+            <p className="mt-1 text-xs text-slate-400">Une description précise attire de meilleures propositions.</p>
+          </div>
+          <div>
+            <span className="mb-1.5 block text-sm font-bold text-slate-700">Photo du besoin (optionnel)</span>
+            <PhotoPicker
+              value={form.imageUrl}
+              onChange={(v) => setForm({ ...form, imageUrl: v })}
+              label="Joindre une photo"
+            />
+          </div>
+          <label className="flex min-h-12 cursor-pointer items-center justify-between rounded-2xl border border-red-200/80 bg-red-50/80 px-4 py-3">
             <span className="flex items-center gap-2 text-sm font-bold text-red-700">
               <Zap size={16} /> Mode urgence
             </span>
@@ -205,52 +221,64 @@ function OffresView() {
               className="h-5 w-5 accent-red-600"
             />
           </label>
-          {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
+          {error && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-600">{error}</p>}
           <button
+            type="button"
             onClick={createOffer}
             disabled={busy}
-            className="w-full rounded-2xl bg-client-600 px-6 py-4 font-bold text-white shadow-md transition active:scale-95 disabled:opacity-60"
+            className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-6 py-3.5 font-bold shadow-md transition-transform duration-150 active:scale-[0.98] disabled:opacity-60 ${
+              form.urgent ? "bg-red-600 text-white" : "bg-client-600 text-white"
+            }`}
           >
-            {busy ? "Publication…" : form.urgent ? "Publier en urgence 🚨" : "Publier ma demande"}
+            {form.urgent && <Zap size={17} />}
+            {busy ? "Publication…" : form.urgent ? "Publier en urgence" : "Publier ma demande"}
           </button>
-          <p className="text-center text-[11px] text-gray-400">
-            Votre position (rayon 25 km) sera utilisée pour trouver les artisans proches.
+          <p className="text-center text-xs text-slate-400">
+            Votre position (rayon 25 km) sera utilisée pour notifier les jobeurs proches.
           </p>
         </div>
       ) : loading ? (
-        <Spinner />
+        <SkeletonList count={4} />
       ) : tab === "active" ? (
         active.length === 0 ? (
-          <Empty icon="📝" title="Aucune demande en cours" text="Publiez une demande pour recevoir des propositions d'artisans." />
+          <Empty
+            icon={ClipboardList}
+            tone="client"
+            title="Aucune demande en cours"
+            text="Publiez une demande pour recevoir des propositions de jobeurs."
+          />
         ) : (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
             {active.map((o) => (
               <OfferCard key={o.id} offer={o} onChanged={() => { load(); refresh(); }} />
             ))}
           </div>
         )
       ) : done.length === 0 ? (
-        <Empty icon="✅" title="Aucune demande terminée" />
+        <Empty icon={CheckCircle2} title="Aucune demande terminée" />
       ) : (
-        <div className="space-y-2">
-          {done.map((o) => (
-            <div key={o.id} className="flex items-center justify-between rounded-xl border border-gray-100 bg-white px-4 py-3">
-              <div className="flex items-center gap-2">
-                <span className="text-lg">{emojiFor(o.category)}</span>
-                <div>
-                  <p className="text-sm font-bold text-gray-900">{o.title}</p>
-                  <p className="text-xs text-gray-400">
-                    {new Date(o.createdAt).toLocaleDateString("fr-FR")} · {o.budget ? `${o.budget} €` : "Budget libre"}
-                  </p>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {done.map((o) => (
+              <div key={o.id} className="soft-card flex items-center justify-between gap-3 px-4 py-3.5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <CategoryTile category={o.category} tone="neutral" size="sm" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-900">{o.title}</p>
+                    <p className="text-xs text-slate-400">
+                      {new Date(o.createdAt).toLocaleDateString("fr-FR")} · {o.budget ? `${o.budget} €` : "Budget libre"}
+                    </p>
+                  </div>
                 </div>
+                <Badge tone={o.status === "completed" ? "gray" : "red"}>
+                  {o.status === "completed" ? "Terminée" : "Annulée"}
+                </Badge>
               </div>
-              <Badge tone={o.status === "completed" ? "gray" : "red"}>
-                {o.status === "completed" ? "Terminée" : "Annulée"}
-              </Badge>
-            </div>
-          ))}
-          <p className="pt-2 text-center text-xs text-gray-400">
-            💡 Après une prestation, pensez à noter l&apos;artisan depuis son profil.
+            ))}
+          </div>
+          <p className="flex items-center justify-center gap-1.5 pt-2 text-center text-xs text-slate-500">
+            <Lightbulb size={15} className="text-artisan-600" />
+            Après une prestation, pensez à noter le jobeur depuis son profil.
           </p>
         </div>
       )}

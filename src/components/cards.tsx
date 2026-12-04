@@ -3,20 +3,18 @@
 import { useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api-client";
-import { emojiFor } from "@/lib/constants";
 import { formatKm } from "@/lib/distance";
-import { Avatar, Stars, Badge } from "@/components/ui";
+import { Avatar, Badge, CategoryIcon, CategoryTile, Stars } from "@/components/ui";
 import { Lightbox } from "@/components/Lightbox";
 import type { ArtisanListItem, OfferItem } from "@/lib/types";
 import {
+  Building2,
+  CheckCircle2,
+  ChevronDown,
   Heart,
   MapPin,
-  ChevronDown,
-  ChevronUp,
   Send,
-  CheckCircle2,
   Zap,
-  Building2,
 } from "lucide-react";
 
 export function ArtisanCard({
@@ -47,53 +45,62 @@ export function ArtisanCard({
   return (
     <Link
       href={`/client/artisan/${artisan.id}`}
-      className="block rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition active:scale-[0.98]"
+      className="soft-card-hover block p-4 sm:p-5"
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-3.5">
         <Avatar name={artisan.name} src={artisan.avatar} size="lg" />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <p className="truncate font-bold text-gray-900">{artisan.name}</p>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate text-base font-extrabold text-slate-900">{artisan.name}</p>
+              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-client-50 px-2 py-0.5 text-xs font-bold text-client-600">
+                  <CategoryIcon category={artisan.activity} size={13} />
+                  {artisan.activity}
+                </span>
+                {artisan.entityType === "entreprise" && artisan.companyName && (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-400">
+                    <Building2 size={12} /> {artisan.companyName}
+                  </span>
+                )}
+              </p>
+            </div>
             <button
               type="button"
               onClick={toggleFav}
               aria-pressed={fav}
               aria-label={fav ? "Retirer des favoris" : "Ajouter aux favoris"}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-gray-300 transition active:scale-90"
+              className={`-mr-1.5 -mt-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-transform duration-150 active:scale-90 ${
+                fav ? "bg-red-50 text-red-500" : "text-slate-300 hover:bg-slate-50 hover:text-slate-500"
+              }`}
             >
               <Heart size={20} className={fav ? "fill-red-500 text-red-500" : ""} />
             </button>
           </div>
+
           {favError && <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{favError}</p>}
-          <p className="flex items-center gap-1 text-sm text-gray-500">
-            <span>{emojiFor(artisan.activity)}</span>
-            <span className="font-semibold text-gray-700">{artisan.activity}</span>
-            {artisan.entityType === "entreprise" && artisan.companyName && (
-              <span className="flex items-center gap-0.5 text-xs text-gray-400">
-                <Building2 size={12} /> {artisan.companyName}
-              </span>
-            )}
-          </p>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
-            <span className="flex items-center gap-1">
-              <MapPin size={13} className="text-client-500" /> {formatKm(artisan.distanceKm)}
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-slate-500">
+            <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
+              <MapPin size={13} className="text-client-600" /> {formatKm(artisan.distanceKm)}
             </span>
-            <span className="flex items-center gap-1">
+            <span className="inline-flex items-center gap-1">
               <Stars value={artisan.rating} size={13} />
-              <b className="text-gray-700">{artisan.rating.toFixed(1)}</b>
-              <span>({artisan.reviewCount})</span>
+              <b className="text-slate-800">{artisan.rating.toFixed(1)}</b>
+              <span className="text-slate-400">({artisan.reviewCount})</span>
             </span>
           </div>
-          {!compact && (
-            <div className="mt-2 flex flex-wrap gap-1">
+
+          {!compact && ((artisan.skills?.length ?? 0) > 0 || artisan.completedJobs > 0) && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
               {(artisan.skills ?? []).slice(0, 3).map((s) => (
-                <span key={s} className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-600">
+                <span key={s} className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
                   {s}
                 </span>
               ))}
               {artisan.completedJobs > 0 && (
-                <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700">
-                  ✓ {artisan.completedJobs} prestations
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  <CheckCircle2 size={12} /> {artisan.completedJobs} prestations
                 </span>
               )}
             </div>
@@ -180,36 +187,40 @@ export function OfferCard({
   }
 
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-      <button onClick={() => setOpen(!open)} className="w-full text-left">
+    <div className="soft-card p-4 sm:p-5">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="w-full text-left">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-lg">{emojiFor(offer.category)}</span>
-              <p className="font-bold text-gray-900">{offer.title}</p>
-              {offer.urgent && (
-                <span className="flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">
-                  <Zap size={11} /> Urgent
-                </span>
-              )}
+          <div className="flex min-w-0 items-start gap-3">
+            <CategoryTile category={offer.category} tone={artisanView ? "artisan" : "client"} />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-extrabold text-slate-900">{offer.title}</p>
+                {offer.urgent && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200/80">
+                    <Zap size={11} /> Urgent
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 line-clamp-2 text-sm text-slate-500">{offer.description}</p>
             </div>
-            <p className="mt-1 line-clamp-2 text-sm text-gray-500">{offer.description}</p>
           </div>
-          <ChevronDown size={18} className={`mt-1 shrink-0 text-gray-400 transition ${open ? "rotate-180" : ""}`} />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-slate-400">
+            <ChevronDown size={18} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+          </span>
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-500">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <Badge tone={meta.tone}>{meta.label}</Badge>
           <Badge tone="gray">{offer.category}</Badge>
           {offer.budget ? <Badge tone="yellow">{offer.budget} €</Badge> : null}
           {artisanView ? (
             <>
-              <span className="flex items-center gap-1">
-                <MapPin size={13} className="text-client-500" /> {formatKm(offer.distanceKm ?? 0)}
+              <span className="inline-flex items-center gap-1 font-medium">
+                <MapPin size={13} className="text-artisan-600" /> {formatKm(offer.distanceKm ?? 0)}
               </span>
-              <span>par {offer.clientName}</span>
+              <span className="text-slate-400">par {offer.clientName}</span>
             </>
           ) : (
-            <span>
+            <span className="font-semibold text-slate-500">
               {offer.proposalCount} proposition{offer.proposalCount > 1 ? "s" : ""}
             </span>
           )}
@@ -217,51 +228,52 @@ export function OfferCard({
       </button>
 
       {open && (
-        <div className="mt-3 border-t border-gray-100 pt-3">
+        <div className="mt-4 border-t border-slate-100 pt-4">
           {offer.imageUrl && (
             <button type="button" onClick={() => setPhotoView(true)} className="block w-full">
               <img
                 src={offer.imageUrl}
                 alt={offer.title}
                 loading="lazy"
-                className="mb-3 max-h-56 w-full rounded-xl border border-gray-100 object-cover transition active:scale-[0.98]"
+                className="mb-3.5 max-h-56 w-full rounded-2xl border border-slate-100 object-cover transition-transform duration-200 active:scale-[0.98]"
               />
             </button>
           )}
           {artisanView ? (
             offer.myProposal ? (
-              <div className="rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-700">
-                <CheckCircle2 size={16} className="mr-1 inline" />
-                Candidature {offer.myProposal.status === "accepted" ? "acceptée 🎉" : "envoyée"}
+              <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
+                <CheckCircle2 size={17} className="shrink-0" />
+                Candidature {offer.myProposal.status === "accepted" ? "acceptée" : "envoyée"}
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-bold text-gray-600">Mon prix (€)</label>
+                    <label className="mb-1.5 block text-xs font-bold text-slate-600">Mon prix (€)</label>
                     <input
                       type="number"
-                      className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-client-500"
+                      className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm outline-none transition focus:border-artisan-500 focus:bg-white focus:ring-2 focus:ring-artisan-100"
                       placeholder="ex. 120"
                       value={price}
                       onChange={(e) => setPrice(e.target.value)}
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-bold text-gray-600">Délai</label>
+                    <label className="mb-1.5 block text-xs font-bold text-slate-600">Délai proposé</label>
                     <input
-                      className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-client-500"
+                      className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm outline-none transition focus:border-artisan-500 focus:bg-white focus:ring-2 focus:ring-artisan-100"
                       placeholder="ex. dès demain"
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
                     />
                   </div>
                 </div>
-                {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+                {error && <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>}
                 <button
+                  type="button"
                   onClick={apply}
                   disabled={busy}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-artisan-500 px-4 py-3 text-sm font-bold text-gray-900 transition active:scale-95 disabled:opacity-60"
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-sm transition-transform duration-150 active:scale-[0.98] disabled:opacity-60"
                 >
                   <Send size={15} /> Postuler à cette demande
                 </button>
@@ -270,31 +282,32 @@ export function OfferCard({
           ) : (
             <div className="space-y-3">
               {offer.status === "open" && (offer.proposals?.length ?? 0) === 0 && (
-                <p className="text-sm text-gray-400">Aucune proposition pour le moment.</p>
+                <p className="text-sm text-slate-400">Aucune proposition pour le moment.</p>
               )}
               {offer.proposals?.map((p) => (
-                <div key={p.id} className="rounded-xl border border-gray-100 bg-gray-50 p-3">
+                <div key={p.id} className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Avatar name={p.artisanName} size="sm" />
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={p.artisanName} size="sm" tone="artisan" />
                       <div>
-                        <p className="text-sm font-bold text-gray-900">{p.artisanName}</p>
-                        <p className="text-xs text-gray-500">{p.activity}</p>
+                        <p className="text-sm font-bold text-slate-900">{p.artisanName}</p>
+                        <p className="text-xs text-slate-500">{p.activity}</p>
                       </div>
                     </div>
                     <div className="text-right">
-                      {p.price ? <p className="text-sm font-bold text-client-700">{p.price} €</p> : null}
+                      {p.price ? <p className="text-sm font-extrabold text-client-600">{p.price} €</p> : null}
                       <Badge tone={p.status === "accepted" ? "green" : p.status === "declined" ? "red" : "yellow"}>
                         {p.status === "accepted" ? "Acceptée" : p.status === "declined" ? "Déclinée" : "En attente"}
                       </Badge>
                     </div>
                   </div>
-                  {p.message && <p className="mt-2 text-xs leading-relaxed text-gray-600">“{p.message}”</p>}
+                  {p.message && <p className="mt-2 text-xs leading-relaxed text-slate-600">“{p.message}”</p>}
                   {offer.status === "open" && p.status === "pending" && (
                     <button
+                      type="button"
                       onClick={() => acceptProposal(p.id)}
                       disabled={busy}
-                      className="mt-2 rounded-xl bg-client-600 px-4 py-2 text-xs font-bold text-white transition active:scale-95"
+                      className="mt-2.5 min-h-10 rounded-xl bg-client-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-transform active:scale-95"
                     >
                       Accepter cette proposition
                     </button>
@@ -304,9 +317,10 @@ export function OfferCard({
               {error && <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>}
               {offer.status === "in_progress" && (
                 <button
+                  type="button"
                   onClick={complete}
                   disabled={busy}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3 text-sm font-bold text-white transition active:scale-95 disabled:opacity-60"
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition-transform active:scale-[0.98] disabled:opacity-60"
                 >
                   <CheckCircle2 size={16} /> Marquer comme terminée
                 </button>

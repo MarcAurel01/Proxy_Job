@@ -3,19 +3,19 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ProxiJob — Services locaux de confiance",
+  title: "ProxyJob — Services locaux de confiance",
   description:
-    "ProxiJob facilite la mise en relation entre prestataires de services et clients locaux : trouvez un artisan près de chez vous, en toute confiance.",
+    "ProxyJob facilite la mise en relation entre jobeurs qualifiés et clients locaux : trouvez un prestataire près de chez vous, en toute confiance.",
   icons: {
-    icon: [{ url: "/icon.png", sizes: "192x192", type: "image/png" }],
-    apple: [{ url: "/images/proxijob-logo-2.png", sizes: "1024x1024" }],
+    icon: [{ url: "/images/proxyjob-icon.webp", sizes: "512x512", type: "image/webp" }],
+    apple: [{ url: "/images/proxyjob-square.webp", sizes: "768x768", type: "image/webp" }],
   },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="fr">
-      <body className="bg-gray-50 text-gray-900 antialiased">{children}</body>
+      <body className="min-h-screen bg-[#F8FAFC] text-slate-900 antialiased">{children}</body>
     </html>
   );
 }

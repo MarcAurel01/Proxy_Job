@@ -1,111 +1,241 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
-import { MapPin, ShieldCheck, Sparkles, Handshake, Eye, Zap } from "lucide-react";
+import {
+  ArrowRight,
+  Briefcase,
+  Eye,
+  Handshake,
+  Home,
+  ShieldCheck,
+  Sparkles,
+  Users,
+  Zap,
+} from "lucide-react";
 
 const VALUES = [
-  { icon: ShieldCheck, title: "Fiabilité", text: "Des prestataires de confiance et des transactions sécurisées.", color: "text-client-600 bg-client-50" },
-  { icon: Sparkles, title: "Personnalisation", text: "Une expérience adaptée à vos besoins spécifiques.", color: "text-artisan-600 bg-artisan-100" },
-  { icon: Eye, title: "Transparence", text: "Des informations claires et vérifiables sur les prestataires.", color: "text-client-600 bg-client-50" },
-  { icon: Zap, title: "Efficacité", text: "Des mises en relation rapides entre clients et artisans.", color: "text-artisan-600 bg-artisan-100" },
+  {
+    icon: ShieldCheck,
+    title: "Fiabilité",
+    text: "Des profils vérifiés, des avis authentiques et des échanges encadrés.",
+    color: "bg-client-50 text-client-600 ring-1 ring-client-100",
+  },
+  {
+    icon: Sparkles,
+    title: "Simplicité",
+    text: "Publiez un besoin ou proposez vos services en quelques gestes clairs.",
+    color: "bg-artisan-100 text-amber-800 ring-1 ring-artisan-200",
+  },
+  {
+    icon: Eye,
+    title: "Transparence",
+    text: "Des informations lisibles sur chaque jobeur, ses réalisations et tarifs.",
+    color: "bg-client-50 text-client-600 ring-1 ring-client-100",
+  },
+  {
+    icon: Zap,
+    title: "Réactivité",
+    text: "Des mises en relation géolocalisées avec vos prestataires de quartier.",
+    color: "bg-artisan-100 text-amber-800 ring-1 ring-artisan-200",
+  },
 ];
 
 const MODES = [
-  { title: "Mode Client", desc: "Vous cherchez un artisan près de chez vous : plomberie, électricité, couture…", color: "border-client-200 bg-client-50" },
-  { title: "Mode Artisan", desc: "Vous proposez vos services et cherchez des clients à proximité.", color: "border-artisan-300 bg-artisan-50" },
-  { title: "Les deux", desc: "Un seul compte pour basculer d'un espace à l'autre en un clic.", color: "border-gray-200 bg-white" },
+  {
+    icon: Home,
+    badge: "Espace Client · Bleu",
+    title: "Mode Client",
+    desc: "Vous cherchez un jobeur près de chez vous : plomberie, électricité, jardinage, couture…",
+    cardCls: "border-client-200/80 bg-gradient-to-br from-client-50/90 to-white",
+    iconCls: "bg-client-600 text-white",
+    badgeCls: "bg-client-100 text-client-700",
+  },
+  {
+    icon: Briefcase,
+    badge: "Espace Jobeur · Jaune",
+    title: "Mode Jobeur",
+    desc: "Vous proposez vos compétences, gérez votre portfolio et répondez aux demandes proches.",
+    cardCls: "border-artisan-300/80 bg-gradient-to-br from-artisan-50 to-white",
+    iconCls: "bg-artisan-500 text-slate-950",
+    badgeCls: "bg-artisan-100 text-amber-900",
+  },
+  {
+    icon: Users,
+    badge: "Compte unifié",
+    title: "Les deux espaces",
+    desc: "Un seul compte pour basculer instantanément entre Client et Jobeur sans vous reconnecter.",
+    cardCls: "border-slate-200/80 bg-white",
+    iconCls: "bg-slate-900 text-white",
+    badgeCls: "bg-slate-100 text-slate-700",
+  },
 ];
 
 export default function BienvenuePage() {
   return (
-    <div className="min-h-screen bg-white">
-      <header className="border-b border-gray-100">
-        <div className="mx-auto flex max-w-md items-center justify-between px-5 py-4">
-          <Link href="/" className="flex min-h-11 items-center gap-2">
-            <Image src="/images/proxijob-icon-2.png" alt="ProxiJob" width={36} height={36} className="rounded-lg" />
-            <span aria-label="ProxiJob" className="text-xl font-extrabold text-gray-900">
-              Proxi<span className="text-client-600">Job</span>
+    <div className="min-h-screen bg-[#F8FAFC]">
+      <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <Link href="/" className="flex min-h-11 items-center gap-2.5">
+            <img
+              src="/images/proxyjob-full.webp"
+              alt="ProxyJob"
+              width={144}
+              height={48}
+              className="h-8 w-auto object-contain sm:h-9"
+            />
+            <span aria-label="ProxyJob" className="sr-only">
+              ProxyJob
             </span>
           </Link>
-          <Link href="/auth?mode=login" className="inline-flex min-h-11 items-center px-2 text-sm font-bold text-client-600">
-            Connexion
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/auth?mode=login"
+              className="inline-flex min-h-11 items-center rounded-2xl px-4 text-sm font-bold text-client-600 transition-transform hover:bg-client-50 active:scale-95"
+            >
+              Connexion
+            </Link>
+            <Link
+              href="/auth?mode=signup"
+              className="hidden min-h-11 items-center gap-1.5 rounded-2xl bg-client-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-transform hover:brightness-110 active:scale-95 sm:inline-flex"
+            >
+              Créer un compte <ArrowRight size={15} />
+            </Link>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-md px-5 pb-16">
-        <section className="py-10 text-center">
-          <h1 className="text-3xl font-extrabold leading-tight text-gray-900">
-            Bienvenue sur <span className="text-client-600">ProxiJob</span>
-          </h1>
-          <p className="mx-auto mt-4 max-w-sm text-[15px] leading-relaxed text-gray-500">
-            Notre mission : <strong className="text-gray-700">faciliter la mise en relation</strong>{" "}
-            entre prestataires de services et clients locaux, pour développer l&apos;économie de proximité.
-          </p>
-          <div className="mt-6 inline-flex items-center gap-2 rounded-full bg-gray-50 px-4 py-2 text-sm font-semibold text-gray-600">
-            <Handshake size={16} className="text-client-600" />
-            Un écosystème local, humain et sécurisé
-          </div>
-        </section>
-
-        <section>
-          <h2 className="mb-4 text-lg font-bold text-gray-900">Nos valeurs</h2>
-          <div className="grid grid-cols-2 gap-3">
-            {VALUES.map((v) => (
-              <div key={v.title} className="rounded-2xl border border-gray-100 p-4">
-                <div className={`mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl ${v.color}`}>
-                  <v.icon size={20} />
-                </div>
-                <p className="font-bold text-gray-900">{v.title}</p>
-                <p className="mt-1 text-xs leading-relaxed text-gray-500">{v.text}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-10">
-          <h2 className="mb-4 text-lg font-bold text-gray-900">Un compte, trois façons de l&apos;utiliser</h2>
-          <div className="flex flex-col gap-3">
-            {MODES.map((m) => (
-              <div key={m.title} className={`rounded-2xl border p-4 ${m.color}`}>
-                <p className="font-bold text-gray-900">{m.title}</p>
-                <p className="mt-1 text-sm text-gray-600">{m.desc}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-10 rounded-2xl border border-green-200 bg-green-50 p-4">
-          <div className="flex items-start gap-3">
-            <ShieldCheck size={22} className="mt-0.5 shrink-0 text-green-600" />
-            <div>
-              <p className="font-bold text-green-800">Sécurité avant tout</p>
-              <p className="mt-1 text-sm leading-relaxed text-green-700">
-                Consultez les profils, gardez vos échanges sur la plateforme et laissez un avis après chaque
-                prestation.
-              </p>
-              <Link href="/securite" className="mt-2 inline-flex min-h-11 items-center text-sm font-bold text-green-700 underline">
-                Lire la mise en garde complète →
+      <main className="mx-auto max-w-6xl space-y-12 px-4 py-8 pb-20 sm:px-6 sm:py-12">
+        {/* Hero Clean & Soft UI */}
+        <section className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+          <div className="text-center lg:col-span-7 lg:text-left">
+            <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/80 bg-white px-4 py-2 text-xs font-bold text-slate-600 shadow-xs sm:text-sm">
+              <Handshake size={16} className="text-client-600" />
+              Un écosystème local, humain et sécurisé
+            </div>
+            <h1 className="mt-5 text-3xl font-extrabold leading-tight tracking-tight text-slate-900 sm:text-4xl lg:text-5xl">
+              Bienvenue sur{" "}
+              <span className="text-client-600">Proxy</span>
+              <span className="text-artisan-600">Job</span>
+            </h1>
+            <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-slate-600 lg:mx-0">
+              Notre mission : <strong className="font-bold text-slate-900">faciliter la mise en relation</strong>{" "}
+              entre prestataires de services et clients locaux, pour développer l&apos;économie de proximité.
+            </p>
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center lg:justify-start">
+              <Link
+                href="/auth?mode=signup"
+                className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-client-600 px-7 py-3.5 text-base font-bold text-white shadow-md transition-transform duration-150 hover:brightness-110 active:scale-[0.98]"
+              >
+                Créer mon compte <ArrowRight size={18} />
               </Link>
+              <Link
+                href="/auth?mode=login"
+                className="flex min-h-12 items-center justify-center rounded-2xl border border-slate-200/90 bg-white px-7 py-3.5 text-base font-bold text-slate-700 shadow-xs transition-transform duration-150 hover:bg-slate-50 active:scale-[0.98]"
+              >
+                J&apos;ai déjà un compte
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5">
+            <div className="soft-card relative overflow-hidden p-6 sm:p-8">
+              <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-artisan-200/40 blur-2xl" />
+              <div className="pointer-events-none absolute -bottom-10 -left-10 h-36 w-36 rounded-full bg-client-200/40 blur-2xl" />
+              <div className="relative flex flex-col items-center text-center">
+                <div className="flex h-28 w-28 items-center justify-center rounded-3xl border border-slate-100 bg-slate-50/70 p-3 shadow-sm">
+                  <img
+                    src="/images/proxyjob-square.webp"
+                    alt="Emblème ProxyJob"
+                    width={96}
+                    height={96}
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <p className="mt-4 text-base font-extrabold text-slate-900">Une seule plateforme, deux univers</p>
+                <p className="mt-1 text-sm text-slate-500">
+                  Des repères visuels clairs à chaque instant pour client et jobeur.
+                </p>
+                <div className="mt-5 grid w-full grid-cols-2 gap-3 text-left">
+                  <div className="rounded-2xl border border-client-200/70 bg-client-50/70 p-3.5">
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-client-600 text-white">
+                      <Home size={16} />
+                    </span>
+                    <p className="mt-2 text-sm font-extrabold text-slate-900">Client</p>
+                    <p className="text-xs text-slate-600">Trouver & commander</p>
+                  </div>
+                  <div className="rounded-2xl border border-artisan-300/70 bg-artisan-50 p-3.5">
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-artisan-500 text-slate-950">
+                      <Briefcase size={16} />
+                    </span>
+                    <p className="mt-2 text-sm font-extrabold text-slate-900">Jobeur</p>
+                    <p className="text-xs text-slate-600">Postuler & intervenir</p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        <div className="mt-10 flex flex-col gap-3">
-          <Link
-            href="/auth?mode=signup"
-            className="flex w-full items-center justify-center rounded-2xl bg-client-600 px-6 py-4 text-base font-bold text-white shadow-md transition active:scale-95"
-          >
-            Créer mon compte
-          </Link>
-          <Link
-            href="/auth?mode=login"
-            className="flex w-full items-center justify-center rounded-2xl border border-gray-200 bg-white px-6 py-4 text-base font-semibold text-gray-700 transition active:scale-95"
-          >
-            J&apos;ai déjà un compte
-          </Link>
-        </div>
+        {/* Valeurs */}
+        <section>
+          <h2 className="mb-4 text-xl font-extrabold tracking-tight text-slate-900">Nos valeurs</h2>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            {VALUES.map((v) => (
+              <div key={v.title} className="soft-card p-5">
+                <div className={`mb-3.5 inline-flex h-11 w-11 items-center justify-center rounded-2xl ${v.color}`}>
+                  <v.icon size={21} />
+                </div>
+                <p className="text-base font-extrabold text-slate-900">{v.title}</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{v.text}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* 3 Modes */}
+        <section>
+          <h2 className="mb-4 text-xl font-extrabold tracking-tight text-slate-900">
+            Un compte, trois façons de l&apos;utiliser
+          </h2>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {MODES.map((m) => (
+              <div key={m.title} className={`rounded-3xl border p-5 shadow-xs ${m.cardCls}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`inline-flex h-11 w-11 items-center justify-center rounded-2xl shadow-xs ${m.iconCls}`}>
+                    <m.icon size={20} />
+                  </span>
+                  <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${m.badgeCls}`}>{m.badge}</span>
+                </div>
+                <p className="mt-4 text-base font-extrabold text-slate-900">{m.title}</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{m.desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Sécurité */}
+        <section className="rounded-3xl border border-emerald-200/80 bg-emerald-50/80 p-6 shadow-xs">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3.5">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-xs">
+                <ShieldCheck size={22} />
+              </span>
+              <div>
+                <p className="text-base font-extrabold text-emerald-950">Sécurité avant tout</p>
+                <p className="mt-1 max-w-2xl text-sm leading-relaxed text-emerald-800">
+                  Consultez les profils, gardez vos échanges sur la messagerie intégrée et laissez un avis après chaque
+                  prestation.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/securite"
+              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-2xl bg-white px-5 py-2.5 text-sm font-bold text-emerald-800 shadow-xs ring-1 ring-emerald-200 transition-transform active:scale-95"
+            >
+              Lire la mise en garde complète →
+            </Link>
+          </div>
+        </section>
       </main>
     </div>
   );

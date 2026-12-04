@@ -54,7 +54,7 @@ export default function SplashPage() {
             className="rounded-2xl"
           />
         </div>
-        <h1 className="text-4xl font-extrabold tracking-tight text-gray-900">
+        <h1 aria-label="ProxiJob" className="text-4xl font-extrabold tracking-tight text-gray-900">
           Proxi<span className="text-client-600">Job</span>
         </h1>
         <p className="mt-3 max-w-xs text-base font-medium text-gray-500">

@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { SessionProvider, useSession } from "@/components/AppShell";
+import { BackButton } from "@/components/BackButton";
 import { Spinner } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { AUTRES, CATEGORIES, DAYS } from "@/lib/constants";
-import { ArrowLeft, CheckCircle2, Wrench } from "lucide-react";
+import { CheckCircle2, Wrench } from "lucide-react";
 
 /**
  * Parcours « Devenir Artisan » : un client active son espace Artisan sans
@@ -98,9 +98,7 @@ function DevenirArtisanView() {
     <div className="mx-auto min-h-screen max-w-md bg-gray-50">
       <header className="sticky top-0 z-40 border-b border-gray-100 bg-white/95 backdrop-blur">
         <div className="flex items-center gap-3 px-4 py-3">
-          <Link href="/profil" className="rounded-full p-1.5 text-gray-600 hover:bg-gray-100">
-            <ArrowLeft size={20} />
-          </Link>
+          <BackButton fallbackHref="/profil" />
           <p className="text-lg font-extrabold text-gray-900">Devenir Artisan</p>
         </div>
       </header>
@@ -175,7 +173,7 @@ function DevenirArtisanView() {
               <label className="mb-1.5 block text-sm font-bold text-gray-700">Raison sociale</label>
               <input
                 className={inputCls}
-                placeholder="Nom de l&apos;entreprise"
+                placeholder="Nom de l'entreprise"
                 value={form.companyName}
                 onChange={(e) => setForm({ ...form, companyName: e.target.value })}
               />

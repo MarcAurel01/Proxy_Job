@@ -4,8 +4,8 @@ import {
   signInWithPopup,
   GoogleAuthProvider,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signOut,
-  onAuthStateChanged,
   type User as FirebaseUser,
 } from "firebase/auth";
 import {
@@ -17,30 +17,21 @@ import {
   query,
   where,
   getDocs,
-  addDoc,
-  deleteDoc,
-  serverTimestamp,
 } from "firebase/firestore";
-import { ref, set, push, onValue, get, child } from "firebase/database";
+import { ref, set } from "firebase/database";
 import { auth, firestore, rtdb } from "./firebase";
 import type {
   AuthResult,
   MeResponse,
-  MeUser,
   MeArtisan,
   Space,
-  ArtisanListItem,
-  OfferItem,
-  ProposalItem,
-  Conversation,
-  ReviewItem,
 } from "./types";
 import { DEFAULT_LOCATION } from "./constants";
-import { haversineKm } from "./distance";
 import {
   validateContact,
   validatePhone,
   validateImageUrl,
+  sanitizeText,
   isSyntheticPhoneEmail,
 } from "./validation";
 import { checkRateLimit, resetRateLimit } from "./rate-limit";
@@ -66,6 +57,12 @@ export interface UserDoc {
 export interface ArtisanProfileDoc {
   id: string;
   userId: string;
+  name?: string;
+  avatar?: string;
+  city?: string;
+  lat?: number | null;
+  lng?: number | null;
+  emailVerified?: boolean;
   activity: string;
   entityType: "particulier" | "entreprise";
   companyName: string;
@@ -75,6 +72,14 @@ export interface ArtisanProfileDoc {
   views: number;
   completedJobs: number;
   createdAt: string;
+}
+
+/**
+ * Attend que Firebase Auth ait restauré la session persistée après rechargement.
+ */
+export async function waitForAuthUser(): Promise<FirebaseUser | null> {
+  await auth.authStateReady();
+  return auth.currentUser;
 }
 
 // ── Inscription Client Firebase ─────────────────────────────
@@ -170,6 +175,12 @@ export async function registerFirebase(params: {
     const artisanDoc: ArtisanProfileDoc = {
       id: fbUser.uid,
       userId: fbUser.uid,
+      name: userDoc.name,
+      avatar: userDoc.avatar,
+      city: userDoc.city,
+      lat: userDoc.lat,
+      lng: userDoc.lng,
+      emailVerified: userDoc.emailVerified,
       activity: activity || "Bricolage",
       entityType,
       companyName: companyName.trim(),
@@ -388,6 +399,12 @@ export async function completeGoogleProfileFirebase(params: {
     const artisanDoc: ArtisanProfileDoc = {
       id: fbUser.uid,
       userId: fbUser.uid,
+      name: updatedUser.name,
+      avatar: updatedUser.avatar,
+      city: updatedUser.city,
+      lat: updatedUser.lat,
+      lng: updatedUser.lng,
+      emailVerified: updatedUser.emailVerified,
       activity: params.activity || "Bricolage",
       entityType: params.entityType || "particulier",
       companyName: params.companyName?.trim() || "",
@@ -410,6 +427,158 @@ export async function completeGoogleProfileFirebase(params: {
   };
 }
 
+// ── Réinitialisation mot de passe ────────────────────────────
+export async function resetPasswordFirebase(contact: string): Promise<void> {
+  const contactCheck = validateContact(contact);
+  if (!contactCheck.ok) {
+    throw new Error("Veuillez d'abord saisir votre adresse email pour recevoir le lien.");
+  }
+  if (contactCheck.kind === "phone") {
+    throw new Error(
+      "La réinitialisation par email s'applique uniquement aux comptes créés avec une adresse email."
+    );
+  }
+  const limit = checkRateLimit(`fb:reset:${contactCheck.value}`, 3, AUTH_WINDOW_MS);
+  if (!limit.allowed) {
+    throw new Error("Trop de demandes de réinitialisation. Patientez quelques minutes.");
+  }
+  try {
+    await sendPasswordResetEmail(auth, contactCheck.value);
+  } catch (e: unknown) {
+    const code = (e as { code?: string }).code;
+    if (code === "auth/too-many-requests") {
+      throw new Error("Trop de demandes. Patientez quelques minutes avant de réessayer.");
+    }
+    if (code === "auth/invalid-email") {
+      throw new Error("Adresse email invalide.");
+    }
+    throw e;
+  }
+}
+
+// ── Mise à jour identité / localisation / espaces ───────────
+export async function updateUserProfileFirebase(patch: {
+  name?: string;
+  phone?: string;
+  city?: string;
+  bio?: string;
+  avatar?: string;
+}): Promise<UserDoc> {
+  const fbUser = await waitForAuthUser();
+  if (!fbUser) throw new Error("Non connecté");
+
+  const userRef = doc(firestore, "users", fbUser.uid);
+  const snap = await getDoc(userRef);
+  if (!snap.exists()) throw new Error("Profil introuvable.");
+  const current = snap.data() as UserDoc;
+
+  const nextPatch: Partial<UserDoc> = {};
+  if (typeof patch.name === "string" && patch.name.trim()) {
+    nextPatch.name = sanitizeText(patch.name, 120);
+  }
+  if (typeof patch.phone === "string") {
+    const phoneCheck = validatePhone(patch.phone);
+    if (!phoneCheck.ok) throw new Error(phoneCheck.error);
+    nextPatch.phone = phoneCheck.value;
+  }
+  if (typeof patch.city === "string") {
+    nextPatch.city = sanitizeText(patch.city, 100);
+  }
+  if (typeof patch.bio === "string") {
+    nextPatch.bio = sanitizeText(patch.bio, 1000);
+  }
+  if (patch.avatar !== undefined) {
+    const avatarCheck = validateImageUrl(patch.avatar);
+    if (!avatarCheck.ok) throw new Error(avatarCheck.error);
+    nextPatch.avatar = avatarCheck.value;
+  }
+
+  await updateDoc(userRef, nextPatch);
+  const updated = { ...current, ...nextPatch };
+
+  // Synchroniser les champs publics affichés si l'espace Artisan est activé
+  if (updated.spaces?.includes("artisan")) {
+    const artisanRef = doc(firestore, "artisanProfiles", fbUser.uid);
+    const artSnap = await getDoc(artisanRef);
+    if (artSnap.exists()) {
+      await updateDoc(artisanRef, {
+        name: updated.name,
+        avatar: updated.avatar,
+        city: updated.city,
+      });
+    }
+  }
+  return updated;
+}
+
+export async function updateGeoFirebase(coords: { lat: number; lng: number }): Promise<void> {
+  const fbUser = await waitForAuthUser();
+  if (!fbUser) throw new Error("Non connecté");
+  if (!Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) {
+    throw new Error("Coordonnées invalides.");
+  }
+  await updateDoc(doc(firestore, "users", fbUser.uid), { lat: coords.lat, lng: coords.lng });
+  const artSnap = await getDoc(doc(firestore, "artisanProfiles", fbUser.uid));
+  if (artSnap.exists()) {
+    await updateDoc(doc(firestore, "artisanProfiles", fbUser.uid), {
+      lat: coords.lat,
+      lng: coords.lng,
+    });
+  }
+}
+
+export async function activateSpaceFirebase(
+  space: Space,
+  profile?: {
+    activity?: string;
+    entityType?: "particulier" | "entreprise";
+    companyName?: string;
+    description?: string;
+    skills?: string[];
+    availability?: { days: string[]; hours: string };
+  }
+): Promise<{ spaces: Space[] }> {
+  const fbUser = await waitForAuthUser();
+  if (!fbUser) throw new Error("Non connecté");
+
+  const userRef = doc(firestore, "users", fbUser.uid);
+  const snap = await getDoc(userRef);
+  if (!snap.exists()) throw new Error("Profil introuvable.");
+  const userDoc = snap.data() as UserDoc;
+
+  const spaces = Array.from(new Set([...(userDoc.spaces || []), space])) as Space[];
+  await updateDoc(userRef, { spaces });
+
+  if (space === "artisan") {
+    const artRef = doc(firestore, "artisanProfiles", fbUser.uid);
+    const artSnap = await getDoc(artRef);
+    const artisanDoc: ArtisanProfileDoc = {
+      id: fbUser.uid,
+      userId: fbUser.uid,
+      name: userDoc.name,
+      avatar: userDoc.avatar,
+      city: userDoc.city,
+      lat: userDoc.lat,
+      lng: userDoc.lng,
+      emailVerified: userDoc.emailVerified,
+      activity: sanitizeText(profile?.activity || "Bricolage", 80) || "Bricolage",
+      entityType: profile?.entityType === "entreprise" ? "entreprise" : "particulier",
+      companyName: sanitizeText(profile?.companyName || "", 120),
+      description: sanitizeText(profile?.description || "", 2000),
+      skills: (profile?.skills || []).map((s) => sanitizeText(s, 50)).filter(Boolean).slice(0, 20),
+      availability: profile?.availability || { days: ["Lun", "Mar", "Mer", "Jeu", "Ven"], hours: "9h - 18h" },
+      views: artSnap.exists() ? (artSnap.data() as ArtisanProfileDoc).views ?? 0 : 0,
+      completedJobs: artSnap.exists() ? (artSnap.data() as ArtisanProfileDoc).completedJobs ?? 0 : 0,
+      createdAt: artSnap.exists()
+        ? (artSnap.data() as ArtisanProfileDoc).createdAt
+        : new Date().toISOString(),
+    };
+    await setDoc(artRef, artisanDoc, { merge: true });
+  }
+
+  return { spaces };
+}
+
 // ── Déconnexion ─────────────────────────────────────────────
 export async function logoutFirebase(): Promise<void> {
   if (auth.currentUser) {
@@ -425,7 +594,7 @@ export async function logoutFirebase(): Promise<void> {
 
 // ── Récupération de la session courante (Me) ────────────────
 export async function getCurrentUserFirebase(): Promise<MeResponse | null> {
-  const currentUser = auth.currentUser;
+  const currentUser = await waitForAuthUser();
   if (!currentUser) return null;
 
   const userSnap = await getDoc(doc(firestore, "users", currentUser.uid));
@@ -437,8 +606,37 @@ export async function getCurrentUserFirebase(): Promise<MeResponse | null> {
   if (user.spaces?.includes("artisan")) {
     const artSnap = await getDoc(doc(firestore, "artisanProfiles", currentUser.uid));
     if (artSnap.exists()) {
-      artisanProfile = artSnap.data() as MeArtisan;
+      const data = artSnap.data() as ArtisanProfileDoc;
+      artisanProfile = {
+        id: data.id,
+        userId: data.userId,
+        activity: data.activity,
+        entityType: data.entityType,
+        companyName: data.companyName,
+        description: data.description,
+        skills: data.skills || [],
+        availability: data.availability || { days: [], hours: "9h - 18h" },
+        views: data.views ?? 0,
+        completedJobs: data.completedJobs ?? 0,
+        createdAt: data.createdAt,
+      };
     }
+  }
+
+  let notifCount = 0;
+  let msgCount = 0;
+  let favCount = 0;
+  try {
+    const [nSnap, mSnap, fSnap] = await Promise.all([
+      getDocs(query(collection(firestore, "notifications"), where("userId", "==", currentUser.uid), where("read", "==", false))),
+      getDocs(query(collection(firestore, "messages"), where("receiverId", "==", currentUser.uid), where("read", "==", false))),
+      getDocs(query(collection(firestore, "favorites"), where("userId", "==", currentUser.uid))),
+    ]);
+    notifCount = nSnap.size;
+    msgCount = mSnap.size;
+    favCount = fSnap.size;
+  } catch {
+    // Compteurs optionnels en mode dégradé
   }
 
   return {
@@ -446,9 +644,9 @@ export async function getCurrentUserFirebase(): Promise<MeResponse | null> {
     spaces: user.spaces || ["client"],
     artisanProfile,
     counts: {
-      notifications: 0,
-      messages: 0,
-      favorites: 0,
+      notifications: notifCount,
+      messages: msgCount,
+      favorites: favCount,
     },
   };
 }

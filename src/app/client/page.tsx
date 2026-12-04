@@ -27,16 +27,23 @@ function ClientDashboard() {
   const [nearby, setNearby] = useState<ArtisanListItem[]>([]);
   const [offers, setOffers] = useState<OfferItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async () => {
-    const { lat, lng } = getStoredLocation();
-    const [a, o] = await Promise.all([
-      api<{ artisans: ArtisanListItem[] }>(`/api/artisans?radius=25&sort=distance&lat=${lat}&lng=${lng}`),
-      api<{ offers: OfferItem[] }>("/api/offers?mine=1"),
-    ]);
-    setNearby(a.artisans.slice(0, 4));
-    setOffers(o.offers);
-    setLoading(false);
+    setLoadError("");
+    try {
+      const { lat, lng } = getStoredLocation();
+      const [a, o] = await Promise.all([
+        api<{ artisans: ArtisanListItem[] }>(`/api/artisans?radius=25&sort=distance&lat=${lat}&lng=${lng}`),
+        api<{ offers: OfferItem[] }>("/api/offers?mine=1"),
+      ]);
+      setNearby(a.artisans.slice(0, 4));
+      setOffers(o.offers);
+    } catch (e) {
+      setLoadError((e as Error).message || "Impossible de charger vos données.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   const loadOnMount = useRef(load);
@@ -52,6 +59,11 @@ function ClientDashboard() {
 
   return (
     <div className="space-y-6">
+      {loadError && (
+        <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+          {loadError}
+        </div>
+      )}
       <section>
         <h1 className="text-2xl font-extrabold text-gray-900">Bonjour {me.user.name.split(" ")[0]} 👋</h1>
         <p className="mt-1 text-sm text-gray-500">Trouvez un artisan de confiance près de chez vous.</p>

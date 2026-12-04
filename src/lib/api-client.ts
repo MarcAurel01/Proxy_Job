@@ -1,4 +1,5 @@
 import type { MeResponse } from "@/lib/types";
+import { dispatchFirebaseApi } from "@/lib/firebase-data";
 
 const TOKEN_KEY = "pj_token";
 const ME_KEY = "pj_me";
@@ -117,34 +118,18 @@ export function clearCachedMe(): void {
 }
 
 /**
- * Client API : envoie le jeton dans l'en-tête Authorization, ce qui fonctionne
- * même quand les cookies sont bloqués (iframe d'aperçu, navigateurs stricts…).
+ * Client API unifié : exécute les appels `/api/*` directement via Firebase Auth /
+ * Cloud Firestore afin de fonctionner sur Firebase Hosting statique sans jamais
+ * recevoir de fallback HTML 200.
  */
 export async function api<T = unknown>(path: string, opts?: RequestInit): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const res = await fetch(path, {
-    headers,
-    ...opts,
-  });
-
-  if (res.status === 401) {
-    // Session expirée ou invalide : on purge le jeton (le cache utilisateur
-    // reste disponible comme mode dégradé).
-    clearToken();
-  }
-
-  if (!res.ok) {
-    let msg = "Une erreur est survenue";
-    try {
-      const data = await res.json();
-      if (data?.error) msg = data.error;
-    } catch {
-      // ignore
+  try {
+    return await dispatchFirebaseApi<T>(path, opts);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Une erreur est survenue";
+    if (msg === "Non connecté") {
+      clearToken();
     }
     throw new Error(msg);
   }
-  return res.json() as Promise<T>;
 }

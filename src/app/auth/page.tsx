@@ -4,12 +4,18 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setToken, cacheMe, captureUrlToken } from "@/lib/api-client";
-import { registerFirebase, loginFirebase, loginWithGoogleFirebase, completeGoogleProfileFirebase } from "@/lib/firebase-service";
+import {
+  registerFirebase,
+  loginFirebase,
+  loginWithGoogleFirebase,
+  completeGoogleProfileFirebase,
+  resetPasswordFirebase,
+} from "@/lib/firebase-service";
 import { validateContact, validatePhone } from "@/lib/validation";
 import { AUTRES, CATEGORIES } from "@/lib/constants";
 import type { Space } from "@/lib/types";
+import { BackButton } from "@/components/BackButton";
 import {
-  ArrowLeft,
   ArrowRight,
   Home,
   Wrench,
@@ -24,9 +30,9 @@ type Mode = "login" | "signup";
 type RoleChoice = "client" | "artisan" | "both";
 
 const ROLE_CARDS = [
-  { role: "client" as RoleChoice, icon: Home, title: "Client", desc: "Je cherche un artisan près de chez moi", style: "border-client-200 bg-client-50", iconStyle: "bg-client-600 text-white" },
-  { role: "artisan" as RoleChoice, icon: Wrench, title: "Artisan", desc: "Je propose mes services et cherche des clients", style: "border-artisan-300 bg-artisan-50", iconStyle: "bg-artisan-500 text-gray-900" },
-  { role: "both" as RoleChoice, icon: Users, title: "Les deux", desc: "Aujourd'hui artisan, demain client — un seul compte", style: "border-gray-200 bg-white", iconStyle: "bg-gray-900 text-white" },
+  { role: "client" as RoleChoice, icon: Home, title: "Client", desc: "Je cherche un artisan près de chez moi", style: "border-client-200 bg-client-50", ringStyle: "ring-client-500", iconStyle: "bg-client-600 text-white" },
+  { role: "artisan" as RoleChoice, icon: Wrench, title: "Artisan", desc: "Je propose mes services et cherche des clients", style: "border-artisan-300 bg-artisan-50", ringStyle: "ring-artisan-500", iconStyle: "bg-artisan-500 text-gray-900" },
+  { role: "both" as RoleChoice, icon: Users, title: "Les deux", desc: "Aujourd'hui artisan, demain client — un seul compte", style: "border-gray-200 bg-white", ringStyle: "ring-gray-900", iconStyle: "bg-gray-900 text-white" },
 ];
 
 export default function AuthPage() {
@@ -36,8 +42,10 @@ export default function AuthPage() {
   const [role, setRole] = useState<RoleChoice>("client");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [showPwd, setShowPwd] = useState(false);
-  const [forgot, setForgot] = useState(false);
+  const [showLoginPwd, setShowLoginPwd] = useState(false);
+  const [showSignupPwd, setShowSignupPwd] = useState(false);
+  const [forgotMessage, setForgotMessage] = useState("");
+  const [resetLoading, setResetLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
   const [isGoogleCompletion, setIsGoogleCompletion] = useState(false);
@@ -248,31 +256,46 @@ export default function AuthPage() {
     }
   }
 
+  async function submitForgotPassword() {
+    setError("");
+    setForgotMessage("");
+    setResetLoading(true);
+    try {
+      await resetPasswordFirebase(login.contact);
+      setForgotMessage("📩 Un lien de réinitialisation a été envoyé à votre adresse email.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setResetLoading(false);
+    }
+  }
+
   const inputCls =
     "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-client-500 focus:ring-2 focus:ring-client-100";
 
   return (
     <div className="min-h-screen bg-white">
       <header className="border-b border-gray-100">
-        <div className="mx-auto flex max-w-md items-center gap-3 px-5 py-4">
-          <Link href="/bienvenue" className="rounded-full p-1.5 text-gray-600 hover:bg-gray-100">
-            <ArrowLeft size={20} />
-          </Link>
+        <div className="mx-auto flex max-w-md items-center gap-3 px-5 py-3">
+          <BackButton fallbackHref="/bienvenue" />
           <h1 className="text-lg font-bold text-gray-900">{mode === "login" ? "Connexion" : "Inscription"}</h1>
         </div>
       </header>
 
       <main className="mx-auto max-w-md px-5 py-6 pb-16">
-        <div className="mb-6 grid grid-cols-2 rounded-2xl bg-gray-100 p-1">
+        <div role="tablist" aria-label="Mode d'authentification" className="mb-6 grid grid-cols-2 rounded-2xl bg-gray-100 p-1">
           {(["signup", "login"] as Mode[]).map((m) => (
             <button
               key={m}
+              type="button"
+              role="tab"
+              aria-selected={mode === m}
               onClick={() => {
                 setMode(m);
                 setError("");
-                setForgot(false);
+                setForgotMessage("");
               }}
-              className={`rounded-xl py-2.5 text-sm font-bold transition ${
+              className={`min-h-11 rounded-xl py-2.5 text-sm font-bold transition ${
                 mode === m ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
               }`}
             >
@@ -282,51 +305,79 @@ export default function AuthPage() {
         </div>
 
         {mode === "login" ? (
-          <div className="space-y-4">
-            {forgot && (
-              <div className="rounded-2xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-700">
-                📩 Un lien de réinitialisation a été envoyé à votre adresse email.
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitLogin();
+            }}
+            noValidate
+            className="space-y-4"
+          >
+            {forgotMessage && (
+              <div role="status" className="rounded-2xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-700">
+                {forgotMessage}
               </div>
             )}
             <div>
-              <label className="mb-1.5 block text-sm font-semibold text-gray-700">
+              <label htmlFor="login-contact" className="mb-1.5 block text-sm font-semibold text-gray-700">
                 Email ou numéro de téléphone
               </label>
               <input
+                id="login-contact"
                 className={inputCls}
                 type="text"
                 autoComplete="username"
                 placeholder="vous@exemple.fr ou 06 45 78 90 12"
                 value={login.contact}
-                onChange={(e) => setLogin({ ...login, contact: e.target.value })}
+                onChange={(e) => {
+                  setLogin({ ...login, contact: e.target.value });
+                  if (error) setError("");
+                  if (forgotMessage) setForgotMessage("");
+                }}
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-sm font-semibold text-gray-700">Mot de passe</label>
+              <label htmlFor="login-password" className="mb-1.5 block text-sm font-semibold text-gray-700">
+                Mot de passe
+              </label>
               <div className="relative">
                 <input
-                  className={inputCls}
-                  type={showPwd ? "text" : "password"}
+                  id="login-password"
+                  className={`${inputCls} pr-12`}
+                  type={showLoginPwd ? "text" : "password"}
+                  autoComplete="current-password"
                   placeholder="••••••••"
                   value={login.password}
-                  onChange={(e) => setLogin({ ...login, password: e.target.value })}
-                  onKeyDown={(e) => e.key === "Enter" && submitLogin()}
+                  onChange={(e) => {
+                    setLogin({ ...login, password: e.target.value });
+                    if (error) setError("");
+                  }}
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPwd(!showPwd)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  onClick={() => setShowLoginPwd(!showLoginPwd)}
+                  aria-label={showLoginPwd ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                  className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-gray-400 hover:text-gray-600"
                 >
-                  {showPwd ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showLoginPwd ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
             </div>
-            <button onClick={() => setForgot(true)} className="text-sm font-semibold text-client-600">
-              Mot de passe oublié ?
-            </button>
-            {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
             <button
-              onClick={submitLogin}
+              type="button"
+              onClick={submitForgotPassword}
+              disabled={resetLoading || loading}
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-client-600 hover:underline disabled:opacity-60"
+            >
+              {resetLoading ? "Envoi du lien…" : "Mot de passe oublié ?"}
+            </button>
+            {error && (
+              <p role="alert" className="text-sm font-semibold text-red-600">
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
               disabled={loading || googleLoading}
               className="flex w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-4 font-bold text-white shadow-md transition active:scale-95 disabled:opacity-60"
             >
@@ -374,16 +425,21 @@ export default function AuthPage() {
                 </>
               )}
             </button>
-          </div>
+          </form>
         ) : (
           <div>
-            <div className="mb-6 flex items-center justify-center gap-1.5">
-              {[1, 2, 3].map((s) => (
-                <span
-                  key={s}
-                  className={`h-1.5 rounded-full transition-all ${s === step ? "w-6 bg-client-600" : "w-3 bg-gray-200"}`}
-                />
-              ))}
+            <div className="mb-6 flex flex-col items-center gap-1.5">
+              <div className="flex items-center justify-center gap-1.5">
+                {[1, 2, 3].map((s) => (
+                  <span
+                    key={s}
+                    className={`h-1.5 rounded-full transition-all ${s === step ? "w-6 bg-client-600" : "w-3 bg-gray-200"}`}
+                  />
+                ))}
+              </div>
+              <p className="text-xs font-semibold text-gray-400">
+                Étape {step} sur 3 · {step === 1 ? "Rôle" : step === 2 ? "Coordonnées" : "Finalisation"}
+              </p>
             </div>
 
             {step === 1 && (
@@ -450,9 +506,11 @@ export default function AuthPage() {
                   {ROLE_CARDS.map((c) => (
                     <button
                       key={c.role}
+                      type="button"
+                      aria-pressed={role === c.role}
                       onClick={() => setRole(c.role)}
                       className={`flex w-full items-center gap-4 rounded-2xl border-2 p-4 text-left transition active:scale-95 ${
-                        role === c.role ? `${c.style} border-transparent ring-2 ring-client-500` : "border-gray-100 bg-white"
+                        role === c.role ? `${c.style} border-transparent ring-2 ${c.ringStyle}` : "border-gray-100 bg-white"
                       }`}
                     >
                       <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${c.iconStyle}`}>
@@ -465,7 +523,11 @@ export default function AuthPage() {
                     </button>
                   ))}
                   <button
-                    onClick={() => setStep(2)}
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setStep(2);
+                    }}
                     className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-4 font-bold text-white shadow-md transition active:scale-95"
                   >
                     Continuer <ArrowRight size={18} />
@@ -475,7 +537,15 @@ export default function AuthPage() {
             )}
 
             {step === 2 && (
-              <div className="space-y-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (isGoogleCompletion) submitGoogleCompletion();
+                  else submitRegister();
+                }}
+                noValidate
+                className="space-y-4"
+              >
                 {isGoogleCompletion && (
                   <div className="rounded-2xl border border-green-200 bg-green-50 p-4">
                     <p className="text-xs font-bold text-green-800">
@@ -488,16 +558,23 @@ export default function AuthPage() {
                 )}
 
                 <div>
-                  <label className="mb-1.5 block text-sm font-semibold text-gray-700">Nom complet</label>
+                  <label htmlFor="signup-name" className="mb-1.5 block text-sm font-semibold text-gray-700">
+                    Nom complet
+                  </label>
                   <input
+                    id="signup-name"
                     className={inputCls}
+                    autoComplete="name"
                     placeholder="Marie Dupont"
                     value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, name: e.target.value });
+                      if (error) setError("");
+                    }}
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-sm font-semibold text-gray-700">
+                  <label htmlFor="signup-contact" className="mb-1.5 block text-sm font-semibold text-gray-700">
                     {isGoogleCompletion ? (
                       <>
                         Numéro de téléphone <span className="text-red-500">*</span>
@@ -507,37 +584,49 @@ export default function AuthPage() {
                     )}
                   </label>
                   <input
+                    id="signup-contact"
                     className={inputCls}
                     type={isGoogleCompletion ? "tel" : "text"}
                     autoComplete={isGoogleCompletion ? "tel" : "username"}
                     placeholder={isGoogleCompletion ? "06 45 78 90 12" : "vous@exemple.fr ou 06 45 78 90 12"}
                     value={form.contact}
-                    onChange={(e) => setForm({ ...form, contact: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, contact: e.target.value });
+                      if (error) setError("");
+                    }}
                   />
                   {!isGoogleCompletion && (
                     <p className="mt-1 text-xs text-gray-500">
-                      Saisissez une adresse email ou un numéro de téléphone, selon votre choix.
+                      Email ou numéro au choix.
                     </p>
                   )}
                 </div>
 
                 {!isGoogleCompletion && (
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-gray-700">Mot de passe</label>
+                    <label htmlFor="signup-password" className="mb-1.5 block text-sm font-semibold text-gray-700">
+                      Mot de passe
+                    </label>
                     <div className="relative">
                       <input
-                        className={inputCls}
-                        type={showPwd ? "text" : "password"}
+                        id="signup-password"
+                        className={`${inputCls} pr-12`}
+                        type={showSignupPwd ? "text" : "password"}
+                        autoComplete="new-password"
                         placeholder="6 caractères minimum"
                         value={form.password}
-                        onChange={(e) => setForm({ ...form, password: e.target.value })}
+                        onChange={(e) => {
+                          setForm({ ...form, password: e.target.value });
+                          if (error) setError("");
+                        }}
                       />
                       <button
                         type="button"
-                        onClick={() => setShowPwd(!showPwd)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                        onClick={() => setShowSignupPwd(!showSignupPwd)}
+                        aria-label={showSignupPwd ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-gray-400 hover:text-gray-600"
                       >
-                        {showPwd ? <EyeOff size={18} /> : <Eye size={18} />}
+                        {showSignupPwd ? <EyeOff size={18} /> : <Eye size={18} />}
                       </button>
                     </div>
                   </div>
@@ -546,11 +635,17 @@ export default function AuthPage() {
                 {role !== "client" && (
                   <>
                     <div>
-                      <label className="mb-1.5 block text-sm font-semibold text-gray-700">Votre activité</label>
+                      <label htmlFor="signup-activity" className="mb-1.5 block text-sm font-semibold text-gray-700">
+                        Votre activité
+                      </label>
                       <select
+                        id="signup-activity"
                         className={inputCls}
                         value={form.activity}
-                        onChange={(e) => setForm({ ...form, activity: e.target.value })}
+                        onChange={(e) => {
+                          setForm({ ...form, activity: e.target.value });
+                          if (error) setError("");
+                        }}
                       >
                         {CATEGORIES.map((c) => (
                           <option key={c.name} value={c.name}>
@@ -560,15 +655,20 @@ export default function AuthPage() {
                       </select>
                       {form.activity === AUTRES && (
                         <input
+                          id="signup-custom-activity"
+                          aria-label="Précisez votre activité"
                           className={`${inputCls} mt-2`}
                           placeholder="Précisez votre activité (ex. serrurier, vétérinaire…)"
                           value={form.customActivity}
-                          onChange={(e) => setForm({ ...form, customActivity: e.target.value })}
+                          onChange={(e) => {
+                            setForm({ ...form, customActivity: e.target.value });
+                            if (error) setError("");
+                          }}
                         />
                       )}
                     </div>
                     <div>
-                      <label className="mb-1.5 block text-sm font-semibold text-gray-700">Vous êtes…</label>
+                      <span className="mb-1.5 block text-sm font-semibold text-gray-700">Vous êtes…</span>
                       <div className="grid grid-cols-2 gap-2">
                         {(
                           [
@@ -579,8 +679,9 @@ export default function AuthPage() {
                           <button
                             key={val}
                             type="button"
+                            aria-pressed={form.entityType === val}
                             onClick={() => setForm({ ...form, entityType: val })}
-                            className={`rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition ${
+                            className={`min-h-11 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition ${
                               form.entityType === val
                                 ? "border-client-500 bg-client-50 text-client-700"
                                 : "border-gray-100 bg-white text-gray-500"
@@ -593,28 +694,42 @@ export default function AuthPage() {
                     </div>
                     {form.entityType === "entreprise" && (
                       <div>
-                        <label className="mb-1.5 block text-sm font-semibold text-gray-700">Raison sociale</label>
+                        <label htmlFor="signup-company" className="mb-1.5 block text-sm font-semibold text-gray-700">
+                          Raison sociale
+                        </label>
                         <input
+                          id="signup-company"
                           className={inputCls}
-                          placeholder="Nom de l&apos;entreprise"
+                          placeholder="Nom de l'entreprise"
                           value={form.companyName}
-                          onChange={(e) => setForm({ ...form, companyName: e.target.value })}
+                          onChange={(e) => {
+                            setForm({ ...form, companyName: e.target.value });
+                            if (error) setError("");
+                          }}
                         />
                       </div>
                     )}
                   </>
                 )}
 
-                {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
+                {error && (
+                  <p role="alert" className="text-sm font-semibold text-red-600">
+                    {error}
+                  </p>
+                )}
                 <div className="flex gap-3">
                   <button
-                    onClick={() => setStep(1)}
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setStep(1);
+                    }}
                     className="rounded-2xl border border-gray-200 px-5 py-4 font-semibold text-gray-600"
                   >
                     Retour
                   </button>
                   <button
-                    onClick={isGoogleCompletion ? submitGoogleCompletion : submitRegister}
+                    type="submit"
                     disabled={loading}
                     className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-4 font-bold text-white shadow-md transition active:scale-95 disabled:opacity-60"
                   >
@@ -628,7 +743,7 @@ export default function AuthPage() {
                     <ArrowRight size={18} />
                   </button>
                 </div>
-              </div>
+              </form>
             )}
 
             {step === 3 && (

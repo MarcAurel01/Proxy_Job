@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { SessionProvider, useSession } from "@/components/AppShell";
-import { Empty, Spinner } from "@/components/ui";
+import { BackButton } from "@/components/BackButton";
+import { Empty, SkeletonList, Spinner } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { CheckCheck } from "lucide-react";
 
@@ -65,20 +66,23 @@ function NotificationsView() {
     <div className="mx-auto min-h-screen max-w-md bg-gray-50">
       <header className="sticky top-0 z-40 border-b border-gray-100 bg-white/95 backdrop-blur">
         <div className="flex items-center justify-between px-4 py-3">
-          <p className="text-lg font-extrabold text-gray-900">
-            Notifications{" "}
-            <span className="ml-1 text-sm font-semibold text-gray-400">
-              {notifs.filter((n) => !n.read).length} non lues
-            </span>
-          </p>
-          <button onClick={readAll} className="flex items-center gap-1 rounded-full bg-client-50 px-3 py-1.5 text-xs font-bold text-client-700">
+          <div className="flex items-center gap-2">
+            <BackButton fallbackHref="/client" />
+            <p className="text-lg font-extrabold text-gray-900">
+              Notifications{" "}
+              <span className="ml-1 text-sm font-semibold text-gray-400">
+                {notifs.filter((n) => !n.read).length} non lues
+              </span>
+            </p>
+          </div>
+          <button type="button" onClick={readAll} className="flex min-h-11 items-center gap-1 rounded-full bg-client-50 px-3.5 py-2 text-xs font-bold text-client-700">
             <CheckCheck size={14} /> Tout lire
           </button>
         </div>
       </header>
       <main className="px-4 py-4">
         {loading ? (
-          <Spinner />
+          <SkeletonList />
         ) : notifs.length === 0 ? (
           <Empty icon="🔕" title="Aucune notification" text="Les nouvelles activités apparaîtront ici." />
         ) : (

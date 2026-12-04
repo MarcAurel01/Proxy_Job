@@ -101,10 +101,12 @@ function DetailView() {
         body: JSON.stringify({ artisanId: id, rating, comment }),
       });
       setMsg("Merci ! Votre avis a été publié.");
+      setTimeout(() => setMsg(""), 4000);
       setShowReview(false);
       load();
     } catch (e) {
       setMsg((e as Error).message);
+      setTimeout(() => setMsg(""), 4000);
     } finally {
       setBusy(false);
     }
@@ -116,9 +118,11 @@ function DetailView() {
     try {
       await api("/api/report", { method: "POST", body: JSON.stringify({ reportedId: id, reason }) });
       setMsg("Merci, votre signalement a été transmis à notre équipe.");
+      setTimeout(() => setMsg(""), 4000);
       setShowReport(false);
     } catch (e) {
       setMsg((e as Error).message);
+      setTimeout(() => setMsg(""), 4000);
     } finally {
       setBusy(false);
     }
@@ -233,7 +237,7 @@ function DetailView() {
                 onClick={() => setPortfolioView(i)}
                 className="overflow-hidden rounded-xl border border-gray-100 text-left transition active:scale-95"
               >
-                {p.afterUrl && <img src={p.afterUrl} alt={p.title} className="h-28 w-full object-cover" />}
+                {p.afterUrl && <img src={p.afterUrl} alt={p.title} loading="lazy" className="h-28 w-full object-cover" />}
                 <div className="p-2.5">
                   <p className="text-xs font-bold text-gray-800">{p.title}</p>
                   {p.description && <p className="mt-0.5 line-clamp-2 text-[11px] text-gray-500">{p.description}</p>}
@@ -282,19 +286,29 @@ function DetailView() {
       </button>
 
       {msg && (
-        <div className="fixed inset-x-0 bottom-24 z-50 mx-auto max-w-md px-6">
-          <div className="rounded-xl bg-gray-900 px-4 py-3 text-center text-sm font-semibold text-white shadow-lg">
-            {msg}
+        <div role="status" className="fixed inset-x-0 bottom-24 z-50 mx-auto max-w-md px-6">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-gray-900 px-4 py-3 text-sm font-semibold text-white shadow-lg">
+            <span>{msg}</span>
+            <button type="button" aria-label="Fermer la notification" onClick={() => setMsg("")} className="rounded-full p-1 text-gray-300 hover:text-white">
+              <X size={16} />
+            </button>
           </div>
         </div>
       )}
 
       {showReview && (
         <Modal onClose={() => setShowReview(false)} title="Noter cet artisan">
-          <div className="flex justify-center gap-2 py-2">
+          <div className="flex justify-center gap-1 py-2">
             {[1, 2, 3, 4, 5].map((n) => (
-              <button key={n} onClick={() => setRating(n)}>
-                <Star size={30} className={n <= rating ? "fill-artisan-500 text-artisan-500" : "text-gray-300"} />
+              <button
+                key={n}
+                type="button"
+                aria-label={`Note ${n} sur 5`}
+                aria-pressed={n <= rating}
+                onClick={() => setRating(n)}
+                className="flex h-11 w-11 items-center justify-center rounded-xl"
+              >
+                <Star size={28} className={n <= rating ? "fill-artisan-500 text-artisan-500" : "text-gray-300"} />
               </button>
             ))}
           </div>
@@ -364,7 +378,7 @@ function Modal({ title, children, onClose }: { title: string; children: React.Re
       <div className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl">
         <div className="mb-2 flex items-center justify-between">
           <h3 className="font-bold text-gray-900">{title}</h3>
-          <button onClick={onClose} className="rounded-full p-1.5 text-gray-400 hover:bg-gray-100">
+          <button type="button" aria-label="Fermer" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100">
             <X size={18} />
           </button>
         </div>

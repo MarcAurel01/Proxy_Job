@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import AppShell, { useSession } from "@/components/AppShell";
 import { OfferCard } from "@/components/cards";
-import { Empty, Spinner, Badge } from "@/components/ui";
+import { Empty, SkeletonList, Badge } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { AUTRES, CATEGORIES, RADII, emojiFor } from "@/lib/constants";
 import { getStoredLocation } from "@/lib/location";
@@ -58,13 +58,10 @@ function OffresView() {
     setLoading(false);
   }, []);
 
-  const fetchData = useRef<(t: Tab) => void>(() => {});
   useEffect(() => {
-    fetchData.current = (t: Tab) => {
-      (t === "offres" ? loadOffers() : loadProposals()).then(() => refresh());
-    };
-    fetchData.current(tab);
-  }, [tab]);
+    setLoading(true);
+    (tab === "offres" ? loadOffers() : loadProposals()).then(() => refresh());
+  }, [tab, loadOffers, loadProposals, refresh]);
 
   const pending = proposals.filter((p) => p.status === "pending").length;
 
@@ -120,7 +117,7 @@ function OffresView() {
           </div>
 
           {loading ? (
-            <Spinner />
+            <SkeletonList />
           ) : offers.length === 0 ? (
             <Empty
               icon="📭"
@@ -136,7 +133,7 @@ function OffresView() {
           )}
         </>
       ) : loading ? (
-        <Spinner />
+        <SkeletonList />
       ) : proposals.length === 0 ? (
         <Empty icon="📨" title="Aucune candidature" text="Postulez à des offres proches pour apparaître ici." />
       ) : (

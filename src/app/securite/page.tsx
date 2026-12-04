@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
+import { BackButton } from "@/components/BackButton";
 import {
-  ArrowLeft,
   ShieldCheck,
   MessageSquareText,
   Camera,
@@ -49,10 +49,8 @@ export default function SecuritePage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="sticky top-0 z-40 border-b border-gray-100 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-md items-center gap-3 px-5 py-4">
-          <Link href="/bienvenue" className="rounded-full p-1.5 text-gray-600 hover:bg-gray-100">
-            <ArrowLeft size={20} />
-          </Link>
+        <div className="mx-auto flex max-w-md items-center gap-3 px-5 py-3">
+          <BackButton fallbackHref="/bienvenue" />
           <h1 className="text-lg font-bold text-gray-900">Mise en garde ProxiJob</h1>
         </div>
       </header>

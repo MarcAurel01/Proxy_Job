@@ -136,7 +136,7 @@ function OffresView() {
             <label className="mb-1.5 block text-sm font-bold text-gray-700">Titre de la demande *</label>
             <input
               className={inputCls}
-              placeholder="ex. Fuite d&apos;eau sous l&apos;évier"
+              placeholder="ex. Fuite d'eau sous l'évier"
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
             />
@@ -157,7 +157,7 @@ function OffresView() {
             {form.category === AUTRES && (
               <input
                 className={`${inputCls} mt-2`}
-                placeholder="Précisez le service recherché (ex. serrurerie, garde d&apos;animaux…)"
+                placeholder="Précisez le service recherché (ex. serrurerie, garde d'animaux…)"
                 value={form.customCategory}
                 onChange={(e) => setForm({ ...form, customCategory: e.target.value })}
               />
@@ -221,7 +221,7 @@ function OffresView() {
         <Spinner />
       ) : tab === "active" ? (
         active.length === 0 ? (
-          <Empty icon="📝" title="Aucune demande en cours" text="Publiez une demande pour recevoir des propositions d&apos;artisans." />
+          <Empty icon="📝" title="Aucune demande en cours" text="Publiez une demande pour recevoir des propositions d'artisans." />
         ) : (
           <div className="space-y-3">
             {active.map((o) => (

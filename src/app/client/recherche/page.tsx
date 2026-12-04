@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { ArtisanCard } from "@/components/cards";
-import { Empty, Spinner } from "@/components/ui";
+import { Empty, SkeletonList } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { CATEGORIES, RADII } from "@/lib/constants";
 import { getStoredLocation, requestLocation } from "@/lib/location";
@@ -28,6 +28,7 @@ function SearchView() {
   const [locating, setLocating] = useState(false);
   const [pos, setPos] = useState(() => getStoredLocation());
   const [defaultPos, setDefaultPos] = useState(true);
+  const [locError, setLocError] = useState("");
 
   useEffect(() => {
     setDefaultPos(!Number.isFinite(Number(window.localStorage.getItem("pj_lat"))));
@@ -53,13 +54,14 @@ function SearchView() {
   }, [load]);
 
   async function useMyPosition() {
+    setLocError("");
     setLocating(true);
     try {
       const p = await requestLocation();
       setPos(p);
       await api("/api/geo", { method: "POST", body: JSON.stringify(p) }).catch(() => {});
     } catch {
-      // keep default
+      setLocError("Position indisponible ou refusée par votre navigateur (Paris utilisé par défaut).");
     } finally {
       setLocating(false);
     }
@@ -69,6 +71,7 @@ function SearchView() {
     <div className="space-y-4">
       <div>
         <input
+          aria-label="Rechercher un artisan"
           className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm outline-none focus:border-client-500"
           placeholder="🔍 Rechercher (nom, activité, compétence…)"
           value={q}
@@ -137,17 +140,23 @@ function SearchView() {
         </div>
       </div>
 
+      {locError && (
+        <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+          {locError}
+        </p>
+      )}
+
       <p className="text-xs font-semibold text-gray-500">
         {loading ? "Recherche…" : `${artisans.length} artisan${artisans.length > 1 ? "s" : ""} trouvé${artisans.length > 1 ? "s" : ""} dans un rayon de ${radius} km`}
       </p>
 
       {loading ? (
-        <Spinner />
+        <SkeletonList />
       ) : artisans.length === 0 ? (
         <Empty
           icon="🔎"
           title="Aucun résultat"
-          text="Essayez d&apos;élargir le rayon ou de changer de catégorie."
+          text="Essayez d'élargir le rayon ou de changer de catégorie."
         />
       ) : (
         <div className="space-y-3">

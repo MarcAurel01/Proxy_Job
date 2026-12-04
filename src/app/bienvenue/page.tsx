@@ -14,7 +14,7 @@ const VALUES = [
 const MODES = [
   { title: "Mode Client", desc: "Vous cherchez un artisan près de chez vous : plomberie, électricité, couture…", color: "border-client-200 bg-client-50" },
   { title: "Mode Artisan", desc: "Vous proposez vos services et cherchez des clients à proximité.", color: "border-artisan-300 bg-artisan-50" },
-  { title: "Les deux", desc: "Un seul compte pour basculer d&apos;un espace à l&apos;autre en un clic.", color: "border-gray-200 bg-white" },
+  { title: "Les deux", desc: "Un seul compte pour basculer d'un espace à l'autre en un clic.", color: "border-gray-200 bg-white" },
 ];
 
 export default function BienvenuePage() {
@@ -22,13 +22,13 @@ export default function BienvenuePage() {
     <div className="min-h-screen bg-white">
       <header className="border-b border-gray-100">
         <div className="mx-auto flex max-w-md items-center justify-between px-5 py-4">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" className="flex min-h-11 items-center gap-2">
             <Image src="/images/proxijob-icon-2.png" alt="ProxiJob" width={36} height={36} className="rounded-lg" />
-            <span className="text-xl font-extrabold text-gray-900">
+            <span aria-label="ProxiJob" className="text-xl font-extrabold text-gray-900">
               Proxi<span className="text-client-600">Job</span>
             </span>
           </Link>
-          <Link href="/auth?mode=login" className="text-sm font-bold text-client-600">
+          <Link href="/auth?mode=login" className="inline-flex min-h-11 items-center px-2 text-sm font-bold text-client-600">
             Connexion
           </Link>
         </div>
@@ -40,8 +40,8 @@ export default function BienvenuePage() {
             Bienvenue sur <span className="text-client-600">ProxiJob</span>
           </h1>
           <p className="mx-auto mt-4 max-w-sm text-[15px] leading-relaxed text-gray-500">
-            Notre mission : <strong className="text-gray-700">faciliter la mise en relation</strong> entre
-            prestataires de services et clients locaux, pour développer l&apos;économie de proximité.
+            Notre mission : <strong className="text-gray-700">faciliter la mise en relation</strong>{" "}
+            entre prestataires de services et clients locaux, pour développer l&apos;économie de proximité.
           </p>
           <div className="mt-6 inline-flex items-center gap-2 rounded-full bg-gray-50 px-4 py-2 text-sm font-semibold text-gray-600">
             <Handshake size={16} className="text-client-600" />
@@ -85,7 +85,7 @@ export default function BienvenuePage() {
                 Consultez les profils, gardez vos échanges sur la plateforme et laissez un avis après chaque
                 prestation.
               </p>
-              <Link href="/securite" className="mt-2 inline-block text-sm font-bold text-green-700 underline">
+              <Link href="/securite" className="mt-2 inline-flex min-h-11 items-center text-sm font-bold text-green-700 underline">
                 Lire la mise en garde complète →
               </Link>
             </div>

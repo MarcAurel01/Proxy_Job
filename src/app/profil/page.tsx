@@ -23,6 +23,7 @@ function ProfilView() {
   const { me, loading: sessionLoading, refresh, logout } = useSession();
   const [form, setForm] = useState<{ name: string; phone: string; city: string; bio: string; avatar: string } | null>(null);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [activating, setActivating] = useState<Space | null>(null);
   const [avatarView, setAvatarView] = useState(false);
@@ -49,10 +50,11 @@ function ProfilView() {
   const hasArtisan = me.spaces.includes("artisan");
 
   async function save() {
+    setError("");
     if (form?.phone) {
       const phoneCheck = validatePhone(form.phone);
       if (!phoneCheck.ok) {
-        alert(phoneCheck.error);
+        setError(phoneCheck.error);
         return;
       }
     }
@@ -66,20 +68,21 @@ function ProfilView() {
       setTimeout(() => setSaved(false), 2500);
       refresh();
     } catch (e) {
-      alert((e as Error).message);
+      setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
 
   async function activateClientSpace() {
+    setError("");
     setActivating("client");
     try {
       await api("/api/spaces", { method: "POST", body: JSON.stringify({ space: "client" }) });
       await refresh();
       window.location.href = "/client";
     } catch (e) {
-      alert((e as Error).message);
+      setError((e as Error).message);
     } finally {
       setActivating(null);
     }
@@ -218,24 +221,25 @@ function ProfilView() {
         <section className="space-y-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
           <h2 className="text-sm font-bold text-gray-900">Informations personnelles</h2>
           <div>
-            <label className="mb-1.5 block text-sm font-bold text-gray-700">Nom complet</label>
-            <input className={inputCls} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <label htmlFor="profil-name" className="mb-1.5 block text-sm font-bold text-gray-700">Nom complet</label>
+            <input id="profil-name" className={inputCls} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); if (error) setError(""); }} />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-sm font-bold text-gray-700">Téléphone</label>
-              <input className={inputCls} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              <label htmlFor="profil-phone" className="mb-1.5 block text-sm font-bold text-gray-700">Téléphone</label>
+              <input id="profil-phone" type="tel" className={inputCls} value={form.phone} onChange={(e) => { setForm({ ...form, phone: e.target.value }); if (error) setError(""); }} />
             </div>
             <div>
-              <label className="mb-1.5 block text-sm font-bold text-gray-700">Ville</label>
-              <input className={inputCls} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+              <label htmlFor="profil-city" className="mb-1.5 block text-sm font-bold text-gray-700">Ville</label>
+              <input id="profil-city" className={inputCls} value={form.city} onChange={(e) => { setForm({ ...form, city: e.target.value }); if (error) setError(""); }} />
             </div>
           </div>
           <div>
-            <label className="mb-1.5 block text-sm font-bold text-gray-700">Bio</label>
-            <textarea className={inputCls} rows={3} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
+            <label htmlFor="profil-bio" className="mb-1.5 block text-sm font-bold text-gray-700">Bio</label>
+            <textarea id="profil-bio" className={inputCls} rows={3} value={form.bio} onChange={(e) => { setForm({ ...form, bio: e.target.value }); if (error) setError(""); }} />
           </div>
-          {saved && <p className="text-sm font-bold text-green-700">✓ Profil enregistré</p>}
+          {error && <p role="alert" className="text-sm font-semibold text-red-600">{error}</p>}
+          {saved && <p role="status" className="text-sm font-bold text-green-700">✓ Profil enregistré</p>}
           <button
             onClick={save}
             disabled={busy}

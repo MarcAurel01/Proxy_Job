@@ -44,6 +44,7 @@ function ProfilEditor() {
   });
   const [newItem, setNewItem] = useState({ title: "", beforeUrl: "", afterUrl: "", description: "" });
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     const res = await api<{ profile: MeArtisan; portfolio: PortfolioItem[] }>("/api/profile");
@@ -71,12 +72,13 @@ function ProfilEditor() {
   }, [load]);
 
   async function save() {
+    setError("");
     setBusy(true);
     try {
       const resolvedActivity =
         form.activity === AUTRES ? form.customActivity.trim() : form.activity;
       if (form.activity === AUTRES && !resolvedActivity) {
-        alert("Précisez votre activité dans le champ prévu.");
+        setError("Précisez votre activité dans le champ prévu.");
         return;
       }
       await api("/api/profile", {
@@ -95,14 +97,18 @@ function ProfilEditor() {
       refresh();
       load();
     } catch (e) {
-      alert((e as Error).message);
+      setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
 
   async function addPortfolio() {
-    if (!newItem.title.trim()) return;
+    if (!newItem.title.trim()) {
+      setError("Donnez un titre à votre réalisation.");
+      return;
+    }
+    setError("");
     setBusy(true);
     try {
       await api("/api/profile", {
@@ -117,17 +123,24 @@ function ProfilEditor() {
       });
       setNewItem({ title: "", beforeUrl: "", afterUrl: "", description: "" });
       load();
+    } catch (e) {
+      setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
 
   async function deletePortfolio(id: string) {
-    await api("/api/profile", {
-      method: "POST",
-      body: JSON.stringify({ action: "delete-portfolio", itemId: id }),
-    });
-    load();
+    setError("");
+    try {
+      await api("/api/profile", {
+        method: "POST",
+        body: JSON.stringify({ action: "delete-portfolio", itemId: id }),
+      });
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }
 
   function toggleDay(d: string) {
@@ -205,7 +218,7 @@ function ProfilEditor() {
           {form.entityType === "entreprise" && (
             <div>
               <label className="mb-1.5 block text-sm font-bold text-gray-700">Raison sociale</label>
-              <input className={inputCls} value={form.companyName} onChange={(e) => setForm({ ...form, companyName: e.target.value })} placeholder="Nom de l&apos;entreprise" />
+              <input id="artisan-company" className={inputCls} value={form.companyName} onChange={(e) => setForm({ ...form, companyName: e.target.value })} placeholder="Nom de l'entreprise" />
             </div>
           )}
           <div>
@@ -240,8 +253,13 @@ function ProfilEditor() {
         </div>
       </section>
 
+      {error && (
+        <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+          {error}
+        </div>
+      )}
       {saved && (
-        <div className="flex items-center gap-2 rounded-xl bg-green-50 px-4 py-3 text-sm font-bold text-green-700">
+        <div role="status" className="flex items-center gap-2 rounded-xl bg-green-50 px-4 py-3 text-sm font-bold text-green-700">
           <CheckCircle2 size={16} /> Profil enregistré !
         </div>
       )}
@@ -259,12 +277,17 @@ function ProfilEditor() {
           <div className="mb-4 space-y-2">
             {portfolio.map((p) => (
               <div key={p.id} className="flex items-center gap-3 rounded-xl bg-gray-50 p-2.5">
-                {p.afterUrl && <img src={p.afterUrl} alt={p.title} className="h-14 w-20 rounded-lg object-cover" />}
+                {p.afterUrl && <img src={p.afterUrl} alt={p.title} loading="lazy" className="h-14 w-20 rounded-lg object-cover" />}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold text-gray-800">{p.title}</p>
                   {p.description && <p className="truncate text-xs text-gray-500">{p.description}</p>}
                 </div>
-                <button onClick={() => deletePortfolio(p.id)} className="rounded-full p-1.5 text-red-400 hover:bg-red-50">
+                <button
+                  type="button"
+                  aria-label={`Supprimer ${p.title}`}
+                  onClick={() => deletePortfolio(p.id)}
+                  className="flex h-11 w-11 items-center justify-center rounded-full text-red-400 hover:bg-red-50"
+                >
                   <Trash2 size={16} />
                 </button>
               </div>

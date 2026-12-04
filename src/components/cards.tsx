@@ -27,18 +27,20 @@ export function ArtisanCard({
   compact?: boolean;
 }) {
   const [fav, setFav] = useState(artisan.isFavorite);
+  const [favError, setFavError] = useState("");
 
   async function toggleFav(e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
+    setFavError("");
     try {
       const r = await api<{ favorite: boolean }>("/api/favorites", {
         method: "POST",
         body: JSON.stringify({ artisanId: artisan.id }),
       });
       setFav(r.favorite);
-    } catch {
-      // ignore
+    } catch (ex) {
+      setFavError((ex as Error).message || "Impossible de mettre à jour les favoris.");
     }
   }
 
@@ -53,13 +55,16 @@ export function ArtisanCard({
           <div className="flex items-center justify-between gap-2">
             <p className="truncate font-bold text-gray-900">{artisan.name}</p>
             <button
+              type="button"
               onClick={toggleFav}
-              className="rounded-full p-1.5 text-gray-300 transition active:scale-90"
-              aria-label="Favori"
+              aria-pressed={fav}
+              aria-label={fav ? "Retirer des favoris" : "Ajouter aux favoris"}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-gray-300 transition active:scale-90"
             >
               <Heart size={20} className={fav ? "fill-red-500 text-red-500" : ""} />
             </button>
           </div>
+          {favError && <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{favError}</p>}
           <p className="flex items-center gap-1 text-sm text-gray-500">
             <span>{emojiFor(artisan.activity)}</span>
             <span className="font-semibold text-gray-700">{artisan.activity}</span>
@@ -143,6 +148,7 @@ export function OfferCard({
   }
 
   async function acceptProposal(proposalId: string) {
+    setError("");
     setBusy(true);
     try {
       await api(`/api/offers/${offer.id}`, {
@@ -150,14 +156,15 @@ export function OfferCard({
         body: JSON.stringify({ status: "in_progress", proposalId }),
       });
       onChanged?.();
-    } catch {
-      // ignore
+    } catch (e) {
+      setError((e as Error).message || "Impossible d'accepter cette proposition.");
     } finally {
       setBusy(false);
     }
   }
 
   async function complete() {
+    setError("");
     setBusy(true);
     try {
       await api(`/api/offers/${offer.id}`, {
@@ -165,8 +172,8 @@ export function OfferCard({
         body: JSON.stringify({ status: "completed" }),
       });
       onChanged?.();
-    } catch {
-      // ignore
+    } catch (e) {
+      setError((e as Error).message || "Impossible de terminer cette demande.");
     } finally {
       setBusy(false);
     }
@@ -212,10 +219,11 @@ export function OfferCard({
       {open && (
         <div className="mt-3 border-t border-gray-100 pt-3">
           {offer.imageUrl && (
-            <button onClick={() => setPhotoView(true)} className="block w-full">
+            <button type="button" onClick={() => setPhotoView(true)} className="block w-full">
               <img
                 src={offer.imageUrl}
                 alt={offer.title}
+                loading="lazy"
                 className="mb-3 max-h-56 w-full rounded-xl border border-gray-100 object-cover transition active:scale-[0.98]"
               />
             </button>
@@ -293,6 +301,7 @@ export function OfferCard({
                   )}
                 </div>
               ))}
+              {error && <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>}
               {offer.status === "in_progress" && (
                 <button
                   onClick={complete}

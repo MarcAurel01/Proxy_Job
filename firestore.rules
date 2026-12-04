@@ -56,7 +56,7 @@ service cloud.firestore {
     // ── PROPOSITIONS (devis artisans) ──
     // Lecture : uniquement l'artisan auteur ou le client propriétaire de l'offre
     // Création : artisanId doit être l'UID authentifié
-    // Modification / suppression : uniquement l'artisan auteur
+    // Modification : artisan auteur OU client destinataire (uniquement pour accepter/décliner)
     match /proposals/{proposalId} {
       allow read: if request.auth != null
         && (resource.data.artisanId == request.auth.uid
@@ -65,10 +65,60 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.artisanId == request.auth.uid;
       allow update: if request.auth != null
-        && resource.data.artisanId == request.auth.uid
-        && request.resource.data.artisanId == resource.data.artisanId;
+        && (
+          (resource.data.artisanId == request.auth.uid
+            && request.resource.data.artisanId == resource.data.artisanId)
+          || (resource.data.clientId == request.auth.uid
+            && request.resource.data.artisanId == resource.data.artisanId
+            && request.resource.data.offerId == resource.data.offerId)
+        );
       allow delete: if request.auth != null
         && resource.data.artisanId == request.auth.uid;
+    }
+
+    // ── PORTFOLIO ARTISAN ──
+    match /portfolioItems/{itemId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.artisanId == request.auth.uid;
+      allow update, delete: if request.auth != null
+        && resource.data.artisanId == request.auth.uid;
+    }
+
+    // ── FAVORIS ──
+    match /favorites/{favId} {
+      allow read, delete: if request.auth != null
+        && resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.userId == request.auth.uid;
+    }
+
+    // ── MESSAGES PRIVÉS ──
+    match /messages/{msgId} {
+      allow read: if request.auth != null
+        && (resource.data.senderId == request.auth.uid
+            || resource.data.receiverId == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.senderId == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.receiverId == request.auth.uid
+        && request.resource.data.senderId == resource.data.senderId
+        && request.resource.data.receiverId == resource.data.receiverId;
+      allow delete: if false;
+    }
+
+    // ── NOTIFICATIONS ──
+    match /notifications/{notifId} {
+      allow read, update, delete: if request.auth != null
+        && resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null;
+    }
+
+    // ── SIGNALEMENTS ──
+    match /reports/{reportId} {
+      allow create: if request.auth != null
+        && request.resource.data.reporterId == request.auth.uid;
+      allow read, update, delete: if false;
     }
 
     // ── AVIS / NOTES ──

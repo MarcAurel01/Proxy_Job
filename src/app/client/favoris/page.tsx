@@ -20,9 +20,12 @@ function FavorisView() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const res = await api<{ artisans: ArtisanListItem[] }>("/api/favorites");
-    setArtisans(res.artisans);
-    setLoading(false);
+    try {
+      const res = await api<{ artisans: ArtisanListItem[] }>("/api/favorites");
+      setArtisans(res.artisans);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   const loadOnMount = useRef(load);

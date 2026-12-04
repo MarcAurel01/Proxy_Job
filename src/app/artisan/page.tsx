@@ -33,20 +33,27 @@ function ArtisanDashboard() {
   const [reviews, setReviews] = useState<{ count: number; avg: number }>({ count: 0, avg: 0 });
   const [notifs, setNotifs] = useState<{ id: string; content: string; link: string; read: boolean }[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async () => {
-    const { lat, lng } = getStoredLocation();
-    const [o, p, r, n] = await Promise.all([
-      api<{ offers: OfferItem[] }>(`/api/offers?radius=25&lat=${lat}&lng=${lng}`),
-      api<{ proposals: MyProposal[] }>("/api/proposals"),
-      api<{ count: number; avg: number }>("/api/reviews"),
-      api<{ notifications: { id: string; content: string; link: string; read: boolean }[] }>("/api/notifications"),
-    ]);
-    setOffers(o.offers);
-    setProposals(p.proposals);
-    setReviews(r);
-    setNotifs(n.notifications.slice(0, 3));
-    setLoading(false);
+    setLoadError("");
+    try {
+      const { lat, lng } = getStoredLocation();
+      const [o, p, r, n] = await Promise.all([
+        api<{ offers: OfferItem[] }>(`/api/offers?radius=25&lat=${lat}&lng=${lng}`),
+        api<{ proposals: MyProposal[] }>("/api/proposals"),
+        api<{ count: number; avg: number }>("/api/reviews"),
+        api<{ notifications: { id: string; content: string; link: string; read: boolean }[] }>("/api/notifications"),
+      ]);
+      setOffers(o.offers);
+      setProposals(p.proposals);
+      setReviews(r);
+      setNotifs(n.notifications.slice(0, 3));
+    } catch (e) {
+      setLoadError((e as Error).message || "Impossible de charger votre tableau de bord.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   const loadOnMount = useRef(load);
@@ -66,6 +73,11 @@ function ArtisanDashboard() {
 
   return (
     <div className="space-y-6">
+      {loadError && (
+        <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+          {loadError}
+        </div>
+      )}
       <section>
         <h1 className="text-2xl font-extrabold text-gray-900">Bonjour {me.user.name.split(" ")[0]} 👋</h1>
         <p className="mt-1 text-sm text-gray-500">

@@ -34,6 +34,7 @@ export function Avatar({
       <img
         src={src}
         alt={name}
+        loading="lazy"
         className={`${sizes[size]} shrink-0 rounded-full object-cover ${className}`}
       />
     );
@@ -90,9 +91,31 @@ export function Badge({
 
 export function Spinner({ label = "Chargement…" }: { label?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 py-16 text-gray-400">
+    <div role="status" className="flex flex-col items-center justify-center gap-3 py-16 text-gray-400">
       <div className="h-8 w-8 animate-spin rounded-full border-3 border-gray-200 border-t-client-600" />
       <p className="text-sm">{label}</p>
+    </div>
+  );
+}
+
+/**
+ * Squelette de chargement pour listes de cartes (évite les sauts de mise en page).
+ */
+export function SkeletonList({ count = 3 }: { count?: number }) {
+  return (
+    <div role="status" aria-label="Chargement en cours" className="space-y-3">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="animate-pulse rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+          <div className="flex items-start gap-3">
+            <div className="h-14 w-14 shrink-0 rounded-full bg-gray-200" />
+            <div className="flex-1 space-y-2 py-1">
+              <div className="h-4 w-1/2 rounded bg-gray-200" />
+              <div className="h-3 w-1/3 rounded bg-gray-100" />
+              <div className="h-3 w-2/3 rounded bg-gray-100" />
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

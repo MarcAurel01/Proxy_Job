@@ -42,6 +42,7 @@ function Messenger() {
   const [text, setText] = useState("");
   const [pendingImage, setPendingImage] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [msgError, setMsgError] = useState("");
   const [loading, setLoading] = useState(true);
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -85,6 +86,7 @@ function Messenger() {
 
   async function send() {
     if ((!text.trim() && !pendingImage) || !withId) return;
+    setMsgError("");
     const t = text;
     const img = pendingImage;
     setText("");
@@ -95,21 +97,23 @@ function Messenger() {
         body: JSON.stringify({ to: withId, content: t, imageUrl: img }),
       });
       await loadThread(withId);
-    } catch {
+    } catch (e) {
       setText(t);
       setPendingImage(img);
+      setMsgError((e as Error).message || "Impossible d'envoyer le message.");
     }
   }
 
   async function attachImage(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
+    setMsgError("");
     setUploading(true);
     try {
       const url = await fileToDataUrl(f, 700, 0.7);
       setPendingImage(url);
-    } catch {
-      // fichier illisible : ignoré
+    } catch (ex) {
+      setMsgError((ex as Error).message || "Image invalide ou trop lourde.");
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -122,7 +126,12 @@ function Messenger() {
         <div className="mx-auto flex max-w-md items-center gap-2 px-4 py-3">
           {withId ? (
             <>
-              <button onClick={() => { router.push("/messagerie"); loadConversations(); }} className="rounded-full p-1.5 text-gray-600 hover:bg-gray-100">
+              <button
+                type="button"
+                aria-label="Retour aux conversations"
+                onClick={() => { router.push("/messagerie"); loadConversations(); }}
+                className="flex h-11 w-11 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100"
+              >
                 <ArrowLeft size={20} />
               </button>
               {other && (
@@ -161,10 +170,16 @@ function Messenger() {
                       }`}
                     >
                       {m.imageUrl && (
-                        <button onClick={() => setPreview({ src: m.imageUrl as string, alt: "Photo de la conversation" })} className="block w-full">
+                        <button
+                          type="button"
+                          aria-label="Agrandir la photo"
+                          onClick={() => setPreview({ src: m.imageUrl as string, alt: "Photo de la conversation" })}
+                          className="block w-full"
+                        >
                           <img
                             src={m.imageUrl}
                             alt="Photo envoyée"
+                            loading="lazy"
                             className="mb-1 max-h-52 w-full rounded-xl object-cover transition active:scale-[0.98]"
                           />
                         </button>
@@ -179,33 +194,50 @@ function Messenger() {
               })}
               <div ref={bottomRef} />
             </div>
+            {msgError && (
+              <p role="alert" className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
+                {msgError}
+              </p>
+            )}
             {pendingImage && (
               <div className="mt-2 flex items-center gap-2 rounded-xl bg-gray-50 p-2">
                 <img src={pendingImage} alt="Photo à envoyer" className="h-12 w-12 rounded-lg object-cover" />
                 <p className="flex-1 text-xs font-semibold text-gray-500">Photo prête à être envoyée</p>
-                <button onClick={() => setPendingImage("")} className="rounded-full p-1 text-gray-400 hover:bg-gray-200">
+                <button
+                  type="button"
+                  aria-label="Retirer la photo"
+                  onClick={() => setPendingImage("")}
+                  className="flex h-11 w-11 items-center justify-center rounded-full text-gray-400 hover:bg-gray-200"
+                >
                   <X size={16} />
                 </button>
               </div>
             )}
             <div className="mt-2 flex items-center gap-2 border-t border-gray-100 pt-2">
-              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={attachImage} />
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={attachImage} />
               <button
+                type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={uploading}
-                className="rounded-xl border border-gray-200 p-2.5 text-gray-500 transition active:scale-90 disabled:opacity-60"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-gray-200 text-gray-500 transition active:scale-90 disabled:opacity-60"
                 aria-label="Joindre une photo"
               >
                 {uploading ? <Loader2 size={17} className="animate-spin" /> : <ImageIcon size={17} />}
               </button>
               <input
+                aria-label="Message à envoyer"
                 className="flex-1 rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm outline-none focus:border-client-500"
                 placeholder="Écrivez votre message…"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && send()}
               />
-              <button onClick={send} className="rounded-xl bg-client-600 p-3 text-white transition active:scale-90">
+              <button
+                type="button"
+                aria-label="Envoyer le message"
+                onClick={send}
+                className="flex h-11 w-11 items-center justify-center rounded-xl bg-client-600 text-white transition active:scale-90"
+              >
                 <Send size={17} />
               </button>
             </div>

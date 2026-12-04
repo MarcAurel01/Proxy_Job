@@ -61,15 +61,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const data = await api<MeResponse>("/api/auth/me");
       setMe(data);
       cacheMe(data);
-    } catch {
-      const cached = getCachedMe();
-      if (cached) {
-        // Mode dégradé : le serveur est injoignable ou la session a expiré,
-        // on garde la session en cache pour ne pas bloquer l&apos;utilisateur.
-        setMe(cached);
-      } else {
+    } catch (e) {
+      const msg = (e as Error)?.message;
+      if (msg === "Non connecté") {
         setMe(null);
         clearCachedMe();
+      } else {
+        const cached = getCachedMe();
+        setMe(cached ?? null);
+        if (!cached) clearCachedMe();
       }
     } finally {
       setLoading(false);
@@ -177,7 +177,7 @@ function Shell({ space, title, children }: { space: Space; title?: string; child
               height={32}
               className="rounded-lg ring-1 ring-gray-100"
             />
-            <span className="text-lg font-extrabold tracking-tight text-gray-900">
+            <span aria-label="ProxiJob" className="text-lg font-extrabold tracking-tight text-gray-900">
               Proxi<span className="text-client-600">Job</span>
             </span>
             {title && <span className="ml-1 text-sm font-semibold text-gray-400">/ {title}</span>}
@@ -197,19 +197,27 @@ function Shell({ space, title, children }: { space: Space; title?: string; child
                 {otherLabel}
               </Link>
             )}
-            <Link href="/notifications" className="relative rounded-full p-1.5 text-gray-600 hover:bg-gray-100">
+            <Link
+              href="/notifications"
+              aria-label="Notifications"
+              className="relative flex h-11 w-11 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100"
+            >
               <Bell size={20} />
               {me.counts.notifications > 0 && (
-                <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+                <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
               )}
             </Link>
-            <Link href="/messagerie" className="relative rounded-full p-1.5 text-gray-600 hover:bg-gray-100">
+            <Link
+              href="/messagerie"
+              aria-label="Messages"
+              className="relative flex h-11 w-11 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100"
+            >
               <MessageCircle size={20} />
               {me.counts.messages > 0 && (
-                <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+                <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
               )}
             </Link>
-            <Link href="/profil" className="rounded-full">
+            <Link href="/profil" aria-label="Mon profil" className="flex h-11 w-11 items-center justify-center rounded-full">
               <Avatar name={me.user.name} src={me.user.avatar} size="sm" />
             </Link>
           </div>

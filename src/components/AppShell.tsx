@@ -164,28 +164,28 @@ function Shell({ space, title, children }: { space: Space; title?: string; child
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC]">
       <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3">
-          <div className="flex min-w-0 items-center gap-4">
-            <Link href={isClient ? "/client" : "/artisan"} className="flex min-w-0 items-center gap-2">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-2.5 py-2.5 sm:px-5 sm:py-3">
+          <div className="flex shrink-0 items-center gap-2 lg:gap-4">
+            <Link href={isClient ? "/client" : "/artisan"} className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <img
                 src="/images/proxyjob-icon.webp"
                 alt="ProxyJob"
-                width={34}
-                height={34}
-                className="h-8.5 w-8.5 shrink-0 object-contain"
+                width={32}
+                height={32}
+                className="h-8 w-8 shrink-0 object-contain"
               />
-              <span aria-label="ProxyJob" className="shrink-0 text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+              <span aria-label="ProxyJob" className="shrink-0 whitespace-nowrap text-[15px] font-extrabold tracking-tight text-slate-900 sm:text-lg">
                 Proxy<span className="text-client-600">Job</span>
               </span>
               {title && (
-                <span className="hidden min-[425px]:inline truncate text-sm font-semibold text-slate-400">
+                <span className="hidden whitespace-nowrap text-sm font-semibold text-slate-400 lg:inline">
                   / {title}
                 </span>
               )}
             </Link>
 
             {/* Navigation tablette & desktop */}
-            <nav aria-label="Navigation principale" className="hidden items-center gap-1 md:flex">
+            <nav aria-label="Navigation principale" className="hidden shrink-0 items-center gap-0.5 md:flex lg:gap-1">
               {desktopNav.map((item) => {
                 const isActive =
                   pathname === item.href ||
@@ -194,11 +194,11 @@ function Shell({ space, title, children }: { space: Space; title?: string; child
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-bold transition-transform duration-150 active:scale-95 ${
+                    className={`flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition-transform duration-150 active:scale-95 lg:gap-2 lg:px-3.5 lg:text-sm ${
                       isActive ? activeNav : "text-slate-500 hover:bg-slate-100/80 hover:text-slate-900"
                     }`}
                   >
-                    <item.icon size={16} />
+                    <item.icon size={15} className="shrink-0" />
                     {item.label}
                   </Link>
                 );
@@ -206,18 +206,18 @@ function Shell({ space, title, children }: { space: Space; title?: string; child
             </nav>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
             {me.spaces.length > 1 && (
               <Link
                 href={otherSpace === "client" ? "/client" : "/artisan"}
-                className={`flex min-h-11 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-extrabold shadow-xs transition-transform duration-150 active:scale-95 sm:px-3.5 sm:text-sm ${
+                className={`flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-2 text-xs font-extrabold shadow-xs transition-transform duration-150 active:scale-95 sm:gap-1.5 sm:px-3.5 sm:text-sm ${
                   isClient
                     ? "bg-artisan-500 text-slate-950 ring-1 ring-artisan-300 hover:brightness-95"
                     : "bg-client-600 text-white ring-1 ring-client-500 hover:brightness-110"
                 }`}
                 title={`Basculer en mode ${otherLabel}`}
               >
-                <ArrowLeftRight size={14} strokeWidth={2.5} />
+                <ArrowLeftRight size={13} strokeWidth={2.5} className="shrink-0" />
                 {otherLabel}
               </Link>
             )}

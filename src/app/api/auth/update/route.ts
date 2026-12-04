@@ -17,11 +17,21 @@ export async function POST(req: NextRequest) {
   const patch: Record<string, unknown> = {};
   if (typeof body.name === "string" && body.name.trim()) patch.name = sanitizeText(body.name, 120);
   if (typeof body.phone === "string") {
-    const phoneCheck = validatePhone(body.phone);
-    if (!phoneCheck.ok) {
-      return Response.json({ error: phoneCheck.error }, { status: 400 });
+    const rawPhone = body.phone.trim();
+    if (rawPhone) {
+      const phoneCheck = validatePhone(rawPhone);
+      if (!phoneCheck.ok) {
+        return Response.json({ error: phoneCheck.error }, { status: 400 });
+      }
+      patch.phone = phoneCheck.value;
+    } else if (user.email) {
+      patch.phone = "";
+    } else {
+      return Response.json(
+        { error: "Un numéro de téléphone reste requis si aucune adresse email n'est associée au compte." },
+        { status: 400 }
+      );
     }
-    patch.phone = phoneCheck.value;
   }
   if (typeof body.bio === "string") patch.bio = sanitizeText(body.bio, 1000);
   if (body.avatar !== undefined) {

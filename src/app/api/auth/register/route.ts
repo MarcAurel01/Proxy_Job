@@ -24,16 +24,21 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => ({}));
   const { email, phone, password, name, role, activity } = body ?? {};
-  if (!email || !phone || !password || !name || !role) {
+  if (!email || !password || !name || !role) {
     return Response.json({ error: "Veuillez remplir tous les champs obligatoires." }, { status: 400 });
   }
   const emailCheck = validateEmail(String(email));
   if (!emailCheck.ok) {
     return Response.json({ error: emailCheck.error }, { status: 400 });
   }
-  const phoneCheck = validatePhone(String(phone));
-  if (!phoneCheck.ok) {
-    return Response.json({ error: phoneCheck.error }, { status: 400 });
+  const rawPhone = phone ? String(phone).trim() : "";
+  let normalizedPhone = "";
+  if (rawPhone) {
+    const phoneCheck = validatePhone(rawPhone);
+    if (!phoneCheck.ok) {
+      return Response.json({ error: phoneCheck.error }, { status: 400 });
+    }
+    normalizedPhone = phoneCheck.value;
   }
   if (String(password).length < 6) {
     return Response.json({ error: "Le mot de passe doit contenir au moins 6 caractères." }, { status: 400 });
@@ -51,7 +56,7 @@ export async function POST(req: NextRequest) {
     .insert(users)
     .values({
       email: normalized,
-      phone: phoneCheck.value,
+      phone: normalizedPhone,
       passwordHash: hash,
       name: String(name).trim(),
     })

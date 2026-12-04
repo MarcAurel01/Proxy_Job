@@ -63,12 +63,15 @@ function ProfilView() {
 
   async function save() {
     setError("");
-    if (form?.phone) {
+    if (form?.phone?.trim()) {
       const phoneCheck = validatePhone(form.phone);
       if (!phoneCheck.ok) {
         setError(phoneCheck.error);
         return;
       }
+    } else if (!me?.user.email) {
+      setError("Un numéro de téléphone reste requis si aucune adresse email n'est associée au compte.");
+      return;
     }
     setBusy(true);
     try {
@@ -304,11 +307,12 @@ function ProfilView() {
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div>
                 <label htmlFor="profil-phone" className="mb-1.5 block text-sm font-bold text-slate-700">
-                  Téléphone
+                  Téléphone {me.user.email ? "(facultatif)" : ""}
                 </label>
                 <input
                   id="profil-phone"
                   type="tel"
+                  placeholder="06 45 78 90 12"
                   className={inputCls}
                   value={form.phone}
                   onChange={(e) => {

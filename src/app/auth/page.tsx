@@ -157,7 +157,7 @@ export default function AuthPage() {
       const res = await loginWithGoogleFirebase();
       setToken(res.token);
 
-      if (res.needsProfileCompletion || !res.user.phone || !res.spaces || res.spaces.length === 0) {
+      if (res.needsProfileCompletion || !res.spaces || res.spaces.length === 0) {
         setIsGoogleCompletion(true);
         setGoogleEmail(res.user.email || "");
         setMode("signup");
@@ -205,10 +205,14 @@ export default function AuthPage() {
       setError("Le nom complet est requis.");
       return;
     }
-    const phoneCheck = validatePhone(form.contact);
-    if (!phoneCheck.ok) {
-      setError(phoneCheck.error);
-      return;
+    let normalizedPhone = "";
+    if (form.contact.trim()) {
+      const phoneCheck = validatePhone(form.contact);
+      if (!phoneCheck.ok) {
+        setError(phoneCheck.error);
+        return;
+      }
+      normalizedPhone = phoneCheck.value;
     }
 
     const resolvedActivity =
@@ -222,7 +226,7 @@ export default function AuthPage() {
     try {
       const res = await completeGoogleProfileFirebase({
         role,
-        phone: phoneCheck.value,
+        phone: normalizedPhone,
         name: form.name,
         activity: resolvedActivity,
         entityType: form.entityType as "particulier" | "entreprise",
@@ -236,7 +240,11 @@ export default function AuthPage() {
         artisanProfile: null,
         counts: { notifications: 0, messages: 0, favorites: 0 },
       });
-      setCreatedContact({ kind: "phone", value: phoneCheck.value });
+      setCreatedContact(
+        normalizedPhone
+          ? { kind: "phone", value: normalizedPhone }
+          : { kind: "email", value: res.user.email || googleEmail }
+      );
       setRegisteredSpaces(res.spaces);
       setLoading(false);
       setStep(3);
@@ -592,7 +600,7 @@ export default function AuthPage() {
                         <div>
                           <p className="text-xs font-extrabold text-emerald-900">Authentification Google réussie</p>
                           <p className="mt-1 text-xs text-emerald-700">
-                            Renseignez votre numéro de téléphone pour finaliser votre inscription.
+                            Complétez votre nom et, si vous le souhaitez, ajoutez votre numéro de téléphone (facultatif) pour finaliser votre inscription.
                           </p>
                         </div>
                       </div>
@@ -616,27 +624,27 @@ export default function AuthPage() {
                     </div>
                     <div>
                       <label htmlFor="signup-contact" className="mb-1.5 block text-sm font-bold text-slate-700">
-                        {isGoogleCompletion ? (
-                          <>
-                            Numéro de téléphone <span className="text-red-500">*</span>
-                          </>
-                        ) : (
-                          "Email ou numéro de téléphone"
-                        )}
+                        {isGoogleCompletion
+                          ? "Numéro de téléphone (facultatif)"
+                          : "Email ou numéro de téléphone"}
                       </label>
                       <input
                         id="signup-contact"
                         className={inputCls}
                         type={isGoogleCompletion ? "tel" : "text"}
                         autoComplete={isGoogleCompletion ? "tel" : "username"}
-                        placeholder={isGoogleCompletion ? "06 45 78 90 12" : "vous@exemple.fr ou 06 45 78 90 12"}
+                        placeholder={isGoogleCompletion ? "06 45 78 90 12 (facultatif)" : "vous@exemple.fr ou 06 45 78 90 12"}
                         value={form.contact}
                         onChange={(e) => {
                           setForm({ ...form, contact: e.target.value });
                           if (error) setError("");
                         }}
                       />
-                      {!isGoogleCompletion && (
+                      {isGoogleCompletion ? (
+                        <p className="mt-1 text-xs text-slate-500">
+                          Facultatif — vous pourrez l&apos;ajouter ou le modifier plus tard depuis votre profil.
+                        </p>
+                      ) : (
                         <p className="mt-1 text-xs text-slate-500">Email ou numéro au choix.</p>
                       )}
                     </div>
@@ -790,7 +798,12 @@ export default function AuthPage() {
                     <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
                       <CheckCircle2 size={38} className="mx-auto text-emerald-600" />
                       <p className="mt-2 text-base font-extrabold text-emerald-900">Compte créé !</p>
-                      {createdContact?.kind === "email" && (
+                      {isGoogleCompletion && createdContact?.kind === "email" && (
+                        <p className="mt-1 text-xs text-emerald-800">
+                          Votre compte Google <strong>{createdContact.value}</strong> est vérifié et prêt à être utilisé.
+                        </p>
+                      )}
+                      {!isGoogleCompletion && createdContact?.kind === "email" && (
                         <p className="mt-1 text-xs text-emerald-800">
                           Un email de vérification a été envoyé à <strong>{createdContact.value}</strong>.
                         </p>

@@ -305,8 +305,8 @@ export async function loginWithGoogleFirebase(): Promise<AuthResult> {
 
   if (userSnap.exists()) {
     userDoc = userSnap.data() as UserDoc;
-    // Si l'utilisateur n'a pas de numéro de téléphone ou n'a pas configuré ses espaces
-    if (!userDoc.phone || !userDoc.spaces || userDoc.spaces.length === 0) {
+    // Complétion requise uniquement si les espaces d'utilisation n'ont pas encore été choisis
+    if (!userDoc.spaces || userDoc.spaces.length === 0) {
       needsProfileCompletion = true;
     }
   } else {
@@ -352,17 +352,22 @@ export async function loginWithGoogleFirebase(): Promise<AuthResult> {
 // ── Compléter le profil utilisateur (ex: post Google Sign-In) ──
 export async function completeGoogleProfileFirebase(params: {
   role: "client" | "artisan" | "both";
-  phone: string;
+  phone?: string;
   name?: string;
   activity?: string;
   entityType?: "particulier" | "entreprise";
   companyName?: string;
 }): Promise<AuthResult> {
-  const fbUser = auth.currentUser;
+  const fbUser = await waitForAuthUser();
   if (!fbUser) throw new Error("Aucun utilisateur connecté.");
 
-  const phoneCheck = validatePhone(params.phone);
-  if (!phoneCheck.ok) throw new Error(phoneCheck.error);
+  const rawPhone = (params.phone ?? "").trim();
+  let normalizedPhone = "";
+  if (rawPhone) {
+    const phoneCheck = validatePhone(rawPhone);
+    if (!phoneCheck.ok) throw new Error(phoneCheck.error);
+    normalizedPhone = phoneCheck.value;
+  }
 
   const token = await fbUser.getIdToken();
   const spaces: Space[] = [];
@@ -378,7 +383,7 @@ export async function completeGoogleProfileFirebase(params: {
     id: fbUser.uid,
     email: existing?.email || fbUser.email || "",
     name: params.name?.trim() || existing?.name || fbUser.displayName || "Utilisateur",
-    phone: phoneCheck.value,
+    phone: normalizedPhone || existing?.phone || fbUser.phoneNumber || "",
     bio: existing?.bio || "",
     avatar: existing?.avatar || fbUser.photoURL || "",
     city: existing?.city || "Paris",
@@ -477,9 +482,16 @@ export async function updateUserProfileFirebase(patch: {
     nextPatch.name = sanitizeText(patch.name, 120);
   }
   if (typeof patch.phone === "string") {
-    const phoneCheck = validatePhone(patch.phone);
-    if (!phoneCheck.ok) throw new Error(phoneCheck.error);
-    nextPatch.phone = phoneCheck.value;
+    const rawPhone = patch.phone.trim();
+    if (rawPhone) {
+      const phoneCheck = validatePhone(rawPhone);
+      if (!phoneCheck.ok) throw new Error(phoneCheck.error);
+      nextPatch.phone = phoneCheck.value;
+    } else if (current.email) {
+      nextPatch.phone = "";
+    } else {
+      throw new Error("Un numéro de téléphone reste requis si aucune adresse email n'est associée au compte.");
+    }
   }
   if (typeof patch.city === "string") {
     nextPatch.city = sanitizeText(patch.city, 100);

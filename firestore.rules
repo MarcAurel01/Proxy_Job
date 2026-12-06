@@ -72,6 +72,9 @@ service cloud.firestore {
     }
 
     // ── OFFRES (missions clients) ──
+    // Cycle de vie strict par rôle :
+    // - Client (clientId) : créer, accepter, confirmer fin ('completed'), signaler problème ('disputed'), annuler ('cancelled')
+    // - Artisan accepté (acceptedArtisanId) : déclarer terminé ('pending_validation') uniquement, jamais 'completed'
     match /offers/{offerId} {
       allow read: if request.auth != null;
       allow create: if request.auth != null
@@ -79,11 +82,19 @@ service cloud.firestore {
         && request.resource.data.status == 'open'
         && isValidLatLng(request.resource.data.lat, request.resource.data.lng);
       allow update: if request.auth != null
-        && resource.data.clientId == request.auth.uid
         && request.resource.data.clientId == resource.data.clientId
-        && ((request.resource.data.get('lat', null) == resource.data.get('lat', null)
-             && request.resource.data.get('lng', null) == resource.data.get('lng', null))
-            || isValidLatLng(request.resource.data.lat, request.resource.data.lng));
+        && (
+          (resource.data.clientId == request.auth.uid
+            && request.resource.data.status in ['open', 'in_progress', 'disputed', 'completed', 'cancelled']
+            && ((request.resource.data.get('lat', null) == resource.data.get('lat', null)
+                 && request.resource.data.get('lng', null) == resource.data.get('lng', null))
+                || isValidLatLng(request.resource.data.lat, request.resource.data.lng)))
+          || (resource.data.get('acceptedArtisanId', '') == request.auth.uid
+              && resource.data.clientId != request.auth.uid
+              && resource.data.status in ['in_progress', 'disputed']
+              && request.resource.data.status == 'pending_validation'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'artisanCompletedAt', 'updatedAt']))
+        );
       allow delete: if request.auth != null
         && resource.data.clientId == request.auth.uid;
     }

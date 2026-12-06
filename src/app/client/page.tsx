@@ -69,7 +69,13 @@ function ClientDashboard() {
 
   if (!me) return null;
 
-  const active = offers.filter((o) => o.status === "open" || o.status === "in_progress");
+  const active = offers.filter(
+    (o) =>
+      o.status === "open" ||
+      o.status === "in_progress" ||
+      o.status === "pending_validation" ||
+      o.status === "disputed"
+  );
   const completed = offers.filter((o) => o.status === "completed");
 
   return (

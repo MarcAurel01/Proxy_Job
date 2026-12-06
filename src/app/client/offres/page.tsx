@@ -84,7 +84,13 @@ function OffresView() {
     }
   }, [searchParams]);
 
-  const active = offers.filter((o) => o.status === "open" || o.status === "in_progress");
+  const active = offers.filter(
+    (o) =>
+      o.status === "open" ||
+      o.status === "in_progress" ||
+      o.status === "pending_validation" ||
+      o.status === "disputed"
+  );
   const done = offers.filter((o) => o.status === "completed" || o.status === "cancelled");
 
   async function createOffer() {

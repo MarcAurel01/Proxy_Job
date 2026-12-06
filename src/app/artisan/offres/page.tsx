@@ -6,22 +6,26 @@ import { useSearchParams } from "next/navigation";
 import AppShell, { useSession } from "@/components/AppShell";
 import { OfferCard } from "@/components/cards";
 import { LocationBar } from "@/components/LocationBar";
+import { OfferLifecycleStepper } from "@/components/OfferLifecycleStepper";
 import { PresenceBadge } from "@/components/PresenceBadge";
 import { Badge, CategoryTile, Empty, SkeletonList } from "@/components/ui";
 import { api, peekApi } from "@/lib/api-client";
 import { CATEGORIES, RADII } from "@/lib/constants";
 import { getStoredLocation, LOCATION_EVENT, type StoredLocation } from "@/lib/location";
-import type { OfferItem } from "@/lib/types";
+import type { OfferItem, OfferStatus } from "@/lib/types";
 import { Inbox, MapPin, MessageCircle, Send, Zap } from "lucide-react";
 
 type Tab = "offres" | "candidatures";
 
 type MyProposal = {
   id: string;
+  offerId: string;
   title: string;
   category: string;
   urgent: boolean;
-  offerStatus: string;
+  offerStatus: OfferStatus;
+  issueReason?: string | null;
+  acceptedArtisanId?: string | null;
   budget: number | null;
   price: number | null;
   message: string | null;
@@ -42,7 +46,7 @@ export default function ArtisanOffresPage() {
 }
 
 function OffresView() {
-  const { refresh } = useSession();
+  const { me, refresh } = useSession();
   const searchParams = useSearchParams();
   const targetOfferId = searchParams.get("offerId") || "";
   const initPos = typeof window !== "undefined" ? getStoredLocation() : null;
@@ -270,12 +274,33 @@ function OffresView() {
               </div>
               {p.message && <p className="mt-2.5 rounded-2xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">“{p.message}”</p>}
               {p.status === "accepted" && p.clientId && (
-                <Link
-                  href={`/messagerie?with=${encodeURIComponent(p.clientId)}`}
-                  className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-xs transition-transform active:scale-[0.98]"
-                >
-                  <MessageCircle size={15} aria-hidden="true" /> Discuter avec {p.clientName}
-                </Link>
+                <div className="mt-3 space-y-2.5">
+                  <OfferLifecycleStepper
+                    mission={{
+                      id: p.offerId,
+                      clientId: p.clientId,
+                      clientName: p.clientName,
+                      title: p.title,
+                      status: p.offerStatus,
+                      acceptedArtisanId: p.acceptedArtisanId || me?.user?.id || null,
+                      acceptedArtisanName: me?.user?.name || null,
+                      acceptedPrice: p.price ?? null,
+                      issueReason: p.issueReason || null,
+                    }}
+                    currentUid={me?.user?.id ?? ""}
+                    compact
+                    onUpdated={() => {
+                      void loadProposals();
+                      void refresh();
+                    }}
+                  />
+                  <Link
+                    href={`/messagerie?with=${encodeURIComponent(p.clientId)}`}
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-xs transition-transform active:scale-[0.98]"
+                  >
+                    <MessageCircle size={15} aria-hidden="true" /> Discuter avec {p.clientName}
+                  </Link>
+                </div>
               )}
             </div>
           ))}

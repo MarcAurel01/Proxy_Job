@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { SessionProvider, useSession } from "@/components/AppShell";
 import { BackButton } from "@/components/BackButton";
 import {
   AlertTriangle,
@@ -49,10 +52,28 @@ function Li({ children }: { children: React.ReactNode }) {
 
 export default function SecuritePage() {
   return (
+    <SessionProvider>
+      <SecuriteContent />
+    </SessionProvider>
+  );
+}
+
+function SecuriteContent() {
+  const { me, loading } = useSession();
+  const isAuthenticated = Boolean(me);
+  const homeHref = me
+    ? me.spaces.includes("client")
+      ? "/client"
+      : me.spaces.includes("artisan")
+        ? "/artisan"
+        : "/profil"
+    : "/bienvenue";
+
+  return (
     <div className="min-h-dvh bg-[#F8FAFC]">
       <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-3 sm:px-6">
-          <BackButton fallbackHref="/bienvenue" />
+          <BackButton fallbackHref={homeHref} />
           <div className="flex min-w-0 items-center gap-2.5">
             <img src="/images/proxyjob-icon.webp" alt="" width={30} height={30} className="h-7.5 w-7.5 shrink-0 object-contain" />
             <h1 className="truncate text-base font-extrabold text-slate-900 sm:text-lg">Mise en garde ProxyJob</h1>
@@ -74,7 +95,8 @@ export default function SecuritePage() {
             </div>
             <div>
               <p className="inline-flex items-center gap-2 text-lg font-extrabold">
-                <AlertTriangle size={20} className="text-artisan-400" /> Bienvenue sur ProxyJob
+                <AlertTriangle size={20} className="text-artisan-400" />
+                {isAuthenticated ? "Conseils de sécurité ProxyJob" : "Bienvenue sur ProxyJob"}
               </p>
               <p className="mt-2 text-sm leading-relaxed text-client-100">
                 ProxyJob facilite la mise en relation entre les clients et les jobeurs de proximité. Pour garantir une
@@ -92,7 +114,7 @@ export default function SecuritePage() {
             <ul className="space-y-2">
               <Li>Lisez les avis laissés par les autres utilisateurs</Li>
               <Li>Vérifiez son expérience et son portfolio</Li>
-              <Li>Consultez son historique de prestations</Li>
+              <Li>Consultez son historique de prestations réalisées</Li>
             </ul>
           </Section>
 
@@ -115,8 +137,8 @@ export default function SecuritePage() {
             </p>
             <ul className="space-y-2">
               <Li>De garder une trace claire des discussions</Li>
+              <Li>De suivre chaque étape de validation de la prestation</Li>
               <Li>De faciliter le traitement des litiges</Li>
-              <Li>D&apos;améliorer votre sécurité</Li>
             </ul>
           </Section>
 
@@ -185,14 +207,17 @@ export default function SecuritePage() {
           </p>
         </div>
 
-        <div className="flex justify-center pt-2">
-          <Link
-            href="/bienvenue"
-            className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-client-600 px-6 py-3 text-sm font-bold text-white shadow-md transition-transform active:scale-95"
-          >
-            <ArrowLeft size={16} aria-hidden="true" /> Revenir sur ProxyJob
-          </Link>
-        </div>
+        {/* Uniquement affiché pour les visiteurs non connectés */}
+        {!loading && !isAuthenticated && (
+          <div className="flex justify-center pt-2">
+            <Link
+              href="/bienvenue"
+              className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-client-600 px-6 py-3 text-sm font-bold text-white shadow-md transition-transform active:scale-95"
+            >
+              <ArrowLeft size={16} aria-hidden="true" /> Revenir sur ProxyJob
+            </Link>
+          </div>
+        )}
       </main>
     </div>
   );

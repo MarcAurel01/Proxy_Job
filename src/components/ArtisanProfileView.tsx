@@ -15,7 +15,6 @@ import {
   Building2,
   CalendarClock,
   CheckCircle2,
-  Eye,
   Flag,
   Heart,
   MapPin,
@@ -246,8 +245,8 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                   <span className="inline-flex items-center gap-1">
                     <Stars value={data.rating} size={13} /> {data.rating.toFixed(1)} ({data.reviewCount})
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Eye size={13} aria-hidden="true" /> {a.views} vues
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-200">
+                    <CheckCircle2 size={13} aria-hidden="true" /> {a.completedJobs} prestation{a.completedJobs > 1 ? "s" : ""} réalisée{a.completedJobs > 1 ? "s" : ""}
                   </span>
                 </div>
               </div>

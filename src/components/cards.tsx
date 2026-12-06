@@ -7,13 +7,13 @@ import { api } from "@/lib/api-client";
 import { formatKm } from "@/lib/distance";
 import { Avatar, Badge, CategoryIcon, CategoryTile, Stars } from "@/components/ui";
 import { Lightbox } from "@/components/Lightbox";
+import { getLifecycleBadgeMeta, OfferLifecycleStepper } from "@/components/OfferLifecycleStepper";
 import { PresenceBadge } from "@/components/PresenceBadge";
 import type { ArtisanListItem, OfferItem } from "@/lib/types";
 import {
   Building2,
   CheckCircle2,
   ChevronDown,
-  Eye,
   Heart,
   MapPin,
   MessageCircle,
@@ -129,7 +129,7 @@ export function ArtisanCard({
             </span>
           </div>
 
-          {((!compact && (artisan.skills?.length ?? 0) > 0) || artisan.completedJobs > 0 || artisan.views > 0) && (
+          {((!compact && (artisan.skills?.length ?? 0) > 0) || artisan.completedJobs > 0) && (
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {!compact &&
                 (artisan.skills ?? []).slice(0, 3).map((s) => (
@@ -139,12 +139,7 @@ export function ArtisanCard({
                 ))}
               {artisan.completedJobs > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                  <CheckCircle2 size={12} aria-hidden="true" /> {artisan.completedJobs} prestation{artisan.completedJobs > 1 ? "s" : ""}
-                </span>
-              )}
-              {artisan.views > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-client-50 px-2.5 py-0.5 text-[11px] font-semibold text-client-700">
-                  <Eye size={12} aria-hidden="true" /> {artisan.views} vue{artisan.views > 1 ? "s" : ""}
+                  <CheckCircle2 size={12} aria-hidden="true" /> {artisan.completedJobs} prestation{artisan.completedJobs > 1 ? "s" : ""} réalisée{artisan.completedJobs > 1 ? "s" : ""}
                 </span>
               )}
             </div>
@@ -154,13 +149,6 @@ export function ArtisanCard({
     </div>
   );
 }
-
-const STATUS_META: Record<string, { label: string; tone: "gray" | "blue" | "yellow" | "green" | "red" }> = {
-  open: { label: "Ouverte", tone: "green" },
-  in_progress: { label: "En cours", tone: "blue" },
-  completed: { label: "Terminée", tone: "gray" },
-  cancelled: { label: "Annulée", tone: "red" },
-};
 
 export function OfferCard({
   offer,
@@ -173,6 +161,7 @@ export function OfferCard({
   defaultOpen?: boolean;
   onChanged?: () => void;
 }) {
+  const { me, refresh } = useSession();
   const priceId = useId();
   const delayId = useId();
   const [open, setOpen] = useState(defaultOpen);
@@ -183,7 +172,7 @@ export function OfferCard({
   const [error, setError] = useState("");
   const [photoView, setPhotoView] = useState(false);
 
-  const meta = STATUS_META[offer.status] ?? STATUS_META.open;
+  const meta = getLifecycleBadgeMeta(offer.status, offer.reviewed);
 
   async function apply() {
     setError("");
@@ -223,22 +212,6 @@ export function OfferCard({
       onChanged?.();
     } catch (e) {
       setError((e as Error).message || "Impossible d'accepter cette proposition.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function complete() {
-    setError("");
-    setBusy(true);
-    try {
-      await api(`/api/offers/${offer.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: "completed" }),
-      });
-      onChanged?.();
-    } catch (e) {
-      setError((e as Error).message || "Impossible de terminer cette demande.");
     } finally {
       setBusy(false);
     }
@@ -346,12 +319,25 @@ export function OfferCard({
                   Candidature {offer.myProposal.status === "accepted" ? "acceptée" : "envoyée"}
                 </div>
                 {offer.myProposal.status === "accepted" && (
-                  <Link
-                    href={`/messagerie?with=${encodeURIComponent(offer.clientId)}`}
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-xs transition-transform active:scale-[0.98]"
-                  >
-                    <MessageCircle size={16} aria-hidden="true" /> Aller à la messagerie client
-                  </Link>
+                  <>
+                    <OfferLifecycleStepper
+                      mission={{
+                        ...offer,
+                        acceptedArtisanId: offer.acceptedArtisanId || me?.user?.id || null,
+                      }}
+                      currentUid={me?.user?.id ?? ""}
+                      onUpdated={() => {
+                        onChanged?.();
+                        void refresh();
+                      }}
+                    />
+                    <Link
+                      href={`/messagerie?with=${encodeURIComponent(offer.clientId)}`}
+                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-xs transition-transform active:scale-[0.98]"
+                    >
+                      <MessageCircle size={16} aria-hidden="true" /> Aller à la messagerie client
+                    </Link>
+                  </>
                 )}
               </div>
             ) : (
@@ -457,17 +443,20 @@ export function OfferCard({
                 </div>
               ))}
               {error && <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>}
-              {offer.status === "in_progress" && (
-                <button
-                  type="button"
-                  onClick={complete}
-                  disabled={busy}
-                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition-transform active:scale-[0.98] disabled:opacity-60"
-                >
-                  <CheckCircle2 size={16} aria-hidden="true" /> Marquer comme terminée
-                </button>
+              {offer.status !== "open" && offer.status !== "cancelled" && (
+                <OfferLifecycleStepper
+                  mission={offer}
+                  currentUid={me?.user?.id ?? ""}
+                  onUpdated={() => {
+                    onChanged?.();
+                    void refresh();
+                  }}
+                />
               )}
-              {(offer.status === "open" || offer.status === "in_progress") && (
+              {(offer.status === "open" ||
+                offer.status === "in_progress" ||
+                offer.status === "pending_validation" ||
+                offer.status === "disputed") && (
                 confirmCancel ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50/80 p-3 text-xs">
                     <span className="font-bold text-red-700">Confirmer l&apos;annulation de cette demande ?</span>

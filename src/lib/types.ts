@@ -77,6 +77,14 @@ export type ReviewItem = {
   createdAt: string;
 };
 
+export type OfferStatus =
+  | "open"
+  | "in_progress"
+  | "pending_validation"
+  | "disputed"
+  | "completed"
+  | "cancelled";
+
 export type OfferItem = {
   id: string;
   clientId: string;
@@ -86,15 +94,39 @@ export type OfferItem = {
   category: string;
   budget: number | null;
   urgent: boolean;
-  status: "open" | "in_progress" | "completed" | "cancelled";
+  status: OfferStatus;
   city?: string | null;
   lat: number | null;
   lng: number | null;
   imageUrl: string | null;
   distanceKm: number | null;
   proposalCount: number;
+  acceptedArtisanId?: string | null;
+  acceptedArtisanName?: string | null;
+  acceptedPrice?: number | null;
+  issueReason?: string | null;
+  artisanCompletedAt?: string | null;
+  validatedAt?: string | null;
+  reviewed?: boolean;
+  myReview?: { rating: number; comment: string | null } | null;
   myProposal?: { id: string; price: number | null; status: string } | null;
   proposals?: ProposalItem[];
+  createdAt: string;
+};
+
+export type ChatMessageKind = "text" | "lifecycle";
+
+export type ChatMessage = {
+  id: string;
+  senderId: string;
+  receiverId: string;
+  content: string;
+  imageUrl: string | null;
+  read?: boolean;
+  kind?: ChatMessageKind;
+  offerId?: string | null;
+  offerTitle?: string | null;
+  lifecycleStatus?: OfferStatus | "reviewed" | null;
   createdAt: string;
 };
 

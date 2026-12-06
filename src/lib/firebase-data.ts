@@ -40,8 +40,10 @@ import {
 import { sanitizeText, validateImageUrl } from "./validation";
 import type {
   ArtisanListItem,
+  ChatMessageKind,
   Conversation,
   OfferItem,
+  OfferStatus,
   ProposalItem,
   ReviewItem,
 } from "./types";
@@ -87,7 +89,7 @@ function toArtisanListItem(
   favSet: Set<string>,
   viewerLat: number | null,
   viewerLng: number | null,
-  opts?: { allowUnlocated?: boolean }
+  opts?: { allowUnlocated?: boolean; viewerUid?: string }
 ): ArtisanListItem | null {
   const fallbackCity = !isValidGeoPoint(p.lat, p.lng) ? lookupCityCoords(p.city) : null;
   const artCoords = resolveOptionalCoords(
@@ -123,7 +125,8 @@ function toArtisanListItem(
     rating,
     reviewCount: revs.length,
     completedJobs: p.completedJobs ?? 0,
-    views: p.views ?? 0,
+    // Nombre de vues strictement privé au propriétaire du profil
+    views: opts?.viewerUid === p.userId ? p.views ?? 0 : 0,
     isFavorite: favSet.has(p.userId),
     availability: p.availability || { days: [], hours: "9h - 18h" },
   };
@@ -159,7 +162,11 @@ async function listArtisans(searchParams: URLSearchParams) {
 
   const revs = revSnap.docs.map((d) => d.data() as { artisanId: string; rating: number });
   const list = artSnap.docs
-    .map((d) => toArtisanListItem(d.data() as ArtisanProfileDoc, revs, favSet, viewer.lat, viewer.lng))
+    .map((d) =>
+      toArtisanListItem(d.data() as ArtisanProfileDoc, revs, favSet, viewer.lat, viewer.lng, {
+        viewerUid: uid,
+      })
+    )
     .filter((a): a is ArtisanListItem => a !== null)
     .filter((a) => a.distanceKm !== null && a.distanceKm <= radius)
     .filter((a) => {
@@ -275,7 +282,8 @@ async function getArtisanDetail(artisanId: string, searchParams: URLSearchParams
       description: p.description || "",
       skills: p.skills || [],
       availability: p.availability || { days: [], hours: "9h - 18h" },
-      views: (p.views ?? 0) + addedView,
+      // Les vues profil restent privées au propriétaire du profil
+      views: artisanId === uid ? (p.views ?? 0) + addedView : 0,
       completedJobs: p.completedJobs ?? 0,
     },
     portfolio,
@@ -309,6 +317,7 @@ async function listFavorites() {
     .map((p) =>
       toArtisanListItem(p, revs, favSet, viewer?.lat ?? null, viewer?.lng ?? null, {
         allowUnlocated: true,
+        viewerUid: uid,
       })
     )
     .filter((a): a is ArtisanListItem => a !== null);
@@ -339,11 +348,18 @@ type RawOffer = {
   category: string;
   budget: number | null;
   urgent: boolean;
-  status: "open" | "in_progress" | "completed" | "cancelled";
+  status: OfferStatus;
   city?: string;
   lat: number | null;
   lng: number | null;
   imageUrl?: string;
+  acceptedArtisanId?: string | null;
+  acceptedArtisanName?: string | null;
+  acceptedPrice?: number | null;
+  issueReason?: string | null;
+  artisanCompletedAt?: string | null;
+  validatedAt?: string | null;
+  updatedAt?: string | null;
   createdAt: string;
 };
 
@@ -373,11 +389,17 @@ async function listOffers(searchParams: URLSearchParams) {
   );
 
   if (mine) {
-    const [offSnap, propSnap] = await Promise.all([
+    const [offSnap, propSnap, myRevSnap] = await Promise.all([
       getDocs(query(collection(firestore, "offers"), where("clientId", "==", uid))),
       getDocs(query(collection(firestore, "proposals"), where("clientId", "==", uid))),
+      getDocs(query(collection(firestore, "reviews"), where("clientId", "==", uid))),
     ]);
     const allProps = propSnap.docs.map((d) => ({ id: d.id, ...(d.data() as RawProposal) }));
+    const revByOffer = new Map<string, { rating: number; comment: string | null }>();
+    myRevSnap.docs.forEach((d) => {
+      const rv = d.data() as { offerId?: string; rating: number; comment?: string };
+      if (rv.offerId) revByOffer.set(rv.offerId, { rating: rv.rating, comment: rv.comment || "" });
+    });
     const list: OfferItem[] = offSnap.docs
       .map((d) => ({ id: d.id, ...(d.data() as RawOffer) }))
       .filter((r) => !status || r.status === status)
@@ -395,6 +417,17 @@ async function listOffers(searchParams: URLSearchParams) {
             status: p.status,
             createdAt: p.createdAt,
           }));
+        const acceptedProp = props.find((p) => p.status === "accepted");
+        const resolvedAcceptedId = r.acceptedArtisanId || acceptedProp?.artisanId || null;
+        // Backfill non-bloquant des offres déjà en cours avant la mise à jour
+        if (!r.acceptedArtisanId && acceptedProp && r.status === "in_progress") {
+          updateDoc(doc(firestore, "offers", r.id), {
+            acceptedArtisanId: acceptedProp.artisanId,
+            acceptedArtisanName: acceptedProp.artisanName,
+            acceptedPrice: acceptedProp.price ?? null,
+          }).catch(() => {});
+        }
+        const myReview = revByOffer.get(r.id) ?? null;
         return {
           id: r.id,
           clientId: r.clientId,
@@ -411,6 +444,14 @@ async function listOffers(searchParams: URLSearchParams) {
           imageUrl: r.imageUrl || "",
           distanceKm: null,
           proposalCount: props.length,
+          acceptedArtisanId: resolvedAcceptedId,
+          acceptedArtisanName: r.acceptedArtisanName || acceptedProp?.artisanName || null,
+          acceptedPrice: r.acceptedPrice ?? acceptedProp?.price ?? null,
+          issueReason: r.issueReason || null,
+          artisanCompletedAt: r.artisanCompletedAt || null,
+          validatedAt: r.validatedAt || null,
+          reviewed: Boolean(myReview),
+          myReview,
           proposals: props,
           createdAt: r.createdAt,
         };
@@ -563,26 +604,100 @@ async function applyToOffer(offerId: string, body: JsonBody) {
   return { proposal: { id: ref.id, ...proposal } };
 }
 
+async function postLifecycleEvent(params: {
+  senderUid: string;
+  senderName: string;
+  senderAvatar?: string;
+  receiverUid: string;
+  content: string;
+  offerId: string;
+  offerTitle: string;
+  lifecycleStatus: OfferStatus | "reviewed";
+}) {
+  if (!params.receiverUid || params.senderUid === params.receiverUid) return;
+  try {
+    let receiverName = "Utilisateur";
+    let receiverAvatar = "";
+    const artSnap = await getDoc(doc(firestore, "artisanProfiles", params.receiverUid));
+    if (artSnap.exists()) {
+      const a = artSnap.data() as ArtisanProfileDoc;
+      receiverName = a.name || a.companyName || receiverName;
+      receiverAvatar = a.avatar || "";
+    } else {
+      const clientOffers = await getDocs(
+        query(collection(firestore, "offers"), where("clientId", "==", params.receiverUid))
+      );
+      const firstOffer = clientOffers.docs[0]?.data() as RawOffer | undefined;
+      if (firstOffer?.clientName) receiverName = firstOffer.clientName;
+    }
+    await addDoc(collection(firestore, "messages"), {
+      senderId: params.senderUid,
+      senderName: params.senderName,
+      senderAvatar: params.senderAvatar || "",
+      receiverId: params.receiverUid,
+      receiverName,
+      receiverAvatar,
+      content: sanitizeText(params.content, 500),
+      imageUrl: "",
+      kind: "lifecycle",
+      offerId: params.offerId,
+      offerTitle: sanitizeText(params.offerTitle, 120),
+      lifecycleStatus: params.lifecycleStatus,
+      read: false,
+      createdAt: new Date().toISOString(),
+    });
+  } catch {
+    // Non bloquant
+  }
+}
+
+async function resolveAcceptedArtisan(
+  offerId: string,
+  callerUid: string,
+  offer: RawOffer
+): Promise<RawProposal | null> {
+  if (offer.acceptedArtisanId) {
+    return {
+      offerId,
+      clientId: offer.clientId,
+      artisanId: offer.acceptedArtisanId,
+      artisanName: offer.acceptedArtisanName || "Artisan",
+      price: offer.acceptedPrice ?? null,
+      status: "accepted",
+      createdAt: offer.createdAt,
+    };
+  }
+  const roleField = callerUid === offer.clientId ? "clientId" : "artisanId";
+  const accepted = await getDocs(
+    query(
+      collection(firestore, "proposals"),
+      where("offerId", "==", offerId),
+      where(roleField, "==", callerUid),
+      where("status", "==", "accepted")
+    )
+  );
+  if (!accepted.empty) return accepted.docs[0]!.data() as RawProposal;
+  return null;
+}
+
 async function updateOffer(offerId: string, body: JsonBody) {
   const { uid, doc: me } = await requireUser();
   const offerRef = doc(firestore, "offers", offerId);
   const offerSnap = await getDoc(offerRef);
   if (!offerSnap.exists()) throw new Error("Demande introuvable.");
   const offer = offerSnap.data() as RawOffer;
-  if (offer.clientId !== uid) throw new Error("Seul le client peut modifier cette demande.");
 
-  const next = String(body.status ?? "");
-  const allowed: Record<string, string[]> = {
-    open: ["in_progress", "cancelled"],
-    in_progress: ["completed", "cancelled"],
-    completed: [],
-    cancelled: [],
-  };
-  if (!(allowed[offer.status] ?? []).includes(next)) {
-    throw new Error(`Transition invalide : « ${offer.status} » → « ${next} » impossible.`);
-  }
+  const next = String(body.status ?? "") as OfferStatus;
+  const now = new Date().toISOString();
 
+  // ── Étape 2 → 3 : Client accepte une proposition ──
   if (next === "in_progress") {
+    if (offer.clientId !== uid) {
+      throw new Error("Seul le client propriétaire peut accepter une proposition.");
+    }
+    if (offer.status !== "open") {
+      throw new Error("Cette demande n'est plus ouverte aux candidatures.");
+    }
     const proposalId = String(body.proposalId ?? "");
     if (!proposalId) throw new Error("Une proposition est requise pour démarrer la prestation.");
     const propRef = doc(firestore, "proposals", proposalId);
@@ -598,29 +713,122 @@ async function updateOffer(offerId: string, body: JsonBody) {
     allOfferProps.docs.forEach((d) => {
       batch.update(d.ref, { status: d.id === proposalId ? "accepted" : "declined" });
     });
-    batch.update(offerRef, { status: "in_progress" });
+    batch.update(offerRef, {
+      status: "in_progress",
+      acceptedArtisanId: prop.artisanId,
+      acceptedArtisanName: prop.artisanName || "Artisan",
+      acceptedPrice: prop.price ?? null,
+      updatedAt: now,
+    });
     await batch.commit();
     await createNotif(
       prop.artisanId,
       "proposal",
       `${me.name} a accepté votre proposition pour « ${offer.title} ».`,
-      "/artisan/offres"
+      `/messagerie?with=${encodeURIComponent(uid)}`
     );
+    await postLifecycleEvent({
+      senderUid: uid,
+      senderName: me.name,
+      senderAvatar: me.avatar,
+      receiverUid: prop.artisanId,
+      content: `Proposition acceptée pour « ${offer.title} » — Prestation en cours.`,
+      offerId,
+      offerTitle: offer.title,
+      lifecycleStatus: "in_progress",
+    });
     return { ok: true };
   }
 
-  if (next === "completed") {
-    const accepted = await getDocs(
-      query(
-        collection(firestore, "proposals"),
-        where("offerId", "==", offerId),
-        where("clientId", "==", uid),
-        where("status", "==", "accepted")
-      )
+  // ── Étape 4 : Artisan déclare la prestation terminée (En attente de validation client) ──
+  if (next === "pending_validation") {
+    if (offer.clientId === uid) {
+      throw new Error("Seul le jobeur sélectionné peut déclarer la prestation terminée.");
+    }
+    const acceptedProp = await resolveAcceptedArtisan(offerId, uid, offer);
+    if (!acceptedProp || acceptedProp.artisanId !== uid) {
+      throw new Error("Seul l'artisan retenu pour cette demande peut déclarer le travail terminé.");
+    }
+    if (offer.status !== "in_progress" && offer.status !== "disputed") {
+      throw new Error("Cette prestation n'est pas en cours d'exécution.");
+    }
+    await updateDoc(offerRef, {
+      status: "pending_validation",
+      artisanCompletedAt: now,
+      updatedAt: now,
+    });
+    await createNotif(
+      offer.clientId,
+      "proposal",
+      `${me.name} a déclaré la prestation « ${offer.title} » terminée. Merci de vérifier et valider.`,
+      `/messagerie?with=${encodeURIComponent(uid)}`
     );
-    if (accepted.empty) throw new Error("Impossible : aucune proposition acceptée pour cette demande.");
-    const acceptedProp = accepted.docs[0]!.data() as RawProposal;
-    await updateDoc(offerRef, { status: "completed" });
+    await postLifecycleEvent({
+      senderUid: uid,
+      senderName: me.name,
+      senderAvatar: me.avatar,
+      receiverUid: offer.clientId,
+      content: `Le jobeur a déclaré « ${offer.title} » terminée — En attente de validation du client.`,
+      offerId,
+      offerTitle: offer.title,
+      lifecycleStatus: "pending_validation",
+    });
+    return { ok: true };
+  }
+
+  // ── Étape 5b : Client signale un problème si le travail n'est pas conforme ──
+  if (next === "disputed") {
+    if (offer.clientId !== uid) {
+      throw new Error("Seul le client peut signaler un problème sur cette prestation.");
+    }
+    if (offer.status !== "pending_validation" && offer.status !== "in_progress") {
+      throw new Error("Cette demande ne peut pas faire l'objet d'un signalement dans son état actuel.");
+    }
+    const reason = sanitizeText(body.reason, 500);
+    if (reason.length < 4) {
+      throw new Error("Précisez brièvement le problème constaté (au moins 4 caractères).");
+    }
+    const acceptedProp = await resolveAcceptedArtisan(offerId, uid, offer);
+    await updateDoc(offerRef, {
+      status: "disputed",
+      issueReason: reason,
+      updatedAt: now,
+    });
+    if (acceptedProp) {
+      await createNotif(
+        acceptedProp.artisanId,
+        "proposal",
+        `${me.name} a signalé un problème sur « ${offer.title} » : ${reason}`,
+        `/messagerie?with=${encodeURIComponent(uid)}`
+      );
+      await postLifecycleEvent({
+        senderUid: uid,
+        senderName: me.name,
+        senderAvatar: me.avatar,
+        receiverUid: acceptedProp.artisanId,
+        content: `Problème signalé sur « ${offer.title} » : ${reason}`,
+        offerId,
+        offerTitle: offer.title,
+        lifecycleStatus: "disputed",
+      });
+    }
+    return { ok: true };
+  }
+
+  // ── Étape 5a : Client confirme officiellement la fin du travail (+1 prestation réalisée) ──
+  if (next === "completed") {
+    if (offer.clientId !== uid) {
+      throw new Error(
+        "Seul le client peut confirmer officiellement la fin du travail. Déclarez d'abord la prestation terminée."
+      );
+    }
+    if (!["in_progress", "pending_validation", "disputed"].includes(offer.status)) {
+      throw new Error("Cette demande ne peut pas être confirmée comme terminée dans son état actuel.");
+    }
+    const acceptedProp = await resolveAcceptedArtisan(offerId, uid, offer);
+    if (!acceptedProp) throw new Error("Impossible : aucune proposition acceptée pour cette demande.");
+
+    await updateDoc(offerRef, { status: "completed", validatedAt: now, updatedAt: now });
     try {
       const artRef = doc(firestore, "artisanProfiles", acceptedProp.artisanId);
       const artSnap = await getDoc(artRef);
@@ -636,12 +844,38 @@ async function updateOffer(offerId: string, body: JsonBody) {
     } catch {
       // Non bloquant si déjà comptabilisé
     }
-    await createNotif(acceptedProp.artisanId, "completed", `La prestation « ${offer.title} » est terminée. Merci !`, "/artisan");
+    await createNotif(
+      acceptedProp.artisanId,
+      "completed",
+      `${me.name} a confirmé la fin de « ${offer.title} » ! Prestation ajoutée à votre historique.`,
+      `/messagerie?with=${encodeURIComponent(uid)}`
+    );
+    await postLifecycleEvent({
+      senderUid: uid,
+      senderName: me.name,
+      senderAvatar: me.avatar,
+      receiverUid: acceptedProp.artisanId,
+      content: `Prestation « ${offer.title} » confirmée et validée par le client.`,
+      offerId,
+      offerTitle: offer.title,
+      lifecycleStatus: "completed",
+    });
     return { ok: true };
   }
 
-  await updateDoc(offerRef, { status: "cancelled" });
-  return { ok: true };
+  // ── Annulation : Client uniquement ──
+  if (next === "cancelled") {
+    if (offer.clientId !== uid) {
+      throw new Error("Seul le client peut annuler cette demande.");
+    }
+    if (!["open", "in_progress", "pending_validation", "disputed"].includes(offer.status)) {
+      throw new Error("Cette demande ne peut plus être annulée.");
+    }
+    await updateDoc(offerRef, { status: "cancelled", updatedAt: now });
+    return { ok: true };
+  }
+
+  throw new Error(`Transition invalide : « ${offer.status} » → « ${next} » impossible.`);
 }
 
 async function listMyProposals() {
@@ -664,7 +898,9 @@ async function listMyProposals() {
         title: offer?.title || "Demande supprimée",
         category: offer?.category || "",
         urgent: Boolean(offer?.urgent),
-        offerStatus: offer?.status || "open",
+        offerStatus: (offer?.status || "open") as OfferStatus,
+        issueReason: offer?.issueReason || null,
+        acceptedArtisanId: offer?.acceptedArtisanId || null,
         budget: offer?.budget ?? null,
         price: p.price ?? null,
         message: p.message || "",
@@ -677,6 +913,76 @@ async function listMyProposals() {
     .sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1));
 
   return { proposals: list };
+}
+
+async function getMissionsWithPeer(withId: string) {
+  const { uid } = await requireUser();
+  if (!withId || withId === uid) return { missions: [] };
+
+  const [myOffersSnap, peerOffersSnap, mySentPropsSnap, peerSentPropsSnap, revSnap] = await Promise.all([
+    getDocs(query(collection(firestore, "offers"), where("clientId", "==", uid))),
+    getDocs(query(collection(firestore, "offers"), where("clientId", "==", withId))),
+    getDocs(query(collection(firestore, "proposals"), where("artisanId", "==", uid), where("clientId", "==", withId))),
+    getDocs(query(collection(firestore, "proposals"), where("artisanId", "==", withId), where("clientId", "==", uid))),
+    getDocs(query(collection(firestore, "reviews"), where("clientId", "in", [uid, withId]))),
+  ]);
+
+  const acceptedOfferIds = new Set<string>();
+  const myPropByOffer = new Map<string, RawProposal>();
+  [...mySentPropsSnap.docs, ...peerSentPropsSnap.docs].forEach((d) => {
+    const p = d.data() as RawProposal;
+    if (p.status === "accepted") acceptedOfferIds.add(p.offerId);
+    myPropByOffer.set(p.offerId, p);
+  });
+
+  const revByOffer = new Map<string, { rating: number; comment: string | null }>();
+  revSnap.docs.forEach((d) => {
+    const rv = d.data() as { offerId?: string; rating: number; comment?: string };
+    if (rv.offerId) revByOffer.set(rv.offerId, { rating: rv.rating, comment: rv.comment || "" });
+  });
+
+  const allOffers = [...myOffersSnap.docs, ...peerOffersSnap.docs]
+    .map((d) => ({ id: d.id, ...(d.data() as RawOffer) }))
+    .filter((o) => {
+      if (o.status === "cancelled") return false;
+      const isDirectLink =
+        (o.clientId === uid && o.acceptedArtisanId === withId) ||
+        (o.clientId === withId && o.acceptedArtisanId === uid);
+      return isDirectLink || acceptedOfferIds.has(o.id);
+    })
+    .map((o) => {
+      const prop = myPropByOffer.get(o.id);
+      const rev = revByOffer.get(o.id) ?? null;
+      return {
+        id: o.id,
+        clientId: o.clientId,
+        clientName: o.clientName || "Client",
+        title: o.title,
+        description: o.description,
+        category: o.category,
+        budget: o.budget ?? null,
+        urgent: Boolean(o.urgent),
+        status: o.status,
+        city: o.city || "",
+        lat: null,
+        lng: null,
+        imageUrl: o.imageUrl || "",
+        distanceKm: null,
+        proposalCount: 0,
+        acceptedArtisanId: o.acceptedArtisanId || (prop?.status === "accepted" ? prop.artisanId : null),
+        acceptedArtisanName: o.acceptedArtisanName || prop?.artisanName || null,
+        acceptedPrice: o.acceptedPrice ?? prop?.price ?? null,
+        issueReason: o.issueReason || null,
+        artisanCompletedAt: o.artisanCompletedAt || null,
+        validatedAt: o.validatedAt || null,
+        reviewed: Boolean(rev),
+        myReview: rev,
+        createdAt: o.createdAt,
+      } satisfies OfferItem;
+    })
+    .sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1));
+
+  return { missions: allOffers };
 }
 
 // ── Profil artisan & portfolio ──────────────────────────────
@@ -803,13 +1109,16 @@ async function createReview(body: JsonBody) {
       where("status", "==", "accepted")
     )
   );
-  const matchingProp = acceptedProps.docs.find((d) =>
-    completedIds.has((d.data() as RawProposal).offerId)
-  );
+  const requestedOfferId = typeof body.offerId === "string" ? body.offerId.trim() : "";
+  const matchingProp = acceptedProps.docs.find((d) => {
+    const oid = (d.data() as RawProposal).offerId;
+    return completedIds.has(oid) && (!requestedOfferId || oid === requestedOfferId);
+  });
   if (!matchingProp) {
     throw new Error("Aucune prestation terminée validée avec cet artisan.");
   }
   const offerId = (matchingProp.data() as RawProposal).offerId;
+  const matchedOfferDoc = myOffers.docs.find((d) => d.id === offerId)?.data() as RawOffer | undefined;
 
   const dup = await getDocs(
     query(
@@ -821,17 +1130,28 @@ async function createReview(body: JsonBody) {
   );
   if (!dup.empty) throw new Error("Vous avez déjà déposé un avis pour cette prestation.");
 
+  const commentText = sanitizeText(body.comment, 1000);
   const review = {
     clientId: uid,
     clientName: me.name,
     artisanId,
     offerId,
     rating,
-    comment: sanitizeText(body.comment, 1000),
+    comment: commentText,
     createdAt: new Date().toISOString(),
   };
   const ref = await addDoc(collection(firestore, "reviews"), review);
   await createNotif(artisanId, "review", `${me.name} vous a attribué ${rating}/5.`, "/artisan");
+  await postLifecycleEvent({
+    senderUid: uid,
+    senderName: me.name,
+    senderAvatar: me.avatar,
+    receiverUid: artisanId,
+    content: `Évaluation publiée : ${rating}/5${commentText ? ` — « ${commentText} »` : ""}`,
+    offerId,
+    offerTitle: matchedOfferDoc?.title || "Prestation",
+    lifecycleStatus: "reviewed",
+  });
   return { review: { id: ref.id, ...review } };
 }
 
@@ -859,6 +1179,10 @@ type RawMessage = {
   receiverAvatar?: string;
   content: string;
   imageUrl?: string;
+  kind?: ChatMessageKind;
+  offerId?: string | null;
+  offerTitle?: string | null;
+  lifecycleStatus?: OfferStatus | "reviewed" | null;
   read: boolean;
   createdAt: string;
 };
@@ -1129,6 +1453,9 @@ export async function dispatchFirebaseApi<T = unknown>(
     }
     if (pathname === "/api/proposals" && method === "GET") {
       return await listMyProposals();
+    }
+    if (pathname === "/api/missions" && method === "GET") {
+      return await getMissionsWithPeer(url.searchParams.get("with") || "");
     }
     if (pathname === "/api/profile") {
       if (method === "GET") return await getMyArtisanProfile();

@@ -13,6 +13,7 @@ import {
   Building2,
   CheckCircle2,
   ChevronDown,
+  Eye,
   Heart,
   MapPin,
   MessageCircle,
@@ -128,16 +129,22 @@ export function ArtisanCard({
             </span>
           </div>
 
-          {!compact && ((artisan.skills?.length ?? 0) > 0 || artisan.completedJobs > 0) && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {(artisan.skills ?? []).slice(0, 3).map((s) => (
-                <span key={s} className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-                  {s}
-                </span>
-              ))}
+          {((!compact && (artisan.skills?.length ?? 0) > 0) || artisan.completedJobs > 0 || artisan.views > 0) && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {!compact &&
+                (artisan.skills ?? []).slice(0, 3).map((s) => (
+                  <span key={s} className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                    {s}
+                  </span>
+                ))}
               {artisan.completedJobs > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                  <CheckCircle2 size={12} aria-hidden="true" /> {artisan.completedJobs} prestations
+                  <CheckCircle2 size={12} aria-hidden="true" /> {artisan.completedJobs} prestation{artisan.completedJobs > 1 ? "s" : ""}
+                </span>
+              )}
+              {artisan.views > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-client-50 px-2.5 py-0.5 text-[11px] font-semibold text-client-700">
+                  <Eye size={12} aria-hidden="true" /> {artisan.views} vue{artisan.views > 1 ? "s" : ""}
                 </span>
               )}
             </div>

@@ -48,12 +48,25 @@ service cloud.firestore {
         && request.resource.data.get('completedJobs', 0) == 0
         && isValidOptionalGeo(request.resource.data);
       allow update: if request.auth != null
-        && resource.data.userId == request.auth.uid
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.id == resource.data.id
-        && request.resource.data.get('views', 0) == resource.data.get('views', 0)
-        && request.resource.data.get('completedJobs', 0) == resource.data.get('completedJobs', 0)
-        && isValidOptionalGeo(request.resource.data);
+        && (
+          (resource.data.userId == request.auth.uid
+            && request.resource.data.userId == request.auth.uid
+            && request.resource.data.id == resource.data.id
+            && request.resource.data.get('views', 0) == resource.data.get('views', 0)
+            && request.resource.data.get('completedJobs', 0) == resource.data.get('completedJobs', 0)
+            && request.resource.data.get('lastCompletedOfferId', '') == resource.data.get('lastCompletedOfferId', '')
+            && isValidOptionalGeo(request.resource.data))
+          || (resource.data.userId != request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
+            && request.resource.data.views == resource.data.get('views', 0) + 1)
+          || (resource.data.userId != request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completedJobs', 'lastCompletedOfferId'])
+            && request.resource.data.completedJobs == resource.data.get('completedJobs', 0) + 1
+            && request.resource.data.lastCompletedOfferId is string
+            && request.resource.data.lastCompletedOfferId != resource.data.get('lastCompletedOfferId', '')
+            && get(/databases/$(database)/documents/offers/$(request.resource.data.lastCompletedOfferId)).data.clientId == request.auth.uid
+            && get(/databases/$(database)/documents/offers/$(request.resource.data.lastCompletedOfferId)).data.status == 'completed')
+        );
       allow delete: if request.auth != null
         && resource.data.userId == request.auth.uid;
     }

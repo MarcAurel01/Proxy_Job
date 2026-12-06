@@ -1,2 +1,2 @@
-:HL["/_next/static/chunks/0td-ml7q8wnxj.css","style"]
-0:{"tree":{"name":"","param":null,"prefetchHints":16,"slots":{"children":{"name":"devenir-artisan","param":null,"prefetchHints":0,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":0,"slots":null}}}}},"staleTime":300,"buildId":"7En6t8bn_Cbeoev_CPsnu"}
+:HL["/_next/static/chunks/113ctqeed-r4s.css","style"]
+0:{"tree":{"name":"","param":null,"prefetchHints":16,"slots":{"children":{"name":"devenir-artisan","param":null,"prefetchHints":0,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":0,"slots":null}}}}},"staleTime":300,"buildId":"no4W1DSNMb_ffwLBahcfo"}

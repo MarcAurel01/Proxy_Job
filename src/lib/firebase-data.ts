@@ -8,14 +8,19 @@ import {
   deleteDoc,
   addDoc,
   writeBatch,
+  increment,
   query,
   where,
 } from "firebase/firestore";
-import { firestore } from "./firebase";
+import { auth, firestore } from "./firebase";
 import {
   waitForAuthUser,
   getCurrentUserFirebase,
+  getCachedUserDoc,
+  invalidateUserSessionCache,
   logoutFirebase,
+  resetPasswordFirebase,
+  updateEmailFirebase,
   updateUserProfileFirebase,
   updateGeoFirebase,
   activateSpaceFirebase,
@@ -46,9 +51,9 @@ type JsonBody = Record<string, unknown>;
 async function requireUser(): Promise<{ uid: string; doc: UserDoc }> {
   const fbUser = await waitForAuthUser();
   if (!fbUser) throw new Error("Non connecté");
-  const snap = await getDoc(doc(firestore, "users", fbUser.uid));
-  if (!snap.exists()) throw new Error("Profil utilisateur introuvable.");
-  return { uid: fbUser.uid, doc: snap.data() as UserDoc };
+  const userDoc = await getCachedUserDoc(fbUser.uid);
+  if (!userDoc) throw new Error("Profil utilisateur introuvable.");
+  return { uid: fbUser.uid, doc: userDoc };
 }
 
 async function createNotif(userId: string, type: string, content: string, link: string) {
@@ -184,9 +189,36 @@ async function getArtisanDetail(artisanId: string, searchParams: URLSearchParams
     me.lng
   );
 
-  const artSnap = await getDoc(doc(firestore, "artisanProfiles", artisanId));
+  const artRef = doc(firestore, "artisanProfiles", artisanId);
+  const artSnap = await getDoc(artRef);
   if (!artSnap.exists()) throw new Error("Artisan introuvable");
   const p = artSnap.data() as ArtisanProfileDoc;
+
+  // Incrémenter le compteur de vues profil (1 fois par session client, hors auto-visite)
+  let addedView = 0;
+  if (artisanId !== uid) {
+    const viewKey = `pj_viewed_${uid}_${artisanId}`;
+    let alreadyViewed = false;
+    try {
+      alreadyViewed = typeof window !== "undefined" && window.sessionStorage.getItem(viewKey) === "1";
+    } catch {
+      alreadyViewed = false;
+    }
+    if (!alreadyViewed) {
+      try {
+        await updateDoc(artRef, { views: increment(1) });
+        addedView = 1;
+        invalidateApiReadCache();
+        try {
+          window.sessionStorage.setItem(viewKey, "1");
+        } catch {
+          // ignoré
+        }
+      } catch {
+        // Non bloquant si règle/réseau indisponible
+      }
+    }
+  }
 
   const [portSnap, revSnap, favSet] = await Promise.all([
     getDocs(query(collection(firestore, "portfolioItems"), where("artisanId", "==", artisanId))),
@@ -243,7 +275,7 @@ async function getArtisanDetail(artisanId: string, searchParams: URLSearchParams
       description: p.description || "",
       skills: p.skills || [],
       availability: p.availability || { days: [], hours: "9h - 18h" },
-      views: p.views ?? 0,
+      views: (p.views ?? 0) + addedView,
       completedJobs: p.completedJobs ?? 0,
     },
     portfolio,
@@ -589,6 +621,21 @@ async function updateOffer(offerId: string, body: JsonBody) {
     if (accepted.empty) throw new Error("Impossible : aucune proposition acceptée pour cette demande.");
     const acceptedProp = accepted.docs[0]!.data() as RawProposal;
     await updateDoc(offerRef, { status: "completed" });
+    try {
+      const artRef = doc(firestore, "artisanProfiles", acceptedProp.artisanId);
+      const artSnap = await getDoc(artRef);
+      if (
+        artSnap.exists() &&
+        (artSnap.data() as { lastCompletedOfferId?: string }).lastCompletedOfferId !== offerId
+      ) {
+        await updateDoc(artRef, {
+          completedJobs: increment(1),
+          lastCompletedOfferId: offerId,
+        });
+      }
+    } catch {
+      // Non bloquant si déjà comptabilisé
+    }
     await createNotif(acceptedProp.artisanId, "completed", `La prestation « ${offer.title} » est terminée. Merci !`, "/artisan");
     return { ok: true };
   }
@@ -949,7 +996,26 @@ async function markAllNotificationsRead() {
   return { ok: true };
 }
 
-// ── Routeur Firebase unifié pour api() ──────────────────────
+// ── Routeur Firebase unifié + micro-cache SWR ultra-rapide ────
+const READ_CACHE_TTL_MS = 10_000;
+const apiReadCache = new Map<string, { data: unknown; ts: number }>();
+const inFlightReads = new Map<string, Promise<unknown>>();
+let lastCacheUid: string | null = null;
+
+export function invalidateApiReadCache(): void {
+  apiReadCache.clear();
+  inFlightReads.clear();
+}
+
+export function peekApiReadCache<T = unknown>(rawPath: string): T | null {
+  const uid = auth.currentUser?.uid ?? null;
+  if (!uid || (lastCacheUid && lastCacheUid !== uid)) return null;
+  const entry = apiReadCache.get(`${uid}::${rawPath}`);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > 60_000) return null;
+  return entry.data as T;
+}
+
 function safeDecodeSegment(seg: string): string {
   try {
     return decodeURIComponent(seg);
@@ -974,80 +1040,134 @@ export async function dispatchFirebaseApi<T = unknown>(
     }
   }
 
-  if (pathname === "/api/auth/me" && method === "GET") {
-    const me = await getCurrentUserFirebase();
-    if (!me) throw new Error("Non connecté");
-    return me as T;
-  }
-  if (pathname === "/api/auth/logout" && method === "POST") {
-    await logoutFirebase();
-    return { ok: true } as T;
-  }
-  if (pathname === "/api/auth/update" && method === "POST") {
-    const user = await updateUserProfileFirebase(body as Parameters<typeof updateUserProfileFirebase>[0]);
-    return { user } as T;
-  }
-  if (pathname === "/api/spaces" && method === "POST") {
-    return (await activateSpaceFirebase(
-      body.space as "client" | "artisan",
-      body.profile as Parameters<typeof activateSpaceFirebase>[1]
-    )) as T;
-  }
-  if (pathname === "/api/geo" && method === "POST") {
-    return (await updateGeoFirebase({
-      lat: Number(body.lat),
-      lng: Number(body.lng),
-      city: typeof body.city === "string" ? body.city : undefined,
-      accuracy: typeof body.accuracy === "number" ? body.accuracy : undefined,
-      source: body.source === "city" ? "city" : "gps",
-    })) as T;
-  }
-  if (pathname === "/api/artisans" && method === "GET") {
-    return (await listArtisans(url.searchParams)) as T;
-  }
-  if (pathname.startsWith("/api/artisans/") && method === "GET") {
-    const id = safeDecodeSegment(pathname.slice("/api/artisans/".length));
-    return (await getArtisanDetail(id, url.searchParams)) as T;
-  }
-  if (pathname === "/api/favorites") {
-    if (method === "GET") return (await listFavorites()) as T;
-    if (method === "POST") return (await toggleFavorite(body)) as T;
-  }
-  if (pathname === "/api/offers") {
-    if (method === "GET") return (await listOffers(url.searchParams)) as T;
-    if (method === "POST") return (await createOffer(body)) as T;
-  }
-  if (pathname.startsWith("/api/offers/") && pathname.endsWith("/apply") && method === "POST") {
-    const offerId = safeDecodeSegment(pathname.slice("/api/offers/".length, -"/apply".length));
-    return (await applyToOffer(offerId, body)) as T;
-  }
-  if (pathname.startsWith("/api/offers/") && !pathname.endsWith("/apply") && method === "PATCH") {
-    const offerId = safeDecodeSegment(pathname.slice("/api/offers/".length));
-    return (await updateOffer(offerId, body)) as T;
-  }
-  if (pathname === "/api/proposals" && method === "GET") {
-    return (await listMyProposals()) as T;
-  }
-  if (pathname === "/api/profile") {
-    if (method === "GET") return (await getMyArtisanProfile()) as T;
-    if (method === "PUT") return (await saveArtisanProfile(body)) as T;
-    if (method === "POST") return (await handlePortfolioAction(body)) as T;
-  }
-  if (pathname === "/api/reviews") {
-    if (method === "GET") return (await getMyReviewsStats()) as T;
-    if (method === "POST") return (await createReview(body)) as T;
-  }
-  if (pathname === "/api/messages") {
-    if (method === "GET") return (await getMessages(url.searchParams)) as T;
-    if (method === "POST") return (await sendMessage(body)) as T;
-  }
-  if (pathname === "/api/notifications") {
-    if (method === "GET") return (await listNotifications()) as T;
-    if (method === "POST") return (await markAllNotificationsRead()) as T;
-  }
-  if (pathname === "/api/report" && method === "POST") {
-    return (await createReport(body)) as T;
+  // Toute mutation invalide immédiatement le cache lecture et le profil caché
+  if (method !== "GET") {
+    invalidateApiReadCache();
+    invalidateUserSessionCache();
+  } else {
+    const uid = auth.currentUser?.uid ?? null;
+    if (lastCacheUid && uid && lastCacheUid !== uid) {
+      invalidateApiReadCache();
+    }
+    if (uid) {
+      lastCacheUid = uid;
+      const cacheKey = `${uid}::${rawPath}`;
+      const isDetailIncrement = pathname.startsWith("/api/artisans/") || pathname === "/api/messages";
+      if (!isDetailIncrement) {
+        const hit = apiReadCache.get(cacheKey);
+        if (hit && Date.now() - hit.ts < READ_CACHE_TTL_MS) {
+          return hit.data as T;
+        }
+        const pending = inFlightReads.get(cacheKey);
+        if (pending) return pending as Promise<T>;
+      }
+    }
   }
 
-  throw new Error(`Endpoint non supporté : ${pathname}`);
+  const run = async (): Promise<unknown> => {
+    if (pathname === "/api/auth/me" && method === "GET") {
+      const me = await getCurrentUserFirebase();
+      if (!me) throw new Error("Non connecté");
+      return me;
+    }
+    if (pathname === "/api/auth/logout" && method === "POST") {
+      await logoutFirebase();
+      invalidateApiReadCache();
+      return { ok: true };
+    }
+    if (pathname === "/api/auth/update" && method === "POST") {
+      const user = await updateUserProfileFirebase(body as Parameters<typeof updateUserProfileFirebase>[0]);
+      return { user };
+    }
+    if (pathname === "/api/auth/email" && method === "POST") {
+      return await updateEmailFirebase(
+        String(body.email ?? ""),
+        typeof body.password === "string" ? body.password : undefined
+      );
+    }
+    if (pathname === "/api/auth/reset-password" && method === "POST") {
+      await resetPasswordFirebase(String(body.contact ?? ""));
+      return { ok: true };
+    }
+    if (pathname === "/api/spaces" && method === "POST") {
+      return await activateSpaceFirebase(
+        body.space as "client" | "artisan",
+        body.profile as Parameters<typeof activateSpaceFirebase>[1]
+      );
+    }
+    if (pathname === "/api/geo" && method === "POST") {
+      return await updateGeoFirebase({
+        lat: Number(body.lat),
+        lng: Number(body.lng),
+        city: typeof body.city === "string" ? body.city : undefined,
+        accuracy: typeof body.accuracy === "number" ? body.accuracy : undefined,
+        source: body.source === "city" ? "city" : "gps",
+      });
+    }
+    if (pathname === "/api/artisans" && method === "GET") {
+      return await listArtisans(url.searchParams);
+    }
+    if (pathname.startsWith("/api/artisans/") && method === "GET") {
+      const id = safeDecodeSegment(pathname.slice("/api/artisans/".length));
+      return await getArtisanDetail(id, url.searchParams);
+    }
+    if (pathname === "/api/favorites") {
+      if (method === "GET") return await listFavorites();
+      if (method === "POST") return await toggleFavorite(body);
+    }
+    if (pathname === "/api/offers") {
+      if (method === "GET") return await listOffers(url.searchParams);
+      if (method === "POST") return await createOffer(body);
+    }
+    if (pathname.startsWith("/api/offers/") && pathname.endsWith("/apply") && method === "POST") {
+      const offerId = safeDecodeSegment(pathname.slice("/api/offers/".length, -"/apply".length));
+      return await applyToOffer(offerId, body);
+    }
+    if (pathname.startsWith("/api/offers/") && !pathname.endsWith("/apply") && method === "PATCH") {
+      const offerId = safeDecodeSegment(pathname.slice("/api/offers/".length));
+      return await updateOffer(offerId, body);
+    }
+    if (pathname === "/api/proposals" && method === "GET") {
+      return await listMyProposals();
+    }
+    if (pathname === "/api/profile") {
+      if (method === "GET") return await getMyArtisanProfile();
+      if (method === "PUT") return await saveArtisanProfile(body);
+      if (method === "POST") return await handlePortfolioAction(body);
+    }
+    if (pathname === "/api/reviews") {
+      if (method === "GET") return await getMyReviewsStats();
+      if (method === "POST") return await createReview(body);
+    }
+    if (pathname === "/api/messages") {
+      if (method === "GET") return await getMessages(url.searchParams);
+      if (method === "POST") return await sendMessage(body);
+    }
+    if (pathname === "/api/notifications") {
+      if (method === "GET") return await listNotifications();
+      if (method === "POST") return await markAllNotificationsRead();
+    }
+    if (pathname === "/api/report" && method === "POST") {
+      return await createReport(body);
+    }
+
+    throw new Error(`Endpoint non supporté : ${pathname}`);
+  };
+
+  const uid = auth.currentUser?.uid ?? null;
+  if (method === "GET" && uid && pathname !== "/api/messages" && !pathname.startsWith("/api/artisans/")) {
+    const cacheKey = `${uid}::${rawPath}`;
+    const promise = run()
+      .then((res) => {
+        apiReadCache.set(cacheKey, { data: res, ts: Date.now() });
+        return res;
+      })
+      .finally(() => {
+        inFlightReads.delete(cacheKey);
+      });
+    inFlightReads.set(cacheKey, promise);
+    return promise as Promise<T>;
+  }
+
+  return (await run()) as T;
 }

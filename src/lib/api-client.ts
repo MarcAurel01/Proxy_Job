@@ -1,5 +1,9 @@
 import type { MeResponse } from "@/lib/types";
-import { dispatchFirebaseApi } from "@/lib/firebase-data";
+import {
+  dispatchFirebaseApi,
+  invalidateApiReadCache,
+  peekApiReadCache,
+} from "@/lib/firebase-data";
 
 const TOKEN_KEY = "pj_token";
 const ME_KEY = "pj_me";
@@ -91,6 +95,14 @@ export function cacheMe(me: MeResponse): void {
   if (typeof window !== "undefined") safeSet(ME_KEY, JSON.stringify(me));
 }
 
+export function getMemoryMe(): MeResponse | null {
+  return memoryMe;
+}
+
+export function peekApi<T = unknown>(path: string): T | null {
+  return peekApiReadCache<T>(path);
+}
+
 export function getCachedMe(): MeResponse | null {
   if (memoryMe) return memoryMe;
   if (typeof window === "undefined") return null;
@@ -114,6 +126,7 @@ export function getCachedMe(): MeResponse | null {
 
 export function clearCachedMe(): void {
   memoryMe = null;
+  invalidateApiReadCache();
   if (typeof window !== "undefined") safeRemove(ME_KEY);
 }
 

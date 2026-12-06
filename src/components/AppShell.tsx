@@ -16,6 +16,7 @@ import {
   captureUrlToken,
   cacheMe,
   getCachedMe,
+  getMemoryMe,
   clearCachedMe,
 } from "@/lib/api-client";
 import { clearStoredLocation, syncLocationFromUser } from "@/lib/location";
@@ -54,8 +55,11 @@ export function useSession() {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [me, setMe] = useState<MeResponse | null>(() => getCachedMe());
-  const [loading, setLoading] = useState(true);
+  // Utilise uniquement memoryMe à l'init pour éviter tout décalage SSR/hydratation
+  // tout en rendant instantanément (0 ms) toutes les navigations entre pages.
+  const initialMemory = getMemoryMe();
+  const [me, setMe] = useState<MeResponse | null>(() => initialMemory);
+  const [loading, setLoading] = useState(() => !initialMemory);
   const [loggingOut, setLoggingOut] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -81,7 +85,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     captureUrlToken();
+    const cached = getCachedMe();
+    if (cached && loading) {
+      setMe(cached);
+      setLoading(false);
+    }
     refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh]);
 
   // Maintien temps réel du statut En ligne / Hors ligne dans Firebase RTDB

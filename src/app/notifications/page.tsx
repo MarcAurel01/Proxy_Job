@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { SessionProvider, useSession } from "@/components/AppShell";
 import { BackButton } from "@/components/BackButton";
 import { Empty, SkeletonList, Spinner } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { api, peekApi } from "@/lib/api-client";
 import { Bell, BellOff, CheckCheck, CheckCircle2, Mail, Megaphone, Star, type LucideIcon } from "lucide-react";
 
 type Notif = {
@@ -37,8 +37,9 @@ export default function NotificationsPage() {
 function NotificationsView() {
   const router = useRouter();
   const { me, loading: sessionLoading, refresh } = useSession();
-  const [notifs, setNotifs] = useState<Notif[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initial = peekApi<{ notifications: Notif[] }>("/api/notifications");
+  const [notifs, setNotifs] = useState<Notif[]>(() => initial?.notifications ?? []);
+  const [loading, setLoading] = useState(() => !initial);
   const [loadError, setLoadError] = useState("");
   const [markingAll, setMarkingAll] = useState(false);
 

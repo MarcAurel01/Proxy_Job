@@ -6,7 +6,7 @@ import AppShell from "@/components/AppShell";
 import { ArtisanCard } from "@/components/cards";
 import { LocationBar } from "@/components/LocationBar";
 import { CategoryIcon, Empty, SkeletonList } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { api, peekApi } from "@/lib/api-client";
 import { CATEGORIES, RADII } from "@/lib/constants";
 import { getStoredLocation, LOCATION_EVENT, type StoredLocation } from "@/lib/location";
 import type { ArtisanListItem } from "@/lib/types";
@@ -31,11 +31,23 @@ function SearchView() {
   const [category, setCategory] = useState(initialCat);
   const [radius, setRadius] = useState(25);
   const [sort, setSort] = useState<"distance" | "rating">("distance");
-  const [artisans, setArtisans] = useState<ArtisanListItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initPos = typeof window !== "undefined" ? getStoredLocation() : null;
+  const initQs = initPos
+    ? new URLSearchParams({
+        radius: "25",
+        sort: "distance",
+        lat: String(initPos.lat),
+        lng: String(initPos.lng),
+        ...(initialQ ? { q: initialQ } : {}),
+        ...(initialCat && initialCat !== "Tous" ? { category: initialCat } : {}),
+      }).toString()
+    : null;
+  const initArt = initQs ? peekApi<{ artisans: ArtisanListItem[] }>(`/api/artisans?${initQs}`) : null;
+  const [artisans, setArtisans] = useState<ArtisanListItem[]>(() => initArt?.artisans ?? []);
+  const [loading, setLoading] = useState(() => Boolean(initPos && !initArt));
   const [loadError, setLoadError] = useState("");
-  const [pos, setPos] = useState<StoredLocation | null>(null);
-  const [posReady, setPosReady] = useState(false);
+  const [pos, setPos] = useState<StoredLocation | null>(() => initPos);
+  const [posReady, setPosReady] = useState(() => typeof window !== "undefined");
   const reqIdRef = useRef(0);
 
   useEffect(() => {

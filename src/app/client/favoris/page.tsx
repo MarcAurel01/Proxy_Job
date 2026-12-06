@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { ArtisanCard } from "@/components/cards";
 import { Empty, SkeletonList } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { api, peekApi } from "@/lib/api-client";
 import type { ArtisanListItem } from "@/lib/types";
 import { Heart } from "lucide-react";
 
@@ -17,8 +17,9 @@ export default function FavorisPage() {
 }
 
 function FavorisView() {
-  const [artisans, setArtisans] = useState<ArtisanListItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initial = peekApi<{ artisans: ArtisanListItem[] }>("/api/favorites");
+  const [artisans, setArtisans] = useState<ArtisanListItem[]>(() => initial?.artisans ?? []);
+  const [loading, setLoading] = useState(() => !initial);
   const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async () => {

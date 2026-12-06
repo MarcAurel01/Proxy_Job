@@ -1,11 +1,15 @@
 import {
   createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signInWithPopup,
+  EmailAuthProvider,
   GoogleAuthProvider,
+  reauthenticateWithCredential,
   sendEmailVerification,
   sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signOut,
+  signInWithPopup,
+  updateEmail,
+  verifyBeforeUpdateEmail,
   type User as FirebaseUser,
 } from "firebase/auth";
 import {
@@ -37,6 +41,7 @@ import {
 } from "./geo";
 import {
   validateContact,
+  validateEmail,
   validatePhone,
   validateImageUrl,
   sanitizeText,
@@ -491,6 +496,77 @@ export async function resetPasswordFirebase(contact: string): Promise<void> {
   }
 }
 
+export async function updateEmailFirebase(
+  newEmail: string,
+  currentPassword?: string
+): Promise<{ status: "verification_sent" | "updated"; email: string }> {
+  const fbUser = await waitForAuthUser();
+  if (!fbUser) throw new Error("Non connecté");
+
+  const emailCheck = validateEmail(newEmail);
+  if (!emailCheck.ok) throw new Error(emailCheck.error);
+  const normalized = emailCheck.value;
+
+  if (!isSyntheticPhoneEmail(fbUser.email) && fbUser.email?.toLowerCase() === normalized) {
+    throw new Error("Cette adresse email est déjà associée à votre compte.");
+  }
+
+  const hasPasswordProvider = fbUser.providerData.some((p) => p.providerId === "password");
+  if (hasPasswordProvider && !isSyntheticPhoneEmail(fbUser.email)) {
+    if (!currentPassword) {
+      throw new Error("Saisissez votre mot de passe actuel pour modifier l'adresse email.");
+    }
+    const cred = EmailAuthProvider.credential(fbUser.email || "", currentPassword);
+    try {
+      await reauthenticateWithCredential(fbUser, cred);
+    } catch (e: unknown) {
+      const code = (e as { code?: string }).code;
+      if (
+        code === "auth/wrong-password" ||
+        code === "auth/invalid-credential" ||
+        code === "auth/invalid-login-credentials"
+      ) {
+        throw new Error("Mot de passe actuel incorrect.");
+      }
+      throw e;
+    }
+  }
+
+  try {
+    await verifyBeforeUpdateEmail(fbUser, normalized);
+    return { status: "verification_sent", email: normalized };
+  } catch (e: unknown) {
+    const code = (e as { code?: string }).code;
+    if (code === "auth/requires-recent-login") {
+      throw new Error("Pour votre sécurité, reconnectez-vous ou saisissez votre mot de passe actuel.");
+    }
+    if (code === "auth/email-already-in-use") {
+      throw new Error("Cette adresse email est déjà utilisée par un autre compte.");
+    }
+    if (code === "auth/invalid-email") {
+      throw new Error("Format d'adresse email invalide.");
+    }
+    if (code === "auth/operation-not-allowed") {
+      try {
+        await updateEmail(fbUser, normalized);
+        await updateDoc(doc(firestore, "users", fbUser.uid), {
+          email: normalized,
+          emailVerified: false,
+        });
+        invalidateUserSessionCache();
+        return { status: "updated", email: normalized };
+      } catch (inner: unknown) {
+        const innerCode = (inner as { code?: string }).code;
+        if (innerCode === "auth/email-already-in-use") {
+          throw new Error("Cette adresse email est déjà utilisée par un autre compte.");
+        }
+        throw inner;
+      }
+    }
+    throw e;
+  }
+}
+
 // ── Mise à jour identité / localisation / espaces ───────────
 export async function updateUserProfileFirebase(patch: {
   name?: string;
@@ -554,6 +630,7 @@ export async function updateUserProfileFirebase(patch: {
 
   await updateDoc(userRef, nextPatch);
   const updated = { ...current, ...nextPatch };
+  invalidateUserSessionCache();
 
   // Synchroniser les champs publics affichés si l'espace Artisan est activé
   // Coordonnées publiques arrondies (~1 km) pour préserver la confidentialité du domicile
@@ -626,6 +703,7 @@ export async function updateGeoFirebase(coords: {
   };
   if (resolvedCity) userPatch.city = resolvedCity;
   await updateDoc(userRef, userPatch);
+  invalidateUserSessionCache();
 
   const artSnap = await getDoc(doc(firestore, "artisanProfiles", fbUser.uid));
   if (artSnap.exists()) {
@@ -660,6 +738,7 @@ export async function activateSpaceFirebase(
 
   const spaces = Array.from(new Set([...(userDoc.spaces || []), space])) as Space[];
   await updateDoc(userRef, { spaces });
+  invalidateUserSessionCache();
 
   if (space === "artisan") {
     const artRef = doc(firestore, "artisanProfiles", fbUser.uid);
@@ -719,6 +798,7 @@ export function subscribePresenceSession(uid: string): () => void {
     set(userPresenceRef, { online: true, lastSeen: Date.now() }).catch(() => {});
   };
 
+  writeOnline();
   const unsub = onValue(connectedRef, (snap) => {
     if (snap.val() === true) {
       onDisconnect(userPresenceRef)
@@ -777,6 +857,7 @@ function raceTimeout(promise: Promise<unknown>, ms: number): Promise<void> {
 }
 
 export async function logoutFirebase(): Promise<void> {
+  invalidateUserSessionCache();
   if (auth.currentUser) {
     // Borne l'écriture RTDB à 700ms max pour ne jamais bloquer la déconnexion (offline/pare-feu)
     await raceTimeout(
@@ -790,20 +871,70 @@ export async function logoutFirebase(): Promise<void> {
   await raceTimeout(signOut(auth), 2000);
 }
 
-// ── Récupération de la session courante (Me) ────────────────
+// ── Récupération de la session courante (Me) + Cache rapide ──
+let cachedUserDoc: { uid: string; doc: UserDoc; ts: number } | null = null;
+let inFlightMe: Promise<MeResponse | null> | null = null;
+
+export function invalidateUserSessionCache(): void {
+  cachedUserDoc = null;
+  inFlightMe = null;
+}
+
+export async function getCachedUserDoc(uid: string): Promise<UserDoc | null> {
+  if (cachedUserDoc && cachedUserDoc.uid === uid && Date.now() - cachedUserDoc.ts < 8_000) {
+    return cachedUserDoc.doc;
+  }
+  const snap = await getDoc(doc(firestore, "users", uid));
+  if (!snap.exists()) return null;
+  const userDoc = snap.data() as UserDoc;
+  cachedUserDoc = { uid, doc: userDoc, ts: Date.now() };
+  return userDoc;
+}
+
 export async function getCurrentUserFirebase(): Promise<MeResponse | null> {
   const currentUser = await waitForAuthUser();
-  if (!currentUser) return null;
+  if (!currentUser) {
+    invalidateUserSessionCache();
+    return null;
+  }
 
-  const userSnap = await getDoc(doc(firestore, "users", currentUser.uid));
-  if (!userSnap.exists()) return null;
+  if (inFlightMe) return inFlightMe;
 
-  const user = userSnap.data() as UserDoc;
-  let artisanProfile: MeArtisan | null = null;
+  inFlightMe = (async () => {
+    const userSnap = await getDoc(doc(firestore, "users", currentUser.uid));
+    if (!userSnap.exists()) return null;
 
-  if (user.spaces?.includes("artisan")) {
-    const artSnap = await getDoc(doc(firestore, "artisanProfiles", currentUser.uid));
-    if (artSnap.exists()) {
+    let user = userSnap.data() as UserDoc;
+    // Synchronise si l'email Auth a été confirmé après verification email
+    if (
+      currentUser.email &&
+      !isSyntheticPhoneEmail(currentUser.email) &&
+      (currentUser.email !== user.email || currentUser.emailVerified !== user.emailVerified)
+    ) {
+      user = {
+        ...user,
+        email: currentUser.email,
+        emailVerified: currentUser.emailVerified,
+      };
+      updateDoc(doc(firestore, "users", currentUser.uid), {
+        email: currentUser.email,
+        emailVerified: currentUser.emailVerified,
+      }).catch(() => {});
+    }
+    cachedUserDoc = { uid: currentUser.uid, doc: user, ts: Date.now() };
+
+    const isArtisan = Boolean(user.spaces?.includes("artisan"));
+    const [artSnap, counts] = await Promise.all([
+      isArtisan ? getDoc(doc(firestore, "artisanProfiles", currentUser.uid)) : Promise.resolve(null),
+      Promise.all([
+        getDocs(query(collection(firestore, "notifications"), where("userId", "==", currentUser.uid), where("read", "==", false))),
+        getDocs(query(collection(firestore, "messages"), where("receiverId", "==", currentUser.uid), where("read", "==", false))),
+        getDocs(query(collection(firestore, "favorites"), where("userId", "==", currentUser.uid))),
+      ]).catch(() => null),
+    ]);
+
+    let artisanProfile: MeArtisan | null = null;
+    if (artSnap && artSnap.exists()) {
       const data = artSnap.data() as ArtisanProfileDoc;
       artisanProfile = {
         id: data.id,
@@ -819,32 +950,20 @@ export async function getCurrentUserFirebase(): Promise<MeResponse | null> {
         createdAt: data.createdAt,
       };
     }
-  }
 
-  let notifCount = 0;
-  let msgCount = 0;
-  let favCount = 0;
-  try {
-    const [nSnap, mSnap, fSnap] = await Promise.all([
-      getDocs(query(collection(firestore, "notifications"), where("userId", "==", currentUser.uid), where("read", "==", false))),
-      getDocs(query(collection(firestore, "messages"), where("receiverId", "==", currentUser.uid), where("read", "==", false))),
-      getDocs(query(collection(firestore, "favorites"), where("userId", "==", currentUser.uid))),
-    ]);
-    notifCount = nSnap.size;
-    msgCount = mSnap.size;
-    favCount = fSnap.size;
-  } catch {
-    // Compteurs optionnels en mode dégradé
-  }
+    return {
+      user,
+      spaces: user.spaces || ["client"],
+      artisanProfile,
+      counts: {
+        notifications: counts ? counts[0].size : 0,
+        messages: counts ? counts[1].size : 0,
+        favorites: counts ? counts[2].size : 0,
+      },
+    };
+  })().finally(() => {
+    inFlightMe = null;
+  });
 
-  return {
-    user,
-    spaces: user.spaces || ["client"],
-    artisanProfile,
-    counts: {
-      notifications: notifCount,
-      messages: msgCount,
-      favorites: favCount,
-    },
-  };
+  return inFlightMe;
 }

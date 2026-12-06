@@ -10,7 +10,7 @@ import { BackButton } from "@/components/BackButton";
 import { PresenceBadge } from "@/components/PresenceBadge";
 import { Avatar, Empty, SkeletonList, Spinner } from "@/components/ui";
 import { Lightbox } from "@/components/Lightbox";
-import { api } from "@/lib/api-client";
+import { api, peekApi } from "@/lib/api-client";
 import type { Conversation } from "@/lib/types";
 import { fileToDataUrl } from "@/lib/image";
 import { ArrowLeft, ImageIcon, Loader2, MessageCircle, Send, X } from "lucide-react";
@@ -41,7 +41,8 @@ function Messenger() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const withId = searchParams.get("with");
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const initConv = peekApi<{ conversations: Conversation[] }>("/api/messages");
+  const [conversations, setConversations] = useState<Conversation[]>(() => initConv?.conversations ?? []);
   const [thread, setThread] = useState<Msg[]>([]);
   const [other, setOther] = useState<Peer | null>(null);
   const [text, setText] = useState("");
@@ -50,7 +51,7 @@ function Messenger() {
   const [sending, setSending] = useState(false);
   const [msgError, setMsgError] = useState("");
   const [loadError, setLoadError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !(!withId && initConv));
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);

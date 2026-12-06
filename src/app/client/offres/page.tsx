@@ -7,7 +7,7 @@ import { OfferCard } from "@/components/cards";
 import { Badge, CategoryTile, Empty, SkeletonList } from "@/components/ui";
 import { LocationBar } from "@/components/LocationBar";
 import { PhotoPicker } from "@/components/PhotoPicker";
-import { api } from "@/lib/api-client";
+import { api, peekApi } from "@/lib/api-client";
 import { AUTRES, CATEGORIES } from "@/lib/constants";
 import { getStoredLocation, LOCATION_EVENT, type StoredLocation } from "@/lib/location";
 import type { OfferItem } from "@/lib/types";
@@ -28,9 +28,10 @@ export default function OffresPage() {
 function OffresView() {
   const { refresh } = useSession();
   const searchParams = useSearchParams();
+  const initialOffers = peekApi<{ offers: OfferItem[] }>("/api/offers?mine=1");
   const [tab, setTab] = useState<Tab>("active");
-  const [offers, setOffers] = useState<OfferItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [offers, setOffers] = useState<OfferItem[]>(() => initialOffers?.offers ?? []);
+  const [loading, setLoading] = useState(() => !initialOffers);
   const [loadError, setLoadError] = useState("");
   const [saved, setSaved] = useState(false);
   const savedTimerRef = useRef<number | null>(null);

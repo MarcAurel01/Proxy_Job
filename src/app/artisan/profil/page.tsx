@@ -5,7 +5,7 @@ import AppShell, { useSession } from "@/components/AppShell";
 import { Empty, Spinner } from "@/components/ui";
 import { Lightbox } from "@/components/Lightbox";
 import { PhotoPicker } from "@/components/PhotoPicker";
-import { api } from "@/lib/api-client";
+import { api, peekApi } from "@/lib/api-client";
 import { AUTRES, CATEGORIES, DAYS } from "@/lib/constants";
 import type { MeArtisan } from "@/lib/types";
 import { Briefcase, CheckCircle2, Eye, Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -28,9 +28,10 @@ export default function ArtisanProfilPage() {
 
 function ProfilEditor() {
   const { me, refresh } = useSession();
-  const [profile, setProfile] = useState<MeArtisan | null>(null);
-  const [portfolio, setPortfolio] = useState<PortfolioItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initial = peekApi<{ profile: MeArtisan | null; portfolio: PortfolioItem[] }>("/api/profile");
+  const [profile, setProfile] = useState<MeArtisan | null>(() => initial?.profile ?? null);
+  const [portfolio, setPortfolio] = useState<PortfolioItem[]>(() => initial?.portfolio ?? []);
+  const [loading, setLoading] = useState(() => !initial);
   const [loadError, setLoadError] = useState("");
   const [saved, setSaved] = useState(false);
   const savedTimerRef = useRef<number | null>(null);
@@ -38,15 +39,31 @@ function ProfilEditor() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
 
-  const [form, setForm] = useState({
-    activity: "Bricolage",
-    customActivity: "",
-    entityType: "particulier" as "particulier" | "entreprise",
-    companyName: "",
-    description: "",
-    skills: "",
-    days: [] as string[],
-    hours: "9h - 18h",
+  const [form, setForm] = useState(() => {
+    const p = initial?.profile;
+    if (!p) {
+      return {
+        activity: "Bricolage",
+        customActivity: "",
+        entityType: "particulier" as "particulier" | "entreprise",
+        companyName: "",
+        description: "",
+        skills: "",
+        days: [] as string[],
+        hours: "9h - 18h",
+      };
+    }
+    const isCustom = !CATEGORIES.some((c) => c.name === p.activity);
+    return {
+      activity: isCustom ? AUTRES : p.activity,
+      customActivity: isCustom ? p.activity : "",
+      entityType: p.entityType,
+      companyName: p.companyName ?? "",
+      description: p.description ?? "",
+      skills: (p.skills ?? []).join(", "),
+      days: p.availability?.days ?? [],
+      hours: p.availability?.hours ?? "9h - 18h",
+    };
   });
   const [newItem, setNewItem] = useState({ title: "", beforeUrl: "", afterUrl: "", description: "" });
   const [busy, setBusy] = useState(false);

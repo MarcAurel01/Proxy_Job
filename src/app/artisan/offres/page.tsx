@@ -8,7 +8,7 @@ import { OfferCard } from "@/components/cards";
 import { LocationBar } from "@/components/LocationBar";
 import { PresenceBadge } from "@/components/PresenceBadge";
 import { Badge, CategoryTile, Empty, SkeletonList } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { api, peekApi } from "@/lib/api-client";
 import { CATEGORIES, RADII } from "@/lib/constants";
 import { getStoredLocation, LOCATION_EVENT, type StoredLocation } from "@/lib/location";
 import type { OfferItem } from "@/lib/types";
@@ -45,12 +45,17 @@ function OffresView() {
   const { refresh } = useSession();
   const searchParams = useSearchParams();
   const targetOfferId = searchParams.get("offerId") || "";
+  const initPos = typeof window !== "undefined" ? getStoredLocation() : null;
+  const initOffers = initPos
+    ? peekApi<{ offers: OfferItem[] }>(`/api/offers?radius=25&lat=${initPos.lat}&lng=${initPos.lng}`)
+    : null;
+  const initProps = peekApi<{ proposals: MyProposal[] }>("/api/proposals");
   const [tab, setTab] = useState<Tab>("offres");
   const [radius, setRadius] = useState(25);
   const [category, setCategory] = useState("Tous");
-  const [offers, setOffers] = useState<OfferItem[]>([]);
-  const [proposals, setProposals] = useState<MyProposal[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [offers, setOffers] = useState<OfferItem[]>(() => initOffers?.offers ?? []);
+  const [proposals, setProposals] = useState<MyProposal[]>(() => initProps?.proposals ?? []);
+  const [loading, setLoading] = useState(() => !(initProps && (!initPos || initOffers)));
   const [loadError, setLoadError] = useState("");
   const [pos, setPos] = useState<StoredLocation | null>(null);
   const [posReady, setPosReady] = useState(false);

@@ -7,7 +7,7 @@ import AppShell, { useSession } from "@/components/AppShell";
 import { ArtisanCard, OfferCard } from "@/components/cards";
 import { Badge, CategoryTile, Empty, SectionTitle, SkeletonList } from "@/components/ui";
 import { LocationBar } from "@/components/LocationBar";
-import { api } from "@/lib/api-client";
+import { api, peekApi } from "@/lib/api-client";
 import { getStoredLocation, LOCATION_EVENT } from "@/lib/location";
 import type { ArtisanListItem, OfferItem } from "@/lib/types";
 import { CheckCircle2, ClipboardList, History, MapPin, Plus, Search, ShieldCheck, Zap } from "lucide-react";
@@ -24,10 +24,17 @@ function ClientDashboard() {
   const { me } = useSession();
   const router = useRouter();
   const [q, setQ] = useState("");
-  const [nearby, setNearby] = useState<ArtisanListItem[]>([]);
+  const initPos = typeof window !== "undefined" ? getStoredLocation() : null;
+  const initArt = initPos
+    ? peekApi<{ artisans: ArtisanListItem[] }>(
+        `/api/artisans?radius=25&sort=distance&lat=${initPos.lat}&lng=${initPos.lng}`
+      )
+    : null;
+  const initOffers = peekApi<{ offers: OfferItem[] }>("/api/offers?mine=1");
+  const [nearby, setNearby] = useState<ArtisanListItem[]>(() => initArt?.artisans.slice(0, 4) ?? []);
   const [hasZone, setHasZone] = useState(true);
-  const [offers, setOffers] = useState<OfferItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [offers, setOffers] = useState<OfferItem[]>(() => initOffers?.offers ?? []);
+  const [loading, setLoading] = useState(() => !(initOffers && (!initPos || initArt)));
   const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async () => {

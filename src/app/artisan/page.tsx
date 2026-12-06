@@ -5,10 +5,10 @@ import Link from "next/link";
 import AppShell, { useSession } from "@/components/AppShell";
 import { Badge, CategoryIcon, CategoryTile, SkeletonList, Stars } from "@/components/ui";
 import { LocationBar } from "@/components/LocationBar";
-import { api } from "@/lib/api-client";
+import { api, peekApi } from "@/lib/api-client";
 import { getStoredLocation, LOCATION_EVENT } from "@/lib/location";
 import type { OfferItem } from "@/lib/types";
-import { AlertTriangle, Briefcase, ChevronRight, Clock, Eye, Inbox, RefreshCw, Star } from "lucide-react";
+import { AlertTriangle, Briefcase, CheckCircle2, ChevronRight, Clock, Eye, Inbox, RefreshCw, Star } from "lucide-react";
 
 type MyProposal = {
   id: string;
@@ -28,12 +28,27 @@ export default function ArtisanHomePage() {
 
 function ArtisanDashboard() {
   const { me, refresh } = useSession();
-  const [offers, setOffers] = useState<OfferItem[]>([]);
+  const initPos = typeof window !== "undefined" ? getStoredLocation() : null;
+  const initOffers = initPos
+    ? peekApi<{ offers: OfferItem[] }>(`/api/offers?radius=25&lat=${initPos.lat}&lng=${initPos.lng}`)
+    : null;
+  const initProps = peekApi<{ proposals: MyProposal[] }>("/api/proposals");
+  const initReviews = peekApi<{ count: number; avg: number }>("/api/reviews");
+  const initNotifs = peekApi<{ notifications: { id: string; content: string; link: string; read: boolean }[] }>(
+    "/api/notifications"
+  );
+  const hasWarmCache = Boolean(initProps && initReviews && initNotifs && (!initPos || initOffers));
+
+  const [offers, setOffers] = useState<OfferItem[]>(() => initOffers?.offers ?? []);
   const [hasZone, setHasZone] = useState(true);
-  const [proposals, setProposals] = useState<MyProposal[]>([]);
-  const [reviews, setReviews] = useState<{ count: number; avg: number }>({ count: 0, avg: 0 });
-  const [notifs, setNotifs] = useState<{ id: string; content: string; link: string; read: boolean }[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [proposals, setProposals] = useState<MyProposal[]>(() => initProps?.proposals ?? []);
+  const [reviews, setReviews] = useState<{ count: number; avg: number }>(
+    () => initReviews ?? { count: 0, avg: 0 }
+  );
+  const [notifs, setNotifs] = useState<{ id: string; content: string; link: string; read: boolean }[]>(
+    () => initNotifs?.notifications.slice(0, 3) ?? []
+  );
+  const [loading, setLoading] = useState(() => !hasWarmCache);
   const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async () => {
@@ -74,6 +89,7 @@ function ArtisanDashboard() {
   const pending = proposals.filter((p) => p.status === "pending").length;
   const stats = [
     { icon: Eye, label: "Vues profil", value: String(me.artisanProfile?.views ?? 0), color: "bg-client-50 text-client-600" },
+    { icon: CheckCircle2, label: "Prestations réalisées", value: String(me.artisanProfile?.completedJobs ?? 0), color: "bg-emerald-50 text-emerald-700" },
     { icon: Inbox, label: "Nouvelles demandes", value: String(offers.length), color: "bg-artisan-100 text-amber-900" },
     { icon: Star, label: "Note moyenne", value: `${reviews.avg.toFixed(1)} / 5 (${reviews.count})`, color: "bg-amber-50 text-amber-700" },
   ];
@@ -134,7 +150,7 @@ function ArtisanDashboard() {
       )}
 
       {/* Indicateurs clés */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="soft-card flex items-center gap-3.5 p-4 sm:flex-col sm:text-center">
             <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${s.color}`}>

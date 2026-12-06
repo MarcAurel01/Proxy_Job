@@ -29,6 +29,7 @@ export default function ArtisanHomePage() {
 function ArtisanDashboard() {
   const { me, refresh } = useSession();
   const [offers, setOffers] = useState<OfferItem[]>([]);
+  const [hasZone, setHasZone] = useState(true);
   const [proposals, setProposals] = useState<MyProposal[]>([]);
   const [reviews, setReviews] = useState<{ count: number; avg: number }>({ count: 0, avg: 0 });
   const [notifs, setNotifs] = useState<{ id: string; content: string; link: string; read: boolean }[]>([]);
@@ -38,9 +39,12 @@ function ArtisanDashboard() {
   const load = useCallback(async () => {
     setLoadError("");
     try {
-      const { lat, lng } = getStoredLocation();
+      const pos = getStoredLocation();
+      setHasZone(Boolean(pos));
       const [o, p, r, n] = await Promise.all([
-        api<{ offers: OfferItem[] }>(`/api/offers?radius=25&lat=${lat}&lng=${lng}`),
+        pos
+          ? api<{ offers: OfferItem[] }>(`/api/offers?radius=25&lat=${pos.lat}&lng=${pos.lng}`)
+          : Promise.resolve({ offers: [] }),
         api<{ proposals: MyProposal[] }>("/api/proposals"),
         api<{ count: number; avg: number }>("/api/reviews"),
         api<{ notifications: { id: string; content: string; link: string; read: boolean }[] }>("/api/notifications"),
@@ -157,7 +161,11 @@ function ArtisanDashboard() {
           <div className="mb-3.5 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5">
             <LocationBar tone="artisan" onChange={() => load()} />
           </div>
-          {pending === 0 && offers.length === 0 ? (
+          {!hasZone ? (
+            <p className="text-sm text-slate-500">
+              Activez votre position GPS ou saisissez votre ville ci-dessus pour afficher les annonces clients de votre secteur.
+            </p>
+          ) : pending === 0 && offers.length === 0 ? (
             <p className="text-sm text-slate-400">Aucune demande pour le moment. Les nouvelles demandes apparaîtront ici.</p>
           ) : (
             <div className="space-y-2.5">

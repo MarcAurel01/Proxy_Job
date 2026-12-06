@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import AppShell, { useSession } from "@/components/AppShell";
 import { OfferCard } from "@/components/cards";
 import { LocationBar } from "@/components/LocationBar";
 import { Badge, CategoryTile, Empty, SkeletonList } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { CATEGORIES, RADII } from "@/lib/constants";
-import { getStoredLocation, LOCATION_EVENT } from "@/lib/location";
+import { getStoredLocation, LOCATION_EVENT, type StoredLocation } from "@/lib/location";
 import type { OfferItem } from "@/lib/types";
-import { Inbox, Send, Zap } from "lucide-react";
+import { Inbox, MapPin, MessageCircle, Send, Zap } from "lucide-react";
 
 type Tab = "offres" | "candidatures";
 
@@ -23,6 +24,7 @@ type MyProposal = {
   price: number | null;
   message: string | null;
   status: "pending" | "accepted" | "declined";
+  clientId?: string;
   clientName: string;
   createdAt: string;
 };
@@ -44,16 +46,26 @@ function OffresView() {
   const [proposals, setProposals] = useState<MyProposal[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [pos, setPos] = useState(() => getStoredLocation());
+  const [pos, setPos] = useState<StoredLocation | null>(null);
+  const [posReady, setPosReady] = useState(false);
 
   useEffect(() => {
-    const sync = () => setPos(getStoredLocation());
+    const sync = () => {
+      setPos(getStoredLocation());
+      setPosReady(true);
+    };
     sync();
     window.addEventListener(LOCATION_EVENT, sync);
     return () => window.removeEventListener(LOCATION_EVENT, sync);
   }, []);
 
   const loadOffers = useCallback(async () => {
+    if (!posReady) return;
+    if (!pos) {
+      setOffers([]);
+      setLoading(false);
+      return;
+    }
     setLoadError("");
     try {
       const params = new URLSearchParams({
@@ -69,7 +81,7 @@ function OffresView() {
     } finally {
       setLoading(false);
     }
-  }, [radius, category, pos]);
+  }, [radius, category, pos, posReady]);
 
   const loadProposals = useCallback(async () => {
     setLoadError("");
@@ -85,7 +97,10 @@ function OffresView() {
 
   useEffect(() => {
     setLoading(true);
-    (tab === "offres" ? loadOffers() : loadProposals()).then(() => refresh());
+    Promise.all([
+      tab === "offres" ? loadOffers() : loadProposals(),
+      tab === "offres" ? loadProposals() : Promise.resolve(),
+    ]).then(() => refresh());
   }, [tab, loadOffers, loadProposals, refresh]);
 
   const pending = proposals.filter((p) => p.status === "pending").length;
@@ -157,6 +172,13 @@ function OffresView() {
 
           {loading ? (
             <SkeletonList count={4} />
+          ) : !pos ? (
+            <Empty
+              icon={MapPin}
+              tone="artisan"
+              title="Définissez votre zone"
+              text="Activez votre position GPS ou saisissez votre ville ci-dessus pour afficher les demandes clients dans votre rayon."
+            />
           ) : offers.length === 0 ? (
             <Empty
               icon={Inbox}
@@ -167,7 +189,15 @@ function OffresView() {
           ) : (
             <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
               {offers.map((o) => (
-                <OfferCard key={o.id} offer={o} artisanView onChanged={loadOffers} />
+                <OfferCard
+                  key={o.id}
+                  offer={o}
+                  artisanView
+                  onChanged={() => {
+                    loadOffers();
+                    loadProposals();
+                  }}
+                />
               ))}
             </div>
           )}
@@ -211,6 +241,14 @@ function OffresView() {
                 {p.budget ? <Badge tone="gray">Budget client : {p.budget} €</Badge> : null}
               </div>
               {p.message && <p className="mt-2.5 rounded-2xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">“{p.message}”</p>}
+              {p.status === "accepted" && p.clientId && (
+                <Link
+                  href={`/messagerie?with=${encodeURIComponent(p.clientId)}`}
+                  className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-xs transition-transform active:scale-[0.98]"
+                >
+                  <MessageCircle size={15} /> Discuter avec {p.clientName}
+                </Link>
+              )}
             </div>
           ))}
         </div>

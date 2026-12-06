@@ -8,7 +8,7 @@ import { LocationBar } from "@/components/LocationBar";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { api } from "@/lib/api-client";
 import { AUTRES, CATEGORIES } from "@/lib/constants";
-import { getStoredLocation, LOCATION_EVENT } from "@/lib/location";
+import { getStoredLocation, LOCATION_EVENT, type StoredLocation } from "@/lib/location";
 import type { OfferItem } from "@/lib/types";
 import { CheckCircle2, ClipboardList, Lightbulb, Zap } from "lucide-react";
 
@@ -40,7 +40,7 @@ function OffresView() {
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [offerPos, setOfferPos] = useState(() => getStoredLocation());
+  const [offerPos, setOfferPos] = useState<StoredLocation | null>(null);
 
   useEffect(() => {
     const sync = () => setOfferPos(getStoredLocation());
@@ -82,6 +82,10 @@ function OffresView() {
       setError("Précisez la catégorie dans le champ prévu.");
       return;
     }
+    if (!offerPos) {
+      setError("Définissez votre position GPS ou choisissez votre ville avant de publier.");
+      return;
+    }
     setBusy(true);
     try {
       await api("/api/offers", {
@@ -95,6 +99,7 @@ function OffresView() {
           imageUrl: form.imageUrl,
           lat: offerPos.lat,
           lng: offerPos.lng,
+          city: offerPos.city || "",
         }),
       });
       setForm({ title: "", category: "Plomberie", customCategory: "", description: "", budget: "", urgent: false, imageUrl: "" });
@@ -229,6 +234,9 @@ function OffresView() {
               className="h-5 w-5 accent-red-600"
             />
           </label>
+          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5">
+            <LocationBar tone="client" onChange={(p) => setOfferPos(p)} />
+          </div>
           {error && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-600">{error}</p>}
           <button
             type="button"
@@ -241,11 +249,8 @@ function OffresView() {
             {form.urgent && <Zap size={17} />}
             {busy ? "Publication…" : form.urgent ? "Publier en urgence" : "Publier ma demande"}
           </button>
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5">
-            <LocationBar tone="client" onChange={(p) => setOfferPos(p)} />
-          </div>
           <p className="text-center text-xs text-slate-400">
-            Cette position (rayon 25 km) est utilisée pour afficher votre demande aux jobeurs proches.
+            Votre ville vérifiée est utilisée pour afficher votre demande aux jobeurs de la zone.
           </p>
         </div>
       ) : loading ? (

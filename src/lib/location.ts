@@ -1,12 +1,18 @@
 "use client";
 
-import { DEFAULT_LOCATION } from "@/lib/constants";
-import { geocodeCity, isValidGeoPoint, lookupCityCoords, SUGGESTED_CITIES } from "@/lib/geo";
+import {
+  geocodeCity,
+  isValidGeoPoint,
+  lookupCityCoords,
+  reverseGeocodeCoords,
+  SUGGESTED_CITIES,
+  validateGpsReading,
+} from "@/lib/geo";
 
-export type StoredLocation = { lat: number; lng: number };
-export type LocationSource = "gps" | "city" | "default";
+export type StoredLocation = { lat: number; lng: number; city?: string; accuracy?: number };
+export type LocationSource = "gps" | "city" | "unset";
 
-export { geocodeCity, isValidGeoPoint, lookupCityCoords, SUGGESTED_CITIES };
+export { geocodeCity, isValidGeoPoint, lookupCityCoords, reverseGeocodeCoords, SUGGESTED_CITIES };
 
 const KEY_LAT = "pj_lat";
 const KEY_LNG = "pj_lng";
@@ -31,26 +37,25 @@ export function clearStoredLocation(): void {
 }
 
 /**
- * Lit la position mémorisée en vérifiant que les valeurs brutes existent
- * (évite le piège JavaScript `Number(null) === 0`).
+ * Lit la localisation choisie ou détectée par GPS.
+ * Retourne `null` si l'utilisateur n'a pas encore défini sa zone (aucune simulation "Paris").
  */
-export function getStoredLocation(): StoredLocation {
-  if (typeof window === "undefined") {
-    return { lat: DEFAULT_LOCATION.lat, lng: DEFAULT_LOCATION.lng };
-  }
+export function getStoredLocation(): StoredLocation | null {
+  if (typeof window === "undefined") return null;
   const rawLat = window.localStorage.getItem(KEY_LAT);
   const rawLng = window.localStorage.getItem(KEY_LNG);
+  const source = window.localStorage.getItem(KEY_SOURCE);
   if (rawLat === null || rawLng === null || rawLat.trim() === "" || rawLng.trim() === "") {
-    return { lat: DEFAULT_LOCATION.lat, lng: DEFAULT_LOCATION.lng };
+    return null;
   }
   const lat = Number(rawLat);
   const lng = Number(rawLng);
-  if (isValidGeoPoint(lat, lng)) {
-    return { lat, lng };
+  if (!isValidGeoPoint(lat, lng) || (source !== "gps" && source !== "city")) {
+    clearStoredLocation();
+    return null;
   }
-  // Nettoie d'éventuelles coordonnées corrompues (ex. (0, 0))
-  clearStoredLocation();
-  return { lat: DEFAULT_LOCATION.lat, lng: DEFAULT_LOCATION.lng };
+  const city = window.localStorage.getItem(KEY_CITY) || undefined;
+  return { lat, lng, city };
 }
 
 export function storeLocation(
@@ -66,63 +71,43 @@ export function storeLocation(
   window.localStorage.setItem(KEY_SOURCE, source);
   if (source === "gps") {
     window.localStorage.setItem(KEY_GPS, "true");
-    if (opts?.city) window.localStorage.setItem(KEY_CITY, opts.city);
-    else window.localStorage.removeItem(KEY_CITY);
   } else {
     window.localStorage.removeItem(KEY_GPS);
-    if (opts?.city) window.localStorage.setItem(KEY_CITY, opts.city);
+  }
+  if (opts?.city && opts.city.trim()) {
+    window.localStorage.setItem(KEY_CITY, opts.city.trim());
+  } else {
+    window.localStorage.removeItem(KEY_CITY);
   }
   notifyLocationChange();
 }
 
 export function getStoredLocationMeta(): {
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   source: LocationSource;
   city: string;
 } {
-  const { lat, lng } = getStoredLocation();
-  if (typeof window === "undefined") {
-    return { lat, lng, source: "default", city: DEFAULT_LOCATION.city };
+  const loc = getStoredLocation();
+  if (!loc || typeof window === "undefined") {
+    return { lat: null, lng: null, source: "unset", city: "" };
   }
-  const rawLat = window.localStorage.getItem(KEY_LAT);
-  if (!rawLat) {
-    return { lat: DEFAULT_LOCATION.lat, lng: DEFAULT_LOCATION.lng, source: "default", city: DEFAULT_LOCATION.city };
-  }
-  if (window.localStorage.getItem(KEY_GPS) === "true") {
-    return {
-      lat,
-      lng,
-      source: "gps",
-      city: window.localStorage.getItem(KEY_CITY) || "",
-    };
-  }
-  const savedSource = window.localStorage.getItem(KEY_SOURCE);
-  const savedCity = window.localStorage.getItem(KEY_CITY) || "";
-  if (savedSource === "city" || savedCity) {
-    return { lat, lng, source: "city", city: savedCity || DEFAULT_LOCATION.city };
-  }
-  return { lat, lng, source: "default", city: DEFAULT_LOCATION.city };
+  const source = window.localStorage.getItem(KEY_SOURCE) === "gps" ? "gps" : "city";
+  const city = window.localStorage.getItem(KEY_CITY) || "";
+  return { lat: loc.lat, lng: loc.lng, source, city };
 }
 
 export function hasRealGps(): boolean {
-  if (typeof window === "undefined") return false;
-  const rawLat = window.localStorage.getItem(KEY_LAT);
-  const rawLng = window.localStorage.getItem(KEY_LNG);
-  if (!rawLat || !rawLng) return false;
-  return (
-    window.localStorage.getItem(KEY_GPS) === "true" &&
-    isValidGeoPoint(Number(rawLat), Number(rawLng))
-  );
+  return getStoredLocationMeta().source === "gps";
 }
 
 export function isUsingDefaultPosition(): boolean {
-  return getStoredLocationMeta().source === "default";
+  return getStoredLocationMeta().source === "unset";
 }
 
 /**
  * Synchronise la localisation locale avec le profil Firestore au chargement de la session,
- * sans écraser une position GPS déjà active sur cet appareil.
+ * sans jamais simuler "Paris" si aucune localisation réelle n'existe.
  */
 export function syncLocationFromUser(user?: {
   lat?: number | null;
@@ -133,17 +118,20 @@ export function syncLocationFromUser(user?: {
   if (hasRealGps()) return;
 
   if (typeof user.lat === "number" && typeof user.lng === "number" && isValidGeoPoint(user.lat, user.lng)) {
-    const isCustom =
-      Math.abs(user.lat - DEFAULT_LOCATION.lat) > 0.002 ||
-      Math.abs(user.lng - DEFAULT_LOCATION.lng) > 0.002 ||
-      Boolean(user.city && user.city.toLowerCase() !== DEFAULT_LOCATION.city.toLowerCase());
-    if (isCustom) {
+    const cleanCity = (user.city || "").trim();
+    const cur = getStoredLocationMeta();
+    const sameCoords =
+      cur.lat !== null &&
+      cur.lng !== null &&
+      Math.abs(cur.lat - user.lat) < 0.002 &&
+      Math.abs(cur.lng - user.lng) < 0.002;
+    if (!sameCoords || cur.city !== cleanCity) {
       storeLocation(user.lat, user.lng, {
         source: "city",
-        city: user.city || DEFAULT_LOCATION.city,
+        city: cleanCity,
       });
-      return;
     }
+    return;
   }
 
   if (user.city && user.city.trim()) {
@@ -153,7 +141,14 @@ export function syncLocationFromUser(user?: {
         source: "city",
         city: cityMatch.city,
       });
+      return;
     }
+  }
+
+  // Compte sans zone enregistrée : nettoie une éventuelle ville héritée d'une session précédente
+  if (getStoredLocationMeta().source === "city") {
+    clearStoredLocation();
+    notifyLocationChange();
   }
 }
 
@@ -164,17 +159,25 @@ export function requestLocation(): Promise<StoredLocation> {
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude } = pos.coords;
-        if (!isValidGeoPoint(latitude, longitude)) {
-          reject(new Error("Coordonnées GPS invalides reçues."));
+      async (pos) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        const check = validateGpsReading({ lat: latitude, lng: longitude, accuracy });
+        if (!check.ok) {
+          reject(new Error(check.error));
           return;
         }
-        storeLocation(latitude, longitude, { source: "gps" });
-        resolve({ lat: latitude, lng: longitude });
+        const rev = await reverseGeocodeCoords(check.lat, check.lng);
+        const resolvedCity = rev?.city || "";
+        storeLocation(check.lat, check.lng, { source: "gps", city: resolvedCity });
+        resolve({ lat: check.lat, lng: check.lng, city: resolvedCity, accuracy });
       },
-      () => reject(new Error("Position refusée — choisissez votre ville ou autorisez le GPS.")),
-      { enableHighAccuracy: true, timeout: 10000 }
+      () =>
+        reject(
+          new Error(
+            "Position GPS refusée ou bloquée (VPN/navigateur). Choisissez votre ville manuellement."
+          )
+        ),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
   });
 }

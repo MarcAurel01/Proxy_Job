@@ -25,6 +25,7 @@ function ClientDashboard() {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [nearby, setNearby] = useState<ArtisanListItem[]>([]);
+  const [hasZone, setHasZone] = useState(true);
   const [offers, setOffers] = useState<OfferItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -32,9 +33,14 @@ function ClientDashboard() {
   const load = useCallback(async () => {
     setLoadError("");
     try {
-      const { lat, lng } = getStoredLocation();
+      const pos = getStoredLocation();
+      setHasZone(Boolean(pos));
       const [a, o] = await Promise.all([
-        api<{ artisans: ArtisanListItem[] }>(`/api/artisans?radius=25&sort=distance&lat=${lat}&lng=${lng}`),
+        pos
+          ? api<{ artisans: ArtisanListItem[] }>(
+              `/api/artisans?radius=25&sort=distance&lat=${pos.lat}&lng=${pos.lng}`
+            )
+          : Promise.resolve({ artisans: [] }),
         api<{ offers: OfferItem[] }>("/api/offers?mine=1"),
       ]);
       setNearby(a.artisans.slice(0, 4));
@@ -147,6 +153,13 @@ function ClientDashboard() {
         </div>
         {loading ? (
           <SkeletonList count={2} />
+        ) : !hasZone ? (
+          <Empty
+            icon={MapPin}
+            tone="client"
+            title="Zone non définie"
+            text="Activez votre position GPS ou saisissez votre ville ci-dessus pour découvrir les jobeurs près de chez vous."
+          />
         ) : nearby.length === 0 ? (
           <Empty
             icon={MapPin}

@@ -29,7 +29,6 @@ import {
   Heart,
   Home,
   IdCard,
-  LogOut,
   MessageCircle,
   Search,
   UserRound,
@@ -262,16 +261,6 @@ function Shell({ space, title, children }: { space: Space; title?: string; child
             >
               <Avatar name={me.user.name} src={me.user.avatar} size="sm" tone={space} />
             </Link>
-            <button
-              type="button"
-              onClick={logout}
-              disabled={loggingOut}
-              aria-label="Se déconnecter"
-              title="Se déconnecter"
-              className="flex h-11 w-10 items-center justify-center rounded-2xl text-slate-500 transition-transform hover:bg-red-50 hover:text-red-600 active:scale-95 disabled:opacity-50 sm:w-11"
-            >
-              <LogOut size={19} className={loggingOut ? "animate-pulse" : ""} />
-            </button>
           </div>
         </div>
       </header>

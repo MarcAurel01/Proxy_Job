@@ -26,8 +26,14 @@ import type {
   MeArtisan,
   Space,
 } from "./types";
-import { DEFAULT_LOCATION } from "./constants";
-import { isValidGeoPoint, lookupCityCoords } from "./geo";
+import {
+  detectLocationJumpKm,
+  isValidGeoPoint,
+  lookupCityCoords,
+  reverseGeocodeCoords,
+  roundPublicCoord,
+  validateGpsReading,
+} from "./geo";
 import {
   validateContact,
   validatePhone,
@@ -49,6 +55,8 @@ export interface UserDoc {
   city: string;
   lat: number | null;
   lng: number | null;
+  geoUpdatedAt?: string | null;
+  geoSource?: "gps" | "city" | "unset";
   emailVerified: boolean;
   phoneVerified: boolean;
   spaces: Space[];
@@ -159,9 +167,11 @@ export async function registerFirebase(params: {
     phone: contactCheck.kind === "phone" ? contactCheck.value : phone.trim(),
     bio: "",
     avatar: "",
-    city: "Paris",
-    lat: DEFAULT_LOCATION.lat,
-    lng: DEFAULT_LOCATION.lng,
+    city: "",
+    lat: null,
+    lng: null,
+    geoSource: "unset",
+    geoUpdatedAt: null,
     emailVerified: contactCheck.kind === "email" ? fbUser.emailVerified : false,
     phoneVerified: false,
     spaces,
@@ -179,8 +189,8 @@ export async function registerFirebase(params: {
       name: userDoc.name,
       avatar: userDoc.avatar,
       city: userDoc.city,
-      lat: userDoc.lat,
-      lng: userDoc.lng,
+      lat: typeof userDoc.lat === "number" ? roundPublicCoord(userDoc.lat) : null,
+      lng: typeof userDoc.lng === "number" ? roundPublicCoord(userDoc.lng) : null,
       emailVerified: userDoc.emailVerified,
       activity: activity || "Bricolage",
       entityType,
@@ -261,9 +271,11 @@ export async function loginFirebase(contact: string, password: string): Promise<
       phone: contactCheck.kind === "phone" ? contactCheck.value : fbUser.phoneNumber || "",
       bio: "",
       avatar: fbUser.photoURL || "",
-      city: "Paris",
-      lat: DEFAULT_LOCATION.lat,
-      lng: DEFAULT_LOCATION.lng,
+      city: "",
+      lat: null,
+      lng: null,
+      geoSource: "unset",
+      geoUpdatedAt: null,
       emailVerified: cleanEmail ? fbUser.emailVerified : false,
       phoneVerified: !!fbUser.phoneNumber,
       spaces: ["client"],
@@ -322,9 +334,11 @@ export async function loginWithGoogleFirebase(): Promise<AuthResult> {
       phone: fbUser.phoneNumber || "",
       bio: "",
       avatar: safeAvatar,
-      city: "Paris",
-      lat: DEFAULT_LOCATION.lat,
-      lng: DEFAULT_LOCATION.lng,
+      city: "",
+      lat: null,
+      lng: null,
+      geoSource: "unset",
+      geoUpdatedAt: null,
       emailVerified: fbUser.emailVerified,
       phoneVerified: !!fbUser.phoneNumber,
       spaces: [],
@@ -387,9 +401,11 @@ export async function completeGoogleProfileFirebase(params: {
     phone: normalizedPhone || existing?.phone || fbUser.phoneNumber || "",
     bio: existing?.bio || "",
     avatar: existing?.avatar || fbUser.photoURL || "",
-    city: existing?.city || "Paris",
-    lat: existing?.lat ?? DEFAULT_LOCATION.lat,
-    lng: existing?.lng ?? DEFAULT_LOCATION.lng,
+    city: existing?.city || "",
+    lat: existing?.lat ?? null,
+    lng: existing?.lng ?? null,
+    geoSource: existing?.geoSource ?? "unset",
+    geoUpdatedAt: existing?.geoUpdatedAt ?? null,
     emailVerified: fbUser.emailVerified,
     // Jamais marquer un numéro comme vérifié sans preuve Firebase Auth réelle
     phoneVerified: !!fbUser.phoneNumber,
@@ -408,8 +424,8 @@ export async function completeGoogleProfileFirebase(params: {
       name: updatedUser.name,
       avatar: updatedUser.avatar,
       city: updatedUser.city,
-      lat: updatedUser.lat,
-      lng: updatedUser.lng,
+      lat: typeof updatedUser.lat === "number" ? roundPublicCoord(updatedUser.lat) : null,
+      lng: typeof updatedUser.lng === "number" ? roundPublicCoord(updatedUser.lng) : null,
       emailVerified: updatedUser.emailVerified,
       activity: params.activity || "Bricolage",
       entityType: params.entityType || "particulier",
@@ -502,12 +518,16 @@ export async function updateUserProfileFirebase(patch: {
   if (typeof patch.lat === "number" && typeof patch.lng === "number" && isValidGeoPoint(patch.lat, patch.lng)) {
     nextPatch.lat = patch.lat;
     nextPatch.lng = patch.lng;
+    nextPatch.geoUpdatedAt = new Date().toISOString();
+    nextPatch.geoSource = "city";
   } else if (typeof patch.city === "string" && patch.city.trim()) {
     const resolved = lookupCityCoords(patch.city);
     if (resolved) {
       nextPatch.city = resolved.city;
       nextPatch.lat = resolved.lat;
       nextPatch.lng = resolved.lng;
+      nextPatch.geoUpdatedAt = new Date().toISOString();
+      nextPatch.geoSource = "city";
     }
   }
   if (typeof patch.bio === "string") {
@@ -523,6 +543,7 @@ export async function updateUserProfileFirebase(patch: {
   const updated = { ...current, ...nextPatch };
 
   // Synchroniser les champs publics affichés si l'espace Artisan est activé
+  // Coordonnées publiques arrondies (~1 km) pour préserver la confidentialité du domicile
   if (updated.spaces?.includes("artisan")) {
     const artisanRef = doc(firestore, "artisanProfiles", fbUser.uid);
     const artSnap = await getDoc(artisanRef);
@@ -531,8 +552,8 @@ export async function updateUserProfileFirebase(patch: {
         name: updated.name,
         avatar: updated.avatar,
         city: updated.city,
-        ...(isValidGeoPoint(updated.lat, updated.lng)
-          ? { lat: updated.lat, lng: updated.lng }
+        ...(typeof updated.lat === "number" && typeof updated.lng === "number" && isValidGeoPoint(updated.lat, updated.lng)
+          ? { lat: roundPublicCoord(updated.lat), lng: roundPublicCoord(updated.lng) }
           : {}),
       });
     }
@@ -544,21 +565,65 @@ export async function updateGeoFirebase(coords: {
   lat: number;
   lng: number;
   city?: string;
-}): Promise<void> {
+  accuracy?: number;
+  source?: "gps" | "city";
+}): Promise<{ ok: true; city: string; lat: number; lng: number }> {
   const fbUser = await waitForAuthUser();
   if (!fbUser) throw new Error("Non connecté");
-  if (!isValidGeoPoint(coords.lat, coords.lng)) {
-    throw new Error("Coordonnées invalides.");
+
+  const geoLimit = checkRateLimit(`fb:geo:${fbUser.uid}`, 12, 15 * 60 * 1000);
+  if (!geoLimit.allowed) {
+    throw new Error("Trop de changements de localisation en peu de temps. Patientez quelques minutes.");
   }
-  const patch: Record<string, unknown> = { lat: coords.lat, lng: coords.lng };
-  if (typeof coords.city === "string" && coords.city.trim()) {
-    patch.city = sanitizeText(coords.city, 100);
+
+  const reading = validateGpsReading({
+    lat: coords.lat,
+    lng: coords.lng,
+    accuracy: coords.source === "city" ? undefined : coords.accuracy,
+  });
+  if (!reading.ok) {
+    throw new Error(reading.error);
   }
-  await updateDoc(doc(firestore, "users", fbUser.uid), patch);
+
+  const userRef = doc(firestore, "users", fbUser.uid);
+  const userSnap = await getDoc(userRef);
+  const current = userSnap.exists() ? (userSnap.data() as UserDoc) : null;
+
+  if (current && coords.source !== "city") {
+    const jump = detectLocationJumpKm(current, reading.lat, reading.lng);
+    if (jump.suspicious) {
+      throw new Error(
+        `Changement brutal de position détecté (${Math.round(jump.distanceKm)} km en quelques minutes, VPN ou émulateur). Sélectionnez votre ville manuellement.`
+      );
+    }
+  }
+
+  let resolvedCity = typeof coords.city === "string" ? sanitizeText(coords.city, 100) : "";
+  if (!resolvedCity) {
+    const rev = await reverseGeocodeCoords(reading.lat, reading.lng);
+    resolvedCity = rev?.city || current?.city || "";
+  }
+
+  const now = new Date().toISOString();
+  const userPatch: Record<string, unknown> = {
+    lat: reading.lat,
+    lng: reading.lng,
+    geoUpdatedAt: now,
+    geoSource: coords.source === "city" ? "city" : "gps",
+  };
+  if (resolvedCity) userPatch.city = resolvedCity;
+  await updateDoc(userRef, userPatch);
+
   const artSnap = await getDoc(doc(firestore, "artisanProfiles", fbUser.uid));
   if (artSnap.exists()) {
-    await updateDoc(doc(firestore, "artisanProfiles", fbUser.uid), patch);
+    const publicPatch: Record<string, unknown> = {
+      lat: roundPublicCoord(reading.lat),
+      lng: roundPublicCoord(reading.lng),
+    };
+    if (resolvedCity) publicPatch.city = resolvedCity;
+    await updateDoc(doc(firestore, "artisanProfiles", fbUser.uid), publicPatch);
   }
+  return { ok: true, city: resolvedCity, lat: reading.lat, lng: reading.lng };
 }
 
 export async function activateSpaceFirebase(
@@ -592,8 +657,8 @@ export async function activateSpaceFirebase(
       name: userDoc.name,
       avatar: userDoc.avatar,
       city: userDoc.city,
-      lat: userDoc.lat,
-      lng: userDoc.lng,
+      lat: typeof userDoc.lat === "number" ? roundPublicCoord(userDoc.lat) : null,
+      lng: typeof userDoc.lng === "number" ? roundPublicCoord(userDoc.lng) : null,
       emailVerified: userDoc.emailVerified,
       activity: sanitizeText(profile?.activity || "Bricolage", 80) || "Bricolage",
       entityType: profile?.entityType === "entreprise" ? "entreprise" : "particulier",

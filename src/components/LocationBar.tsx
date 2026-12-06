@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { api } from "@/lib/api-client";
 import {
+  clearStoredLocation,
   geocodeCity,
   getStoredLocationMeta,
   LOCATION_EVENT,
@@ -12,32 +13,33 @@ import {
   type LocationSource,
   type StoredLocation,
 } from "@/lib/location";
-import { Check, LocateFixed, MapPin, Pencil, X } from "lucide-react";
+import { Check, LocateFixed, MapPin, Pencil, ShieldAlert, X } from "lucide-react";
 
 type LocationBarProps = {
   tone?: "client" | "artisan";
-  onChange?: (loc: StoredLocation) => void;
+  onChange?: (loc: StoredLocation | null) => void;
   compact?: boolean;
 };
 
 export function LocationBar({ tone = "client", onChange, compact = false }: LocationBarProps) {
   const datalistId = useId();
   const [meta, setMeta] = useState<{
-    lat: number;
-    lng: number;
+    lat: number | null;
+    lng: number | null;
     source: LocationSource;
     city: string;
   }>({
-    lat: 48.8566,
-    lng: 2.3522,
-    source: "default",
-    city: "Paris",
+    lat: null,
+    lng: null,
+    source: "unset",
+    city: "",
   });
   const [locating, setLocating] = useState(false);
   const [editingCity, setEditingCity] = useState(false);
   const [cityInput, setCityInput] = useState("");
   const [cityBusy, setCityBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
+  const [isWarning, setIsWarning] = useState(false);
 
   const syncMeta = useCallback(() => {
     setMeta(getStoredLocationMeta());
@@ -55,22 +57,44 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
       ? "bg-artisan-100 text-amber-900 ring-1 ring-artisan-300/80 hover:bg-artisan-200/70"
       : "bg-client-50 text-client-700 ring-1 ring-client-200/80 hover:bg-client-100/70";
   const submitBtnCls =
-    tone === "artisan"
-      ? "bg-artisan-500 text-slate-950"
-      : "bg-client-600 text-white";
+    tone === "artisan" ? "bg-artisan-500 text-slate-950" : "bg-client-600 text-white";
 
   async function handleUseGps() {
     setStatusMsg("");
+    setIsWarning(false);
     setLocating(true);
     try {
       const p = await requestLocation();
-      syncMeta();
-      await api("/api/geo", { method: "POST", body: JSON.stringify(p) }).catch(() => {});
-      onChange?.(p);
-    } catch {
-      setStatusMsg(
-        "Position GPS indisponible ou refusée. Vous pouvez saisir votre ville ci-contre."
+      const geoRes = await api<{ ok: boolean; city?: string; lat: number; lng: number }>(
+        "/api/geo",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            lat: p.lat,
+            lng: p.lng,
+            city: p.city || "",
+            accuracy: p.accuracy,
+            source: "gps",
+          }),
+        }
       );
+      const resolvedCity = geoRes.city || p.city || "";
+      if (resolvedCity) {
+        storeLocation(p.lat, p.lng, { source: "gps", city: resolvedCity });
+      }
+      syncMeta();
+      onChange?.({ lat: p.lat, lng: p.lng, city: resolvedCity });
+    } catch (e) {
+      const msg =
+        (e as Error).message ||
+        "Position GPS refusée ou bloquée (VPN/navigateur). Choisissez votre ville manuellement.";
+      if (msg.includes("brutal") || msg.includes("VPN") || msg.includes("artificiel")) {
+        clearStoredLocation();
+        syncMeta();
+        onChange?.(null);
+      }
+      setIsWarning(true);
+      setStatusMsg(msg);
       setEditingCity(true);
     } finally {
       setLocating(false);
@@ -82,11 +106,15 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
     const raw = cityInput.trim();
     if (!raw) return;
     setStatusMsg("");
+    setIsWarning(false);
     setCityBusy(true);
     try {
       const found = await geocodeCity(raw);
       if (!found) {
-        setStatusMsg("Ville introuvable. Vérifiez l'orthographe (ex. Lyon, Marseille, Bordeaux).");
+        setIsWarning(true);
+        setStatusMsg(
+          "Ville introuvable. Vérifiez l'orthographe (ex. Lyon, Marseille, Bordeaux)."
+        );
         return;
       }
       storeLocation(found.lat, found.lng, { source: "city", city: found.city });
@@ -97,7 +125,7 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
       }).catch(() => {});
       setEditingCity(false);
       setCityInput("");
-      onChange?.({ lat: found.lat, lng: found.lng });
+      onChange?.({ lat: found.lat, lng: found.lng, city: found.city });
     } finally {
       setCityBusy(false);
     }
@@ -106,17 +134,23 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
   const label =
     meta.source === "gps"
       ? meta.city
-        ? `Ma position GPS (${meta.city})`
-        : "Position : ma localisation GPS"
-      : meta.source === "city"
+        ? `Position GPS : ${meta.city}`
+        : "Position GPS vérifiée"
+      : meta.source === "city" && meta.city
         ? `Ville : ${meta.city}`
-        : "Position par défaut : Paris";
+        : meta.source === "city"
+          ? "Zone géographique enregistrée"
+          : "Localisation non définie — activez le GPS ou choisissez votre ville";
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-          <MapPin size={14} className={accentIcon} />
+        <span
+          className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+            meta.source === "unset" ? "text-amber-800" : "text-slate-700"
+          }`}
+        >
+          <MapPin size={14} className={meta.source === "unset" ? "text-amber-600" : accentIcon} />
           {label}
         </span>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -127,10 +161,11 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
                 setCityInput(meta.city || "");
                 setEditingCity((v) => !v);
                 setStatusMsg("");
+                setIsWarning(false);
               }}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition-transform hover:bg-slate-50 active:scale-95"
             >
-              <Pencil size={12} /> Changer de ville
+              <Pencil size={12} /> {meta.city ? "Changer de ville" : "Choisir ma ville"}
             </button>
           )}
           <button
@@ -146,7 +181,10 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
       </div>
 
       {editingCity && (
-        <form onSubmit={handleSaveCity} className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-2">
+        <form
+          onSubmit={handleSaveCity}
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-2"
+        >
           <input
             type="text"
             list={datalistId}
@@ -180,8 +218,16 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
       )}
 
       {statusMsg && (
-        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
-          {statusMsg}
+        <p
+          role="status"
+          className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
+            isWarning
+              ? "border-amber-200 bg-amber-50 text-amber-900"
+              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          <ShieldAlert size={14} className="mt-0.5 shrink-0" />
+          <span>{statusMsg}</span>
         </p>
       )}
     </div>

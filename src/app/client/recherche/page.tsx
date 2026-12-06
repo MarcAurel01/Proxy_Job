@@ -7,9 +7,9 @@ import { LocationBar } from "@/components/LocationBar";
 import { CategoryIcon, Empty, SkeletonList } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { CATEGORIES, RADII } from "@/lib/constants";
-import { getStoredLocation, LOCATION_EVENT } from "@/lib/location";
+import { getStoredLocation, LOCATION_EVENT, type StoredLocation } from "@/lib/location";
 import type { ArtisanListItem } from "@/lib/types";
-import { Search } from "lucide-react";
+import { MapPin, Search } from "lucide-react";
 
 export default function RecherchePage() {
   return (
@@ -27,16 +27,26 @@ function SearchView() {
   const [artisans, setArtisans] = useState<ArtisanListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [pos, setPos] = useState(() => getStoredLocation());
+  const [pos, setPos] = useState<StoredLocation | null>(null);
+  const [posReady, setPosReady] = useState(false);
 
   useEffect(() => {
-    const sync = () => setPos(getStoredLocation());
+    const sync = () => {
+      setPos(getStoredLocation());
+      setPosReady(true);
+    };
     sync();
     window.addEventListener(LOCATION_EVENT, sync);
     return () => window.removeEventListener(LOCATION_EVENT, sync);
   }, []);
 
   const load = useCallback(async () => {
+    if (!posReady) return;
+    if (!pos) {
+      setArtisans([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setLoadError("");
     try {
@@ -55,7 +65,7 @@ function SearchView() {
     } finally {
       setLoading(false);
     }
-  }, [q, category, radius, sort, pos]);
+  }, [q, category, radius, sort, pos, posReady]);
 
   useEffect(() => {
     load();
@@ -143,11 +153,20 @@ function SearchView() {
       <p className="text-xs font-bold text-slate-500 sm:text-sm">
         {loading
           ? "Recherche en cours…"
-          : `${artisans.length} jobeur${artisans.length > 1 ? "s" : ""} trouvé${artisans.length > 1 ? "s" : ""} dans un rayon de ${radius} km`}
+          : !pos
+            ? "Sélectionnez votre position ou ville pour afficher les profils à proximité"
+            : `${artisans.length} jobeur${artisans.length > 1 ? "s" : ""} trouvé${artisans.length > 1 ? "s" : ""} dans un rayon de ${radius} km`}
       </p>
 
       {loading ? (
         <SkeletonList count={4} />
+      ) : !pos ? (
+        <Empty
+          icon={MapPin}
+          tone="client"
+          title="Définissez votre zone"
+          text="Activez votre position GPS ou saisissez votre ville ci-dessus pour afficher les jobeurs autour de vous."
+        />
       ) : artisans.length === 0 ? (
         <Empty
           icon={Search}

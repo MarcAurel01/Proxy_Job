@@ -13,6 +13,7 @@ import {
   ChevronDown,
   Heart,
   MapPin,
+  MessageCircle,
   Send,
   Zap,
 } from "lucide-react";
@@ -44,7 +45,7 @@ export function ArtisanCard({
 
   return (
     <Link
-      href={`/client/artisan/${artisan.id}`}
+      href={`/client/artisan?id=${encodeURIComponent(artisan.id)}`}
       className="soft-card-hover block p-4 sm:p-5"
     >
       <div className="flex items-start gap-3.5">
@@ -82,7 +83,9 @@ export function ArtisanCard({
 
           <div className="mt-2.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-slate-500">
             <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
-              <MapPin size={13} className="text-client-600" /> {formatKm(artisan.distanceKm)}
+              <MapPin size={13} className="text-client-600" />
+              {artisan.city ? `${artisan.city} · ` : ""}
+              {formatKm(artisan.distanceKm)}
             </span>
             <span className="inline-flex items-center gap-1">
               <Stars value={artisan.rating} size={13} />
@@ -214,15 +217,24 @@ export function OfferCard({
           {offer.budget ? <Badge tone="yellow">{offer.budget} €</Badge> : null}
           {artisanView ? (
             <>
-              <span className="inline-flex items-center gap-1 font-medium">
-                <MapPin size={13} className="text-artisan-600" /> {formatKm(offer.distanceKm ?? 0)}
+              <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                <MapPin size={13} className="text-artisan-600" />
+                {offer.city ? `${offer.city} · ` : ""}
+                {formatKm(offer.distanceKm ?? 0)}
               </span>
               <span className="text-slate-400">par {offer.clientName}</span>
             </>
           ) : (
-            <span className="font-semibold text-slate-500">
-              {offer.proposalCount} proposition{offer.proposalCount > 1 ? "s" : ""}
-            </span>
+            <>
+              {offer.city && (
+                <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                  <MapPin size={13} className="text-client-600" /> {offer.city}
+                </span>
+              )}
+              <span className="font-semibold text-slate-500">
+                {offer.proposalCount} proposition{offer.proposalCount > 1 ? "s" : ""}
+              </span>
+            </>
           )}
         </div>
       </button>
@@ -241,9 +253,19 @@ export function OfferCard({
           )}
           {artisanView ? (
             offer.myProposal ? (
-              <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
-                <CheckCircle2 size={17} className="shrink-0" />
-                Candidature {offer.myProposal.status === "accepted" ? "acceptée" : "envoyée"}
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
+                  <CheckCircle2 size={17} className="shrink-0" />
+                  Candidature {offer.myProposal.status === "accepted" ? "acceptée" : "envoyée"}
+                </div>
+                {offer.myProposal.status === "accepted" && (
+                  <Link
+                    href={`/messagerie?with=${encodeURIComponent(offer.clientId)}`}
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-xs transition-transform active:scale-[0.98]"
+                  >
+                    <MessageCircle size={16} /> Aller à la messagerie client
+                  </Link>
+                )}
               </div>
             ) : (
               <div className="space-y-3">
@@ -287,13 +309,19 @@ export function OfferCard({
               {offer.proposals?.map((p) => (
                 <div key={p.id} className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
+                    <Link
+                      href={`/client/artisan?id=${encodeURIComponent(p.artisanId)}`}
+                      className="flex min-w-0 items-center gap-2.5 rounded-xl transition hover:opacity-85"
+                      title={`Voir le profil de ${p.artisanName}`}
+                    >
                       <Avatar name={p.artisanName} size="sm" tone="artisan" />
-                      <div>
-                        <p className="text-sm font-bold text-slate-900">{p.artisanName}</p>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-slate-900 underline decoration-slate-300 underline-offset-2">
+                          {p.artisanName}
+                        </p>
                         <p className="text-xs text-slate-500">{p.activity}</p>
                       </div>
-                    </div>
+                    </Link>
                     <div className="text-right">
                       {p.price ? <p className="text-sm font-extrabold text-client-600">{p.price} €</p> : null}
                       <Badge tone={p.status === "accepted" ? "green" : p.status === "declined" ? "red" : "yellow"}>
@@ -302,16 +330,32 @@ export function OfferCard({
                     </div>
                   </div>
                   {p.message && <p className="mt-2 text-xs leading-relaxed text-slate-600">“{p.message}”</p>}
-                  {offer.status === "open" && p.status === "pending" && (
-                    <button
-                      type="button"
-                      onClick={() => acceptProposal(p.id)}
-                      disabled={busy}
-                      className="mt-2.5 min-h-10 rounded-xl bg-client-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-transform active:scale-95"
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    {offer.status === "open" && p.status === "pending" && (
+                      <button
+                        type="button"
+                        onClick={() => acceptProposal(p.id)}
+                        disabled={busy}
+                        className="min-h-10 rounded-xl bg-client-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-transform active:scale-95 disabled:opacity-60"
+                      >
+                        {busy ? "Validation…" : "Accepter cette proposition"}
+                      </button>
+                    )}
+                    {p.status === "accepted" && (
+                      <Link
+                        href={`/messagerie?with=${encodeURIComponent(p.artisanId)}`}
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-client-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition-transform active:scale-95"
+                      >
+                        <MessageCircle size={15} /> Messagerie avec {p.artisanName}
+                      </Link>
+                    )}
+                    <Link
+                      href={`/client/artisan?id=${encodeURIComponent(p.artisanId)}`}
+                      className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition-transform hover:bg-slate-50 active:scale-95"
                     >
-                      Accepter cette proposition
-                    </button>
-                  )}
+                      Voir le profil
+                    </Link>
+                  </div>
                 </div>
               ))}
               {error && <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>}

@@ -116,11 +116,24 @@ function ProfilView() {
     setLocating(true);
     try {
       const coords = await requestLocation();
-      await api("/api/geo", {
+      const res = await api<{ ok: boolean; city?: string }>("/api/geo", {
         method: "POST",
-        body: JSON.stringify({ lat: coords.lat, lng: coords.lng }),
+        body: JSON.stringify({
+          lat: coords.lat,
+          lng: coords.lng,
+          city: coords.city || "",
+          accuracy: coords.accuracy,
+          source: "gps",
+        }),
       });
-      setGpsStatus("Position GPS mise à jour !");
+      const resolvedCity = res.city || coords.city || "";
+      if (resolvedCity) {
+        storeLocation(coords.lat, coords.lng, { source: "gps", city: resolvedCity });
+        setForm((prev) => (prev ? { ...prev, city: resolvedCity } : prev));
+        setGpsStatus(`Position GPS détectée : ${resolvedCity}`);
+      } else {
+        setGpsStatus("Position GPS mise à jour !");
+      }
       refresh();
     } catch (e) {
       setGpsStatus((e as Error).message);

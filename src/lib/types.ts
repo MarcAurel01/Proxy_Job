@@ -85,6 +85,7 @@ export type OfferItem = {
   budget: number | null;
   urgent: boolean;
   status: "open" | "in_progress" | "completed" | "cancelled";
+  city?: string | null;
   lat: number | null;
   lng: number | null;
   imageUrl: string | null;

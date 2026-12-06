@@ -1,4 +1,5 @@
 import { DEFAULT_LOCATION } from "./constants";
+import { haversineKm } from "./distance";
 
 export type GeoPoint = { lat: number; lng: number };
 
@@ -92,9 +93,7 @@ function normalizeCityName(input: string): string {
     .trim();
 }
 
-const CITY_MAP = new Map(
-  CITY_ENTRIES.map((e) => [normalizeCityName(e.city), e])
-);
+const CITY_MAP = new Map(CITY_ENTRIES.map((e) => [normalizeCityName(e.city), e]));
 
 /**
  * Vérifie qu'une paire (lat, lng) représente de vraies coordonnées terrestres
@@ -116,15 +115,83 @@ function parseFiniteNumber(raw: unknown): number | null {
 }
 
 /**
- * Résout une paire de coordonnées en évitant `Number(null) === 0`
- * et en garantissant un repli propre sur une coordonnée valide.
+ * Arrondit une coordonnée destinée aux collections publiques (~1,1 km de précision)
+ * afin d'empêcher la géolocalisation exacte au mètre près d'un domicile.
  */
-export function resolveCoords(
+export function roundPublicCoord(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
+/**
+ * Contrôle anti-spoofing / anti-VPN pour les lectures GPS navigateur :
+ * rejette Null Island, une précision nulle (signature d'émulateur) ou > 50 km (IP/VPN).
+ */
+export function validateGpsReading(input: {
+  lat: unknown;
+  lng: unknown;
+  accuracy?: unknown;
+}): { ok: true; lat: number; lng: number } | { ok: false; error: string } {
+  const lat = parseFiniteNumber(input.lat);
+  const lng = parseFiniteNumber(input.lng);
+  if (lat === null || lng === null || !isValidGeoPoint(lat, lng)) {
+    return { ok: false, error: "Coordonnées GPS invalides." };
+  }
+  if (input.accuracy !== undefined && input.accuracy !== null) {
+    const acc = parseFiniteNumber(input.accuracy);
+    if (acc === null || acc <= 0) {
+      return {
+        ok: false,
+        error: "Signal GPS artificiel détecté. Choisissez votre ville manuellement.",
+      };
+    }
+    if (acc > 50_000) {
+      return {
+        ok: false,
+        error:
+          "Localisation trop imprécise (VPN ou IP réseau détectée). Choisissez votre ville manuellement.",
+      };
+    }
+  }
+  return { ok: true, lat, lng };
+}
+
+/**
+ * Détecte une téléportation incohérente (> 300 km en moins de 10 minutes),
+ * typique d'un VPN ou d'un changeur de localisation GPS.
+ */
+export function detectLocationJumpKm(
+  prev: { lat?: number | null; lng?: number | null; geoUpdatedAt?: string | null },
+  nextLat: number,
+  nextLng: number,
+  nowMs = Date.now()
+): { distanceKm: number; elapsedMinutes: number; suspicious: boolean } {
+  if (
+    typeof prev.lat !== "number" ||
+    typeof prev.lng !== "number" ||
+    !isValidGeoPoint(prev.lat, prev.lng) ||
+    !prev.geoUpdatedAt
+  ) {
+    return { distanceKm: 0, elapsedMinutes: Infinity, suspicious: false };
+  }
+  const prevMs = Date.parse(prev.geoUpdatedAt);
+  if (!Number.isFinite(prevMs)) {
+    return { distanceKm: 0, elapsedMinutes: Infinity, suspicious: false };
+  }
+  const distanceKm = haversineKm(prev.lat, prev.lng, nextLat, nextLng);
+  const elapsedMinutes = Math.max(0, (nowMs - prevMs) / 60_000);
+  const suspicious = distanceKm > 300 && elapsedMinutes < 10;
+  return { distanceKm, elapsedMinutes, suspicious };
+}
+
+/**
+ * Résout une paire de coordonnées valides ou retourne `null` (sans simuler Paris).
+ */
+export function resolveOptionalCoords(
   rawLat: unknown,
   rawLng: unknown,
-  fallbackLat: unknown = DEFAULT_LOCATION.lat,
-  fallbackLng: unknown = DEFAULT_LOCATION.lng
-): GeoPoint {
+  fallbackLat?: unknown,
+  fallbackLng?: unknown
+): GeoPoint | null {
   const lat = parseFiniteNumber(rawLat);
   const lng = parseFiniteNumber(rawLng);
   if (lat !== null && lng !== null && isValidGeoPoint(lat, lng)) {
@@ -135,7 +202,25 @@ export function resolveCoords(
   if (fLat !== null && fLng !== null && isValidGeoPoint(fLat, fLng)) {
     return { lat: fLat, lng: fLng };
   }
-  return { lat: DEFAULT_LOCATION.lat, lng: DEFAULT_LOCATION.lng };
+  return null;
+}
+
+/**
+ * Résout une paire de coordonnées en évitant `Number(null) === 0`
+ * et en garantissant un repli sur une coordonnée valide lorsque requis.
+ */
+export function resolveCoords(
+  rawLat: unknown,
+  rawLng: unknown,
+  fallbackLat: unknown = DEFAULT_LOCATION.lat,
+  fallbackLng: unknown = DEFAULT_LOCATION.lng
+): GeoPoint {
+  return (
+    resolveOptionalCoords(rawLat, rawLng, fallbackLat, fallbackLng) ?? {
+      lat: DEFAULT_LOCATION.lat,
+      lng: DEFAULT_LOCATION.lng,
+    }
+  );
 }
 
 /**
@@ -149,7 +234,6 @@ export function lookupCityCoords(city?: string | null): { city: string; lat: num
   const exact = CITY_MAP.get(normalized);
   if (exact) return exact;
 
-  // Permet par ex. "Lyon 69002" ou "Paris 15e"
   for (const [key, entry] of CITY_MAP.entries()) {
     if (normalized.startsWith(`${key} `) || key.startsWith(`${normalized} `)) {
       return entry;
@@ -159,8 +243,26 @@ export function lookupCityCoords(city?: string | null): { city: string; lat: num
 }
 
 /**
- * Géocode une ville : utilise le dictionnaire embarqué puis interroge
- * l'API officielle française api-adresse.data.gouv.fr si nécessaire.
+ * Retourne la ville connue la plus proche dans un rayon maximal (repli hors-ligne du géocodage inverse).
+ */
+export function nearestKnownCity(
+  lat: number,
+  lng: number,
+  maxKm = 30
+): { city: string; lat: number; lng: number; distanceKm: number } | null {
+  if (!isValidGeoPoint(lat, lng)) return null;
+  let best: { city: string; lat: number; lng: number; distanceKm: number } | null = null;
+  for (const entry of CITY_ENTRIES) {
+    const d = haversineKm(lat, lng, entry.lat, entry.lng);
+    if (d <= maxKm && (!best || d < best.distanceKm)) {
+      best = { ...entry, distanceKm: d };
+    }
+  }
+  return best;
+}
+
+/**
+ * Géocode une ville : utilise le dictionnaire embarqué puis l'API officielle française.
  */
 export async function geocodeCity(
   city?: string | null
@@ -197,4 +299,42 @@ export async function geocodeCity(
   } catch {
     return null;
   }
+}
+
+/**
+ * Résout le nom réel de la ville à partir de coordonnées GPS (jamais "Paris" simulé).
+ */
+export async function reverseGeocodeCoords(
+  lat: number,
+  lng: number
+): Promise<{ city: string; lat: number; lng: number } | null> {
+  if (!isValidGeoPoint(lat, lng)) return null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch(
+      `https://api-adresse.data.gouv.fr/reverse/?lon=${encodeURIComponent(lng)}&lat=${encodeURIComponent(lat)}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = (await res.json()) as {
+        features?: Array<{
+          properties?: { city?: string; municipality?: string; label?: string };
+        }>;
+      };
+      const props = data.features?.[0]?.properties;
+      const cityName = props?.city || props?.municipality || props?.label;
+      if (cityName && cityName.trim()) {
+        return { city: cityName.trim(), lat, lng };
+      }
+    }
+  } catch {
+    // Repli sur l'annuaire local si l'API est inaccessible
+  }
+
+  const near = nearestKnownCity(lat, lng, 35);
+  if (near) return { city: near.city, lat, lng };
+  return null;
 }

@@ -3,6 +3,19 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function isValidLatLng(lat, lng) {
+      return lat is number
+        && lng is number
+        && lat >= -90 && lat <= 90
+        && lng >= -180 && lng <= 180
+        && !(lat == 0 && lng == 0);
+    }
+
+    function isValidOptionalGeo(data) {
+      return (data.lat == null && data.lng == null)
+        || isValidLatLng(data.lat, data.lng);
+    }
+
     // ── UTILISATEURS ──
     // Lecture et écriture strictement limitées au propriétaire du compte
     // Empêche le scraping des emails/téléphones/GPS et la falsification des flags vérifiés
@@ -11,11 +24,13 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.auth.uid == userId
         && request.resource.data.id == userId
+        && isValidOptionalGeo(request.resource.data)
         && (request.resource.data.emailVerified == false || request.auth.token.email_verified == true)
         && (request.resource.data.phoneVerified == false || request.auth.token.phone_number != null);
       allow update: if request.auth != null
         && request.auth.uid == userId
         && request.resource.data.id == userId
+        && isValidOptionalGeo(request.resource.data)
         && (request.resource.data.emailVerified == resource.data.emailVerified || request.auth.token.email_verified == true)
         && (request.resource.data.phoneVerified == resource.data.phoneVerified || request.auth.token.phone_number != null);
       allow delete: if false;
@@ -29,26 +44,31 @@ service cloud.firestore {
       allow create: if request.auth != null
         && profileId == request.auth.uid
         && request.resource.data.userId == request.auth.uid
-        && request.resource.data.id == request.auth.uid;
+        && request.resource.data.id == request.auth.uid
+        && isValidOptionalGeo(request.resource.data);
       allow update: if request.auth != null
         && resource.data.userId == request.auth.uid
         && request.resource.data.userId == request.auth.uid
-        && request.resource.data.id == resource.data.id;
+        && request.resource.data.id == resource.data.id
+        && isValidOptionalGeo(request.resource.data);
       allow delete: if request.auth != null
         && resource.data.userId == request.auth.uid;
     }
 
     // ── OFFRES (missions clients) ──
     // Lecture publique
-    // Création : clientId doit être l'UID authentifié
+    // Création : clientId doit être l'UID authentifié et localisation réelle requise
     // Modification / suppression : uniquement le client auteur sans transfert de propriété
     match /offers/{offerId} {
       allow read: if true;
       allow create: if request.auth != null
-        && request.resource.data.clientId == request.auth.uid;
+        && request.resource.data.clientId == request.auth.uid
+        && isValidLatLng(request.resource.data.lat, request.resource.data.lng);
       allow update: if request.auth != null
         && resource.data.clientId == request.auth.uid
-        && request.resource.data.clientId == resource.data.clientId;
+        && request.resource.data.clientId == resource.data.clientId
+        && ((request.resource.data.lat == resource.data.lat && request.resource.data.lng == resource.data.lng)
+            || isValidLatLng(request.resource.data.lat, request.resource.data.lng));
       allow delete: if request.auth != null
         && resource.data.clientId == request.auth.uid;
     }

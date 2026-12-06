@@ -46,14 +46,43 @@ body {
 }
 
 .soft-card-hover {
-  @apply rounded-3xl border border-slate-200/80 bg-white transition-transform duration-200 active:scale-[0.985];
+  @apply rounded-3xl border border-slate-200/80 bg-white transition-[transform,box-shadow] duration-200 active:scale-[0.985];
   box-shadow: var(--shadow-soft);
 }
 
 @media (hover: hover) {
   .soft-card-hover:hover {
+    transform: translateY(-1px);
     box-shadow: var(--shadow-card);
   }
+}
+
+@keyframes pj-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pj-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-pj-fade {
+  animation: pj-fade-in 0.22s ease-out both;
+}
+
+.animate-pj-slide {
+  animation: pj-slide-up 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .no-scrollbar::-webkit-scrollbar {

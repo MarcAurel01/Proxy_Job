@@ -6,7 +6,7 @@ const CSP_VALUE = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api-adresse.data.gouv.fr",
+  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api-adresse.data.gouv.fr https://nominatim.openstreetmap.org",
   "frame-src 'self' https://proxyjob-2137d.firebaseapp.com https://accounts.google.com https://apis.google.com",
   "object-src 'none'",
   "base-uri 'self'",

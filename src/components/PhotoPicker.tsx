@@ -50,16 +50,20 @@ export function PhotoPicker({
           <img
             src={value}
             alt="Aperçu"
+            width={small ? 48 : 64}
+            height={small ? 48 : 64}
             loading="lazy"
             className={`${previewCls} border border-slate-200 object-cover shadow-xs`}
           />
           <button
             type="button"
             onClick={() => onChange("")}
-            className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-white shadow-sm transition-transform active:scale-90"
+            className="absolute -right-3 -top-3 flex h-11 w-11 items-center justify-center rounded-full text-white"
             aria-label="Retirer la photo"
           >
-            <X size={13} />
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 shadow-sm transition-transform active:scale-90">
+              <X size={13} aria-hidden="true" />
+            </span>
           </button>
         </div>
       ) : (
@@ -71,9 +75,12 @@ export function PhotoPicker({
       )}
       <label
         htmlFor={id}
-        className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-2xl border border-slate-200 bg-white font-semibold text-slate-700 shadow-xs transition-transform active:scale-95 hover:border-client-300 ${
-          small ? "px-3.5 py-2 text-xs" : "px-4 py-2.5 text-sm"
-        }`}
+        aria-disabled={busy}
+        className={`flex min-h-11 items-center gap-2 rounded-2xl border border-slate-200 bg-white font-semibold text-slate-700 shadow-xs transition-transform ${
+          busy
+            ? "pointer-events-none opacity-60"
+            : "cursor-pointer active:scale-95 hover:border-client-300"
+        } ${small ? "px-3.5 py-2 text-xs" : "px-4 py-2.5 text-sm"}`}
       >
         {busy ? <Loader2 size={15} className="animate-spin text-client-600" /> : <Camera size={15} className="text-client-600" />}
         {busy ? "Traitement…" : value ? "Changer" : label}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import AppShell, { useSession } from "@/components/AppShell";
 import { OfferCard } from "@/components/cards";
 import { Badge, CategoryTile, Empty, SkeletonList } from "@/components/ui";
@@ -17,17 +18,22 @@ type Tab = "active" | "done" | "new";
 export default function OffresPage() {
   return (
     <AppShell space="client" title="Demandes">
-      <OffresView />
+      <Suspense fallback={<SkeletonList count={4} />}>
+        <OffresView />
+      </Suspense>
     </AppShell>
   );
 }
 
 function OffresView() {
   const { refresh } = useSession();
+  const searchParams = useSearchParams();
   const [tab, setTab] = useState<Tab>("active");
   const [offers, setOffers] = useState<OfferItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [saved, setSaved] = useState(false);
+  const savedTimerRef = useRef<number | null>(null);
 
   const [form, setForm] = useState({
     title: "",
@@ -46,13 +52,19 @@ function OffresView() {
     const sync = () => setOfferPos(getStoredLocation());
     sync();
     window.addEventListener(LOCATION_EVENT, sync);
-    return () => window.removeEventListener(LOCATION_EVENT, sync);
+    return () => {
+      window.removeEventListener(LOCATION_EVENT, sync);
+      if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+    };
   }, []);
 
   const load = useCallback(async () => {
+    setLoadError("");
     try {
       const res = await api<{ offers: OfferItem[] }>("/api/offers?mine=1");
       setOffers(res.offers);
+    } catch (e) {
+      setLoadError((e as Error).message || "Impossible de charger vos demandes.");
     } finally {
       setLoading(false);
     }
@@ -60,12 +72,16 @@ function OffresView() {
 
   useEffect(() => {
     load();
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("new") === "1") {
-      setTab("new");
-      setForm((f) => ({ ...f, urgent: params.get("urgent") === "1" }));
-    }
   }, [load]);
+
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setTab("new");
+      setForm((f) => ({ ...f, urgent: searchParams.get("urgent") === "1" }));
+    } else if (searchParams.get("tab") === "done") {
+      setTab("done");
+    }
+  }, [searchParams]);
 
   const active = offers.filter((o) => o.status === "open" || o.status === "in_progress");
   const done = offers.filter((o) => o.status === "completed" || o.status === "cancelled");
@@ -82,6 +98,11 @@ function OffresView() {
       setError("Précisez la catégorie dans le champ prévu.");
       return;
     }
+    const budgetNum = form.budget.trim() ? Number(form.budget) : null;
+    if (budgetNum !== null && (!Number.isFinite(budgetNum) || budgetNum <= 0 || budgetNum >= 1_000_000)) {
+      setError("Indiquez un budget estimé positif valide.");
+      return;
+    }
     if (!offerPos) {
       setError("Définissez votre position GPS ou choisissez votre ville avant de publier.");
       return;
@@ -94,7 +115,7 @@ function OffresView() {
           title: form.title,
           description: form.description,
           category: resolvedCategory,
-          budget: form.budget ? Number(form.budget) : null,
+          budget: budgetNum,
           urgent: form.urgent,
           imageUrl: form.imageUrl,
           lat: offerPos.lat,
@@ -104,9 +125,10 @@ function OffresView() {
       });
       setForm({ title: "", category: "Plomberie", customCategory: "", description: "", budget: "", urgent: false, imageUrl: "" });
       setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
+      if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = window.setTimeout(() => setSaved(false), 3000);
       setTab("active");
-      refresh();
+      void refresh();
       load();
     } catch (e) {
       setError((e as Error).message);
@@ -120,7 +142,7 @@ function OffresView() {
 
   return (
     <div className="space-y-5">
-      <div className="mx-auto grid max-w-xl grid-cols-3 rounded-2xl bg-slate-200/70 p-1">
+      <div role="tablist" aria-label="Filtrer mes demandes" className="mx-auto grid max-w-xl grid-cols-3 rounded-2xl bg-slate-200/70 p-1">
         {(
           [
             ["active", "En cours"],
@@ -130,9 +152,11 @@ function OffresView() {
         ).map(([val, label]) => (
           <button
             key={val}
+            role="tab"
             type="button"
+            aria-selected={tab === val}
             onClick={() => setTab(val)}
-            className={`min-h-11 rounded-xl py-2.5 text-sm font-bold transition ${
+            className={`min-h-11 rounded-xl px-1 py-2.5 text-xs font-bold transition sm:text-sm ${
               tab === val ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
             }`}
           >
@@ -141,14 +165,23 @@ function OffresView() {
         ))}
       </div>
 
+      {loadError && (
+        <div role="alert" className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+          <span>{loadError}</span>
+          <button type="button" onClick={load} className="min-h-10 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200">
+            Réessayer
+          </button>
+        </div>
+      )}
+
       {saved && (
-        <div role="status" className="mx-auto flex max-w-2xl items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
-          <CheckCircle2 size={17} /> Demande publiée ! Les jobeurs proches ont été notifiés.
+        <div role="status" className="animate-pj-slide mx-auto flex max-w-2xl items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
+          <CheckCircle2 size={17} aria-hidden="true" /> Demande publiée ! Les jobeurs proches peuvent maintenant la consulter.
         </div>
       )}
 
       {tab === "new" ? (
-        <div className="soft-card mx-auto max-w-2xl space-y-4 p-5 sm:p-7">
+        <div className="soft-card animate-pj-fade mx-auto max-w-2xl space-y-4 p-5 sm:p-7">
           <div>
             <label htmlFor="offer-title" className="mb-1.5 block text-sm font-bold text-slate-700">
               Titre de la demande *
@@ -180,6 +213,7 @@ function OffresView() {
               </select>
               {form.category === AUTRES && (
                 <input
+                  aria-label="Précisez la catégorie recherchée"
                   className={`${inputCls} mt-2`}
                   placeholder="Précisez le service recherché (ex. serrurerie, garde d'animaux…)"
                   value={form.customCategory}
@@ -195,6 +229,8 @@ function OffresView() {
                 id="offer-budget"
                 className={inputCls}
                 type="number"
+                min={1}
+                max={999999}
                 placeholder="ex. 150"
                 value={form.budget}
                 onChange={(e) => setForm({ ...form, budget: e.target.value })}
@@ -225,7 +261,7 @@ function OffresView() {
           </div>
           <label className="flex min-h-12 cursor-pointer items-center justify-between rounded-2xl border border-red-200/80 bg-red-50/80 px-4 py-3">
             <span className="flex items-center gap-2 text-sm font-bold text-red-700">
-              <Zap size={16} /> Mode urgence
+              <Zap size={16} aria-hidden="true" /> Mode urgence
             </span>
             <input
               type="checkbox"
@@ -235,7 +271,7 @@ function OffresView() {
             />
           </label>
           <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5">
-            <LocationBar tone="client" onChange={(p) => setOfferPos(p)} />
+            <LocationBar tone="client" />
           </div>
           {error && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-600">{error}</p>}
           <button
@@ -246,11 +282,11 @@ function OffresView() {
               form.urgent ? "bg-red-600 text-white" : "bg-client-600 text-white"
             }`}
           >
-            {form.urgent && <Zap size={17} />}
+            {form.urgent && <Zap size={17} aria-hidden="true" />}
             {busy ? "Publication…" : form.urgent ? "Publier en urgence" : "Publier ma demande"}
           </button>
           <p className="text-center text-xs text-slate-400">
-            Votre ville vérifiée est utilisée pour afficher votre demande aux jobeurs de la zone.
+            Votre ville et quartier vérifiés sont utilisés pour afficher votre demande aux jobeurs de la zone.
           </p>
         </div>
       ) : loading ? (
@@ -266,7 +302,7 @@ function OffresView() {
         ) : (
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
             {active.map((o) => (
-              <OfferCard key={o.id} offer={o} onChanged={() => { load(); refresh(); }} />
+              <OfferCard key={o.id} offer={o} onChanged={() => { load(); void refresh(); }} />
             ))}
           </div>
         )
@@ -274,27 +310,13 @@ function OffresView() {
         <Empty icon={CheckCircle2} title="Aucune demande terminée" />
       ) : (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
             {done.map((o) => (
-              <div key={o.id} className="soft-card flex items-center justify-between gap-3 px-4 py-3.5">
-                <div className="flex min-w-0 items-center gap-3">
-                  <CategoryTile category={o.category} tone="neutral" size="sm" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-slate-900">{o.title}</p>
-                    <p className="text-xs text-slate-400">
-                      {new Date(o.createdAt).toLocaleDateString("fr-FR")} · {o.budget ? `${o.budget} €` : "Budget libre"}
-                    </p>
-                  </div>
-                </div>
-                <Badge tone={o.status === "completed" ? "gray" : "red"}>
-                  {o.status === "completed" ? "Terminée" : "Annulée"}
-                </Badge>
-              </div>
+              <OfferCard key={o.id} offer={o} onChanged={() => { load(); void refresh(); }} />
             ))}
           </div>
-          <p className="flex items-center justify-center gap-1.5 pt-2 text-center text-xs text-slate-500">
-            <Lightbulb size={15} className="text-artisan-600" />
-            Après une prestation, pensez à noter le jobeur depuis son profil.
+          <p className="flex items-center justify-center gap-1.5 text-center text-xs text-slate-400">
+            <Lightbulb size={14} aria-hidden="true" /> Pour laisser un avis sur une prestation terminée, ouvrez le profil du jobeur concerné.
           </p>
         </div>
       )}

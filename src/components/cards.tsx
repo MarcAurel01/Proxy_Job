@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
+import { useSession } from "@/components/AppShell";
 import { api } from "@/lib/api-client";
 import { formatKm } from "@/lib/distance";
 import { Avatar, Badge, CategoryIcon, CategoryTile, Stars } from "@/components/ui";
 import { Lightbox } from "@/components/Lightbox";
+import { PresenceBadge } from "@/components/PresenceBadge";
 import type { ArtisanListItem, OfferItem } from "@/lib/types";
 import {
   Building2,
@@ -15,53 +17,81 @@ import {
   MapPin,
   MessageCircle,
   Send,
+  XCircle,
   Zap,
 } from "lucide-react";
 
 export function ArtisanCard({
   artisan,
   compact = false,
+  onFavoriteChange,
 }: {
   artisan: ArtisanListItem;
   compact?: boolean;
+  onFavoriteChange?: (artisanId: string, favorite: boolean) => void;
 }) {
+  const { refresh } = useSession();
   const [fav, setFav] = useState(artisan.isFavorite);
+  const [favBusy, setFavBusy] = useState(false);
   const [favError, setFavError] = useState("");
+
+  useEffect(() => {
+    setFav(artisan.isFavorite);
+  }, [artisan.isFavorite]);
 
   async function toggleFav(e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
+    if (favBusy) return;
     setFavError("");
+    setFavBusy(true);
     try {
       const r = await api<{ favorite: boolean }>("/api/favorites", {
         method: "POST",
         body: JSON.stringify({ artisanId: artisan.id }),
       });
       setFav(r.favorite);
+      onFavoriteChange?.(artisan.id, r.favorite);
+      void refresh();
     } catch (ex) {
       setFavError((ex as Error).message || "Impossible de mettre à jour les favoris.");
+    } finally {
+      setFavBusy(false);
     }
   }
 
+  const locationLabel = artisan.city
+    ? artisan.distanceKm !== null
+      ? `${artisan.city} · ${formatKm(artisan.distanceKm)}`
+      : artisan.city
+    : artisan.distanceKm !== null
+      ? formatKm(artisan.distanceKm)
+      : "Zone non renseignée";
+
   return (
-    <Link
-      href={`/client/artisan?id=${encodeURIComponent(artisan.id)}`}
-      className="soft-card-hover block p-4 sm:p-5"
-    >
+    <div className="soft-card-hover relative p-4 sm:p-5">
       <div className="flex items-start gap-3.5">
         <Avatar name={artisan.name} src={artisan.avatar} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="truncate text-base font-extrabold text-slate-900">{artisan.name}</p>
-              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/client/artisan?id=${encodeURIComponent(artisan.id)}`}
+                  className="truncate text-base font-extrabold text-slate-900 after:absolute after:inset-0 focus:outline-none"
+                >
+                  {artisan.name}
+                </Link>
+                <PresenceBadge userId={artisan.id} />
+              </div>
+              <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
                 <span className="inline-flex items-center gap-1 rounded-lg bg-client-50 px-2 py-0.5 text-xs font-bold text-client-600">
                   <CategoryIcon category={artisan.activity} size={13} />
                   {artisan.activity}
                 </span>
                 {artisan.entityType === "entreprise" && artisan.companyName && (
                   <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-400">
-                    <Building2 size={12} /> {artisan.companyName}
+                    <Building2 size={12} aria-hidden="true" /> {artisan.companyName}
                   </span>
                 )}
               </p>
@@ -69,23 +99,27 @@ export function ArtisanCard({
             <button
               type="button"
               onClick={toggleFav}
+              disabled={favBusy}
               aria-pressed={fav}
-              aria-label={fav ? "Retirer des favoris" : "Ajouter aux favoris"}
-              className={`-mr-1.5 -mt-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-transform duration-150 active:scale-90 ${
+              aria-label={fav ? `Retirer ${artisan.name} des favoris` : `Ajouter ${artisan.name} aux favoris`}
+              className={`relative z-10 -mr-1.5 -mt-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-transform duration-150 active:scale-90 disabled:opacity-60 ${
                 fav ? "bg-red-50 text-red-500" : "text-slate-300 hover:bg-slate-50 hover:text-slate-500"
               }`}
             >
-              <Heart size={20} className={fav ? "fill-red-500 text-red-500" : ""} />
+              <Heart size={20} aria-hidden="true" className={fav ? "fill-red-500 text-red-500" : ""} />
             </button>
           </div>
 
-          {favError && <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{favError}</p>}
+          {favError && (
+            <p role="alert" className="relative z-10 mt-1 text-xs font-semibold text-red-600">
+              {favError}
+            </p>
+          )}
 
           <div className="mt-2.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-slate-500">
             <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
-              <MapPin size={13} className="text-client-600" />
-              {artisan.city ? `${artisan.city} · ` : ""}
-              {formatKm(artisan.distanceKm)}
+              <MapPin size={13} aria-hidden="true" className="text-client-600" />
+              {locationLabel}
             </span>
             <span className="inline-flex items-center gap-1">
               <Stars value={artisan.rating} size={13} />
@@ -103,14 +137,14 @@ export function ArtisanCard({
               ))}
               {artisan.completedJobs > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                  <CheckCircle2 size={12} /> {artisan.completedJobs} prestations
+                  <CheckCircle2 size={12} aria-hidden="true" /> {artisan.completedJobs} prestations
                 </span>
               )}
             </div>
           )}
         </div>
       </div>
-    </Link>
+    </div>
   );
 }
 
@@ -124,16 +158,21 @@ const STATUS_META: Record<string, { label: string; tone: "gray" | "blue" | "yell
 export function OfferCard({
   offer,
   artisanView = false,
+  defaultOpen = false,
   onChanged,
 }: {
   offer: OfferItem;
   artisanView?: boolean;
+  defaultOpen?: boolean;
   onChanged?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const priceId = useId();
+  const delayId = useId();
+  const [open, setOpen] = useState(defaultOpen);
   const [price, setPrice] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [error, setError] = useState("");
   const [photoView, setPhotoView] = useState(false);
 
@@ -141,11 +180,20 @@ export function OfferCard({
 
   async function apply() {
     setError("");
+    const parsedPrice = price.trim() ? Number(price) : null;
+    if (parsedPrice !== null && (!Number.isFinite(parsedPrice) || parsedPrice <= 0 || parsedPrice >= 1_000_000)) {
+      setError("Saisissez un tarif valide positif.");
+      return;
+    }
+    if (parsedPrice === null && !message.trim()) {
+      setError("Indiquez au moins un tarif ou un message de disponibilité.");
+      return;
+    }
     setBusy(true);
     try {
       await api(`/api/offers/${offer.id}/apply`, {
         method: "POST",
-        body: JSON.stringify({ price: price ? Number(price) : null, message }),
+        body: JSON.stringify({ price: parsedPrice, message }),
       });
       setPrice("");
       setMessage("");
@@ -189,8 +237,33 @@ export function OfferCard({
     }
   }
 
+  async function cancelOffer() {
+    setError("");
+    setBusy(true);
+    try {
+      await api(`/api/offers/${offer.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "cancelled" }),
+      });
+      setConfirmCancel(false);
+      onChanged?.();
+    } catch (e) {
+      setError((e as Error).message || "Impossible d'annuler cette demande.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const offerLocation = offer.city
+    ? offer.distanceKm !== null
+      ? `${offer.city} · ${formatKm(offer.distanceKm)}`
+      : offer.city
+    : offer.distanceKm !== null
+      ? formatKm(offer.distanceKm)
+      : "";
+
   return (
-    <div className="soft-card p-4 sm:p-5">
+    <div className="soft-card p-4 transition-[box-shadow] duration-200 sm:p-5">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="w-full text-left">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
@@ -200,15 +273,15 @@ export function OfferCard({
                 <p className="font-extrabold text-slate-900">{offer.title}</p>
                 {offer.urgent && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200/80">
-                    <Zap size={11} /> Urgent
+                    <Zap size={11} aria-hidden="true" /> Urgent
                   </span>
                 )}
               </div>
               <p className="mt-1 line-clamp-2 text-sm text-slate-500">{offer.description}</p>
             </div>
           </div>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-slate-400">
-            <ChevronDown size={18} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-slate-400">
+            <ChevronDown size={18} aria-hidden="true" className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
           </span>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -217,18 +290,20 @@ export function OfferCard({
           {offer.budget ? <Badge tone="yellow">{offer.budget} €</Badge> : null}
           {artisanView ? (
             <>
-              <span className="inline-flex items-center gap-1 font-medium text-slate-600">
-                <MapPin size={13} className="text-artisan-600" />
-                {offer.city ? `${offer.city} · ` : ""}
-                {formatKm(offer.distanceKm ?? 0)}
-              </span>
+              {offerLocation && (
+                <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                  <MapPin size={13} aria-hidden="true" className="text-artisan-600" />
+                  {offerLocation}
+                </span>
+              )}
               <span className="text-slate-400">par {offer.clientName}</span>
+              <PresenceBadge userId={offer.clientId} />
             </>
           ) : (
             <>
               {offer.city && (
                 <span className="inline-flex items-center gap-1 font-medium text-slate-600">
-                  <MapPin size={13} className="text-client-600" /> {offer.city}
+                  <MapPin size={13} aria-hidden="true" className="text-client-600" /> {offer.city}
                 </span>
               )}
               <span className="font-semibold text-slate-500">
@@ -240,14 +315,19 @@ export function OfferCard({
       </button>
 
       {open && (
-        <div className="mt-4 border-t border-slate-100 pt-4">
+        <div className="animate-pj-fade mt-4 border-t border-slate-100 pt-4">
           {offer.imageUrl && (
-            <button type="button" onClick={() => setPhotoView(true)} className="block w-full">
+            <button
+              type="button"
+              onClick={() => setPhotoView(true)}
+              aria-label={`Agrandir l'image de ${offer.title}`}
+              className="mb-3.5 block aspect-video w-full overflow-hidden rounded-2xl border border-slate-100 bg-slate-100"
+            >
               <img
                 src={offer.imageUrl}
                 alt={offer.title}
                 loading="lazy"
-                className="mb-3.5 max-h-56 w-full rounded-2xl border border-slate-100 object-cover transition-transform duration-200 active:scale-[0.98]"
+                className="h-full w-full object-cover transition-transform duration-200 active:scale-[0.98]"
               />
             </button>
           )}
@@ -255,7 +335,7 @@ export function OfferCard({
             offer.myProposal ? (
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
-                  <CheckCircle2 size={17} className="shrink-0" />
+                  <CheckCircle2 size={17} aria-hidden="true" className="shrink-0" />
                   Candidature {offer.myProposal.status === "accepted" ? "acceptée" : "envoyée"}
                 </div>
                 {offer.myProposal.status === "accepted" && (
@@ -263,7 +343,7 @@ export function OfferCard({
                     href={`/messagerie?with=${encodeURIComponent(offer.clientId)}`}
                     className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-xs transition-transform active:scale-[0.98]"
                   >
-                    <MessageCircle size={16} /> Aller à la messagerie client
+                    <MessageCircle size={16} aria-hidden="true" /> Aller à la messagerie client
                   </Link>
                 )}
               </div>
@@ -271,9 +351,14 @@ export function OfferCard({
               <div className="space-y-3">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1.5 block text-xs font-bold text-slate-600">Mon prix (€)</label>
+                    <label htmlFor={priceId} className="mb-1.5 block text-xs font-bold text-slate-600">
+                      Mon prix (€)
+                    </label>
                     <input
+                      id={priceId}
                       type="number"
+                      min={1}
+                      max={999999}
                       className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm outline-none transition focus:border-artisan-500 focus:bg-white focus:ring-2 focus:ring-artisan-100"
                       placeholder="ex. 120"
                       value={price}
@@ -281,8 +366,11 @@ export function OfferCard({
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-xs font-bold text-slate-600">Délai proposé</label>
+                    <label htmlFor={delayId} className="mb-1.5 block text-xs font-bold text-slate-600">
+                      Délai proposé
+                    </label>
                     <input
+                      id={delayId}
                       className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm outline-none transition focus:border-artisan-500 focus:bg-white focus:ring-2 focus:ring-artisan-100"
                       placeholder="ex. dès demain"
                       value={message}
@@ -297,7 +385,7 @@ export function OfferCard({
                   disabled={busy}
                   className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-sm transition-transform duration-150 active:scale-[0.98] disabled:opacity-60"
                 >
-                  <Send size={15} /> Postuler à cette demande
+                  <Send size={15} aria-hidden="true" /> {busy ? "Envoi…" : "Postuler à cette demande"}
                 </button>
               </div>
             )
@@ -308,7 +396,7 @@ export function OfferCard({
               )}
               {offer.proposals?.map((p) => (
                 <div key={p.id} className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <Link
                       href={`/client/artisan?id=${encodeURIComponent(p.artisanId)}`}
                       className="flex min-w-0 items-center gap-2.5 rounded-xl transition hover:opacity-85"
@@ -316,9 +404,12 @@ export function OfferCard({
                     >
                       <Avatar name={p.artisanName} size="sm" tone="artisan" />
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-slate-900 underline decoration-slate-300 underline-offset-2">
-                          {p.artisanName}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-sm font-bold text-slate-900 underline decoration-slate-300 underline-offset-2">
+                            {p.artisanName}
+                          </p>
+                          <PresenceBadge userId={p.artisanId} />
+                        </div>
                         <p className="text-xs text-slate-500">{p.activity}</p>
                       </div>
                     </Link>
@@ -336,7 +427,7 @@ export function OfferCard({
                         type="button"
                         onClick={() => acceptProposal(p.id)}
                         disabled={busy}
-                        className="min-h-10 rounded-xl bg-client-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-transform active:scale-95 disabled:opacity-60"
+                        className="min-h-11 rounded-xl bg-client-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-transform active:scale-95 disabled:opacity-60"
                       >
                         {busy ? "Validation…" : "Accepter cette proposition"}
                       </button>
@@ -346,12 +437,12 @@ export function OfferCard({
                         href={`/messagerie?with=${encodeURIComponent(p.artisanId)}`}
                         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-client-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition-transform active:scale-95"
                       >
-                        <MessageCircle size={15} /> Messagerie avec {p.artisanName}
+                        <MessageCircle size={15} aria-hidden="true" /> Messagerie avec {p.artisanName}
                       </Link>
                     )}
                     <Link
                       href={`/client/artisan?id=${encodeURIComponent(p.artisanId)}`}
-                      className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition-transform hover:bg-slate-50 active:scale-95"
+                      className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition-transform hover:bg-slate-50 active:scale-95"
                     >
                       Voir le profil
                     </Link>
@@ -366,8 +457,41 @@ export function OfferCard({
                   disabled={busy}
                   className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition-transform active:scale-[0.98] disabled:opacity-60"
                 >
-                  <CheckCircle2 size={16} /> Marquer comme terminée
+                  <CheckCircle2 size={16} aria-hidden="true" /> Marquer comme terminée
                 </button>
+              )}
+              {(offer.status === "open" || offer.status === "in_progress") && (
+                confirmCancel ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50/80 p-3 text-xs">
+                    <span className="font-bold text-red-700">Confirmer l&apos;annulation de cette demande ?</span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={cancelOffer}
+                        disabled={busy}
+                        className="min-h-11 rounded-xl bg-red-600 px-3.5 py-2 font-bold text-white transition-transform active:scale-95 disabled:opacity-60"
+                      >
+                        Oui, annuler
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCancel(false)}
+                        className="min-h-11 rounded-xl bg-white px-3.5 py-2 font-bold text-slate-700 ring-1 ring-slate-200"
+                      >
+                        Conserver
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmCancel(true)}
+                    disabled={busy}
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-red-200/80 bg-red-50/60 px-4 py-2.5 text-xs font-bold text-red-600 transition-transform hover:bg-red-50 active:scale-[0.98] disabled:opacity-60"
+                  >
+                    <XCircle size={15} aria-hidden="true" /> Annuler cette demande
+                  </button>
+                )
               )}
             </div>
           )}

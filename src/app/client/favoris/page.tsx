@@ -43,12 +43,15 @@ function FavorisView() {
   return (
     <div className="space-y-4">
       {loadError && (
-        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
-          {loadError}
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+          <span>{loadError}</span>
+          <button type="button" onClick={load} className="min-h-10 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200">
+            Réessayer
+          </button>
         </div>
       )}
       <p className="flex items-center gap-2 text-sm font-medium text-slate-500">
-        <Heart size={16} className="fill-red-500 text-red-500" />
+        <Heart size={16} aria-hidden="true" className="fill-red-500 text-red-500" />
         Vos jobeurs favoris — retrouvez-les en un instant.
       </p>
       {artisans.length === 0 ? (
@@ -61,7 +64,13 @@ function FavorisView() {
       ) : (
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
           {artisans.map((a) => (
-            <ArtisanCard key={a.id} artisan={a} />
+            <ArtisanCard
+              key={a.id}
+              artisan={a}
+              onFavoriteChange={(id, isFav) => {
+                if (!isFav) setArtisans((prev) => prev.filter((item) => item.id !== id));
+              }}
+            />
           ))}
         </div>
       )}

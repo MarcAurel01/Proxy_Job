@@ -129,6 +129,7 @@ export async function api<T = unknown>(path: string, opts?: RequestInit): Promis
     const msg = e instanceof Error ? e.message : "Une erreur est survenue";
     if (msg === "Non connecté") {
       clearToken();
+      clearCachedMe();
     }
     throw new Error(msg);
   }

@@ -18,7 +18,7 @@ import {
   where,
   getDocs,
 } from "firebase/firestore";
-import { ref, set } from "firebase/database";
+import { onDisconnect, onValue, ref, set } from "firebase/database";
 import { auth, firestore, rtdb } from "./firebase";
 import type {
   AuthResult,
@@ -28,6 +28,7 @@ import type {
 } from "./types";
 import {
   detectLocationJumpKm,
+  geocodeCity,
   isValidGeoPoint,
   lookupCityCoords,
   reverseGeocodeCoords,
@@ -159,11 +160,12 @@ export async function registerFirebase(params: {
   if (role === "client" || role === "both") spaces.push("client");
   if (role === "artisan" || role === "both") spaces.push("artisan");
 
+  const cleanName = sanitizeText(name, 120) || "Utilisateur";
   const now = new Date().toISOString();
   const userDoc: UserDoc = {
     id: fbUser.uid,
     email: contactCheck.kind === "email" ? contactCheck.value : "",
-    name: name.trim(),
+    name: cleanName,
     phone: contactCheck.kind === "phone" ? contactCheck.value : phone.trim(),
     bio: "",
     avatar: "",
@@ -205,11 +207,14 @@ export async function registerFirebase(params: {
     await setDoc(doc(firestore, "artisanProfiles", fbUser.uid), artisanDoc);
   }
 
-  // Présence par défaut dans la Realtime Database
-  await set(ref(rtdb, `presence/${fbUser.uid}`), {
-    online: true,
-    lastSeen: Date.now(),
-  });
+  // Présence temps réel bornée à 700ms pour ne jamais bloquer l'inscription
+  await raceTimeout(
+    set(ref(rtdb, `presence/${fbUser.uid}`), {
+      online: true,
+      lastSeen: Date.now(),
+    }),
+    700
+  );
 
   return {
     user: userDoc,
@@ -284,11 +289,14 @@ export async function loginFirebase(contact: string, password: string): Promise<
     await setDoc(doc(firestore, "users", fbUser.uid), userDoc);
   }
 
-  // Marquer l'utilisateur en ligne dans la Realtime Database
-  await set(ref(rtdb, `presence/${fbUser.uid}`), {
-    online: true,
-    lastSeen: Date.now(),
-  });
+  // Marquer l'utilisateur en ligne dans la Realtime Database (non bloquant)
+  await raceTimeout(
+    set(ref(rtdb, `presence/${fbUser.uid}`), {
+      online: true,
+      lastSeen: Date.now(),
+    }),
+    700
+  );
 
   return {
     user: userDoc,
@@ -347,13 +355,14 @@ export async function loginWithGoogleFirebase(): Promise<AuthResult> {
     await setDoc(userRef, userDoc);
   }
 
-  // Présence en temps réel
-  try {
-    await set(ref(rtdb, `presence/${fbUser.uid}`), {
+  // Présence en temps réel (non bloquant)
+  await raceTimeout(
+    set(ref(rtdb, `presence/${fbUser.uid}`), {
       online: true,
       lastSeen: Date.now(),
-    });
-  } catch {}
+    }),
+    700
+  );
 
   return {
     user: userDoc,
@@ -394,13 +403,15 @@ export async function completeGoogleProfileFirebase(params: {
   const existing = userSnap.exists() ? (userSnap.data() as UserDoc) : null;
 
   const now = new Date().toISOString();
+  const avatarCheck = validateImageUrl(existing?.avatar || fbUser.photoURL || "");
+  const safeAvatar = avatarCheck.ok ? avatarCheck.value : existing?.avatar || "";
   const updatedUser: UserDoc = {
     id: fbUser.uid,
     email: existing?.email || fbUser.email || "",
-    name: params.name?.trim() || existing?.name || fbUser.displayName || "Utilisateur",
+    name: sanitizeText(params.name, 120) || existing?.name || fbUser.displayName || "Utilisateur",
     phone: normalizedPhone || existing?.phone || fbUser.phoneNumber || "",
     bio: existing?.bio || "",
-    avatar: existing?.avatar || fbUser.photoURL || "",
+    avatar: safeAvatar,
     city: existing?.city || "",
     lat: existing?.lat ?? null,
     lng: existing?.lng ?? null,
@@ -415,9 +426,11 @@ export async function completeGoogleProfileFirebase(params: {
 
   await setDoc(userRef, updatedUser, { merge: true });
 
-  // Si artisan demandé, créer ou mettre à jour le profil artisan
+  // Si artisan demandé, créer ou mettre à jour en préservant les données existantes
   if (spaces.includes("artisan")) {
     const artisanRef = doc(firestore, "artisanProfiles", fbUser.uid);
+    const artSnap = await getDoc(artisanRef);
+    const prevArt = artSnap.exists() ? (artSnap.data() as ArtisanProfileDoc) : null;
     const artisanDoc: ArtisanProfileDoc = {
       id: fbUser.uid,
       userId: fbUser.uid,
@@ -427,15 +440,15 @@ export async function completeGoogleProfileFirebase(params: {
       lat: typeof updatedUser.lat === "number" ? roundPublicCoord(updatedUser.lat) : null,
       lng: typeof updatedUser.lng === "number" ? roundPublicCoord(updatedUser.lng) : null,
       emailVerified: updatedUser.emailVerified,
-      activity: params.activity || "Bricolage",
-      entityType: params.entityType || "particulier",
-      companyName: params.companyName?.trim() || "",
-      description: "",
-      skills: [],
-      availability: { days: ["Lun", "Mar", "Mer", "Jeu", "Ven"], hours: "9h - 18h" },
-      views: 0,
-      completedJobs: 0,
-      createdAt: now,
+      activity: params.activity || prevArt?.activity || "Bricolage",
+      entityType: params.entityType || prevArt?.entityType || "particulier",
+      companyName: sanitizeText(params.companyName, 120) || prevArt?.companyName || "",
+      description: prevArt?.description || "",
+      skills: prevArt?.skills || [],
+      availability: prevArt?.availability || { days: ["Lun", "Mar", "Mer", "Jeu", "Ven"], hours: "9h - 18h" },
+      views: prevArt?.views ?? 0,
+      completedJobs: prevArt?.completedJobs ?? 0,
+      createdAt: prevArt?.createdAt || now,
     };
     await setDoc(artisanRef, artisanDoc, { merge: true });
   }
@@ -521,7 +534,7 @@ export async function updateUserProfileFirebase(patch: {
     nextPatch.geoUpdatedAt = new Date().toISOString();
     nextPatch.geoSource = "city";
   } else if (typeof patch.city === "string" && patch.city.trim()) {
-    const resolved = lookupCityCoords(patch.city);
+    const resolved = lookupCityCoords(patch.city) ?? (await geocodeCity(patch.city));
     if (resolved) {
       nextPatch.city = resolved.city;
       nextPatch.lat = resolved.lat;
@@ -601,7 +614,7 @@ export async function updateGeoFirebase(coords: {
   let resolvedCity = typeof coords.city === "string" ? sanitizeText(coords.city, 100) : "";
   if (!resolvedCity) {
     const rev = await reverseGeocodeCoords(reading.lat, reading.lng);
-    resolvedCity = rev?.city || current?.city || "";
+    resolvedCity = rev?.label || `Zone GPS (${reading.lat.toFixed(3)}, ${reading.lng.toFixed(3)})`;
   }
 
   const now = new Date().toISOString();
@@ -651,6 +664,7 @@ export async function activateSpaceFirebase(
   if (space === "artisan") {
     const artRef = doc(firestore, "artisanProfiles", fbUser.uid);
     const artSnap = await getDoc(artRef);
+    const prevArt = artSnap.exists() ? (artSnap.data() as ArtisanProfileDoc) : null;
     const artisanDoc: ArtisanProfileDoc = {
       id: fbUser.uid,
       userId: fbUser.uid,
@@ -660,22 +674,98 @@ export async function activateSpaceFirebase(
       lat: typeof userDoc.lat === "number" ? roundPublicCoord(userDoc.lat) : null,
       lng: typeof userDoc.lng === "number" ? roundPublicCoord(userDoc.lng) : null,
       emailVerified: userDoc.emailVerified,
-      activity: sanitizeText(profile?.activity || "Bricolage", 80) || "Bricolage",
-      entityType: profile?.entityType === "entreprise" ? "entreprise" : "particulier",
-      companyName: sanitizeText(profile?.companyName || "", 120),
-      description: sanitizeText(profile?.description || "", 2000),
-      skills: (profile?.skills || []).map((s) => sanitizeText(s, 50)).filter(Boolean).slice(0, 20),
-      availability: profile?.availability || { days: ["Lun", "Mar", "Mer", "Jeu", "Ven"], hours: "9h - 18h" },
-      views: artSnap.exists() ? (artSnap.data() as ArtisanProfileDoc).views ?? 0 : 0,
-      completedJobs: artSnap.exists() ? (artSnap.data() as ArtisanProfileDoc).completedJobs ?? 0 : 0,
-      createdAt: artSnap.exists()
-        ? (artSnap.data() as ArtisanProfileDoc).createdAt
-        : new Date().toISOString(),
+      activity: sanitizeText(profile?.activity || prevArt?.activity || "Bricolage", 80) || "Bricolage",
+      entityType: profile?.entityType
+        ? profile.entityType === "entreprise"
+          ? "entreprise"
+          : "particulier"
+        : prevArt?.entityType ?? "particulier",
+      companyName:
+        profile?.companyName !== undefined
+          ? sanitizeText(profile.companyName, 120)
+          : prevArt?.companyName ?? "",
+      description:
+        profile?.description !== undefined
+          ? sanitizeText(profile.description, 2000)
+          : prevArt?.description ?? "",
+      skills:
+        profile?.skills !== undefined
+          ? profile.skills.map((s) => sanitizeText(s, 50)).filter(Boolean).slice(0, 20)
+          : prevArt?.skills ?? [],
+      availability:
+        profile?.availability ?? prevArt?.availability ?? { days: ["Lun", "Mar", "Mer", "Jeu", "Ven"], hours: "9h - 18h" },
+      views: prevArt?.views ?? 0,
+      completedJobs: prevArt?.completedJobs ?? 0,
+      createdAt: prevArt?.createdAt ?? new Date().toISOString(),
     };
     await setDoc(artRef, artisanDoc, { merge: true });
   }
 
   return { spaces };
+}
+
+// ── Présence en temps réel (En ligne / Hors ligne) ───────────
+export type PresenceState = {
+  online: boolean;
+  lastSeen: number | null;
+};
+
+export function subscribePresenceSession(uid: string): () => void {
+  if (!uid || typeof window === "undefined") return () => {};
+  const userPresenceRef = ref(rtdb, `presence/${uid}`);
+  const connectedRef = ref(rtdb, ".info/connected");
+
+  const writeOnline = () => {
+    set(userPresenceRef, { online: true, lastSeen: Date.now() }).catch(() => {});
+  };
+
+  const unsub = onValue(connectedRef, (snap) => {
+    if (snap.val() === true) {
+      onDisconnect(userPresenceRef)
+        .set({ online: false, lastSeen: Date.now() })
+        .then(writeOnline, writeOnline);
+    }
+  });
+
+  const heartbeat = window.setInterval(writeOnline, 45_000);
+  const onVis = () => {
+    if (document.visibilityState === "visible") writeOnline();
+  };
+  document.addEventListener("visibilitychange", onVis);
+
+  return () => {
+    unsub();
+    window.clearInterval(heartbeat);
+    document.removeEventListener("visibilitychange", onVis);
+  };
+}
+
+export function subscribeUserPresence(
+  userId: string,
+  cb: (state: PresenceState) => void
+): () => void {
+  if (!userId) {
+    cb({ online: false, lastSeen: null });
+    return () => {};
+  }
+  const userRef = ref(rtdb, `presence/${userId}`);
+  return onValue(
+    userRef,
+    (snap) => {
+      const val = snap.val() as { online?: unknown; lastSeen?: unknown } | null;
+      if (!val || typeof val !== "object") {
+        cb({ online: false, lastSeen: null });
+        return;
+      }
+      const lastSeen = typeof val.lastSeen === "number" ? val.lastSeen : null;
+      const stale = lastSeen !== null && Date.now() - lastSeen > 3 * 60_000;
+      cb({
+        online: val.online === true && !stale,
+        lastSeen,
+      });
+    },
+    () => cb({ online: false, lastSeen: null })
+  );
 }
 
 // ── Déconnexion ─────────────────────────────────────────────

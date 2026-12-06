@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { SessionProvider, useSession } from "@/components/AppShell";
 import { BackButton } from "@/components/BackButton";
+import { PresenceBadge } from "@/components/PresenceBadge";
 import { Avatar, Badge, Spinner } from "@/components/ui";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { Lightbox } from "@/components/Lightbox";
@@ -38,6 +40,7 @@ export default function ProfilPage() {
 }
 
 function ProfilView() {
+  const router = useRouter();
   const { me, loading: sessionLoading, loggingOut, refresh, logout } = useSession();
   const [form, setForm] = useState<{ name: string; phone: string; city: string; bio: string; avatar: string } | null>(null);
   const [saved, setSaved] = useState(false);
@@ -45,12 +48,20 @@ function ProfilView() {
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [gpsStatus, setGpsStatus] = useState("");
+  const [gpsError, setGpsError] = useState("");
   const [activating, setActivating] = useState<Space | null>(null);
   const [avatarView, setAvatarView] = useState(false);
+  const savedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!sessionLoading && !me) {
-      window.location.href = "/auth";
+      router.replace("/auth");
       return;
     }
     if (me && !form) {
@@ -62,7 +73,7 @@ function ProfilView() {
         avatar: me.user.avatar ?? "",
       });
     }
-  }, [me, form, sessionLoading]);
+  }, [me, form, sessionLoading, router]);
 
   if (sessionLoading || !me || !form) return <Spinner />;
 
@@ -72,6 +83,8 @@ function ProfilView() {
 
   async function save() {
     setError("");
+    setGpsStatus("");
+    setGpsError("");
     if (form?.phone?.trim()) {
       const phoneCheck = validatePhone(form.phone);
       if (!phoneCheck.ok) {
@@ -83,26 +96,32 @@ function ProfilView() {
       return;
     }
     setBusy(true);
-    setGpsStatus("");
     try {
       const payload: Record<string, unknown> = { ...form };
       if (form?.city?.trim()) {
         const resolved = await geocodeCity(form.city.trim());
-        if (resolved) {
-          payload.city = resolved.city;
-          payload.lat = resolved.lat;
-          payload.lng = resolved.lng;
-          setForm((prev) => (prev ? { ...prev, city: resolved.city } : prev));
-          storeLocation(resolved.lat, resolved.lng, { source: "city", city: resolved.city });
+        if (!resolved) {
+          setError("Ville introuvable. Saisissez une ville valide ou utilisez le bouton « Ma position ».");
+          return;
         }
+        payload.city = resolved.city;
+        payload.lat = resolved.lat;
+        payload.lng = resolved.lng;
+        setForm((prev) => (prev ? { ...prev, city: resolved.city } : prev));
+        storeLocation(resolved.lat, resolved.lng, {
+          source: "city",
+          city: resolved.city,
+          userId: me?.user.id,
+        });
       }
       await api("/api/auth/update", {
         method: "POST",
         body: JSON.stringify(payload),
       });
       setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
-      refresh();
+      if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = window.setTimeout(() => setSaved(false), 2500);
+      await refresh();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -113,9 +132,10 @@ function ProfilView() {
   async function locateMe() {
     setError("");
     setGpsStatus("");
+    setGpsError("");
     setLocating(true);
     try {
-      const coords = await requestLocation();
+      const coords = await requestLocation(me?.user.id);
       const res = await api<{ ok: boolean; city?: string }>("/api/geo", {
         method: "POST",
         body: JSON.stringify({
@@ -128,15 +148,19 @@ function ProfilView() {
       });
       const resolvedCity = res.city || coords.city || "";
       if (resolvedCity) {
-        storeLocation(coords.lat, coords.lng, { source: "gps", city: resolvedCity });
+        storeLocation(coords.lat, coords.lng, {
+          source: "gps",
+          city: resolvedCity,
+          userId: me?.user.id,
+        });
         setForm((prev) => (prev ? { ...prev, city: resolvedCity } : prev));
         setGpsStatus(`Position GPS détectée : ${resolvedCity}`);
       } else {
         setGpsStatus("Position GPS mise à jour !");
       }
-      refresh();
+      await refresh();
     } catch (e) {
-      setGpsStatus((e as Error).message);
+      setGpsError((e as Error).message || "Position GPS indisponible.");
     } finally {
       setLocating(false);
     }
@@ -160,12 +184,12 @@ function ProfilView() {
     "w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-client-500 focus:bg-white focus:ring-2 focus:ring-client-100";
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-dvh bg-[#F8FAFC]">
       <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <BackButton fallbackHref={fallbackHref} />
-            <p className="text-lg font-extrabold text-slate-900">Mon compte</p>
+            <h1 className="text-lg font-extrabold text-slate-900">Mon compte</h1>
           </div>
           <Link href={fallbackHref} className="hidden items-center gap-2 sm:flex">
             <img src="/images/proxyjob-icon.webp" alt="ProxyJob" width={28} height={28} className="h-7 w-7 object-contain" />
@@ -173,13 +197,18 @@ function ProfilView() {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-5xl grid-cols-1 items-start gap-5 px-4 py-6 pb-16 sm:px-6 lg:grid-cols-12">
+      <main id="main-content" className="animate-pj-fade mx-auto grid max-w-5xl grid-cols-1 items-start gap-5 px-4 py-6 pb-16 sm:px-6 lg:grid-cols-12">
         {/* Colonne gauche : Identité & Espaces */}
         <div className="space-y-4 lg:col-span-5">
           <div className="rounded-3xl bg-gradient-to-br from-client-600 to-client-700 p-5 text-white shadow-lg sm:p-6">
             <div className="flex items-center gap-4">
               {form.avatar ? (
-                <button type="button" onClick={() => setAvatarView(true)} className="shrink-0 transition-transform active:scale-95">
+                <button
+                  type="button"
+                  aria-label="Agrandir ma photo de profil"
+                  onClick={() => setAvatarView(true)}
+                  className="shrink-0 transition-transform active:scale-95"
+                >
                   <Avatar name={me.user.name} src={form.avatar} size="xl" />
                 </button>
               ) : (
@@ -189,6 +218,7 @@ function ProfilView() {
                 <p className="truncate text-lg font-extrabold">{me.user.name}</p>
                 <p className="truncate text-sm text-client-100">{me.user.email || me.user.phone}</p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
+                  <PresenceBadge userId={me.user.id} inverted />
                   {me.user.emailVerified && (
                     <Badge tone="yellow">
                       <CheckCircle2 size={12} /> Email vérifié
@@ -343,7 +373,13 @@ function ProfilView() {
             <PhotoPicker value={form.avatar} onChange={(v) => setForm({ ...form, avatar: v })} label="Choisir une photo" />
           </section>
 
-          <section className="soft-card space-y-4 p-5 sm:p-6">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              save();
+            }}
+            className="soft-card space-y-4 p-5 sm:p-6"
+          >
             <h2 className="text-sm font-extrabold text-slate-900">Informations personnelles</h2>
             <div>
               <label htmlFor="profil-name" className="mb-1.5 block text-sm font-bold text-slate-700">
@@ -385,16 +421,16 @@ function ProfilView() {
                     type="button"
                     onClick={locateMe}
                     disabled={locating}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-full bg-client-50 px-2.5 py-1 text-[11px] font-bold text-client-700 ring-1 ring-client-200/80 transition-transform active:scale-95 disabled:opacity-60"
+                    className="inline-flex min-h-11 items-center gap-1 rounded-full bg-client-50 px-3 py-1.5 text-xs font-bold text-client-700 ring-1 ring-client-200/80 transition-transform active:scale-95 disabled:opacity-60"
                   >
-                    <LocateFixed size={12} className={locating ? "animate-spin" : ""} />
+                    <LocateFixed size={13} aria-hidden="true" className={locating ? "animate-spin" : ""} />
                     {locating ? "GPS…" : "Ma position"}
                   </button>
                 </div>
                 <input
                   id="profil-city"
                   list="profil-cities-list"
-                  placeholder="Ex. Paris, Lyon, Marseille…"
+                  placeholder="Ex. Lyon, Marseille, Abidjan…"
                   className={inputCls}
                   value={form.city}
                   onChange={(e) => {
@@ -408,8 +444,13 @@ function ProfilView() {
                   ))}
                 </datalist>
                 {gpsStatus && (
-                  <p role="status" className="mt-1.5 text-xs font-semibold text-client-700">
+                  <p role="status" className="mt-1.5 text-xs font-semibold text-emerald-700">
                     {gpsStatus}
+                  </p>
+                )}
+                {gpsError && (
+                  <p role="alert" className="mt-1.5 text-xs font-semibold text-red-600">
+                    {gpsError}
                   </p>
                 )}
               </div>
@@ -436,14 +477,13 @@ function ProfilView() {
               </p>
             )}
             <button
-              type="button"
-              onClick={save}
+              type="submit"
               disabled={busy}
               className="min-h-12 w-full rounded-2xl bg-client-600 px-5 py-3.5 text-sm font-bold text-white shadow-md transition-transform active:scale-[0.98] disabled:opacity-60"
             >
               {busy ? "Enregistrement…" : "Enregistrer"}
             </button>
-          </section>
+          </form>
         </div>
       </main>
 

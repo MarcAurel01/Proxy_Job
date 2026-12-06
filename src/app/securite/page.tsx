@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { BackButton } from "@/components/BackButton";
 import {
   AlertTriangle,
+  ArrowLeft,
   Camera,
   CheckCircle2,
   Heart,
@@ -24,9 +26,9 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="soft-card p-5 sm:p-6">
+    <section className="soft-card-hover p-5 sm:p-6">
       <div className="mb-3.5 flex items-center gap-3">
-        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${color}`}>
+        <span aria-hidden="true" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${color}`}>
           <Icon size={20} />
         </span>
         <h2 className="text-base font-extrabold text-slate-900">{title}</h2>
@@ -39,7 +41,7 @@ function Section({
 function Li({ children }: { children: React.ReactNode }) {
   return (
     <li className="flex items-start gap-2.5">
-      <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-600" />
+      <CheckCircle2 size={17} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-600" />
       <span>{children}</span>
     </li>
   );
@@ -47,18 +49,18 @@ function Li({ children }: { children: React.ReactNode }) {
 
 export default function SecuritePage() {
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-dvh bg-[#F8FAFC]">
       <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-3 sm:px-6">
           <BackButton fallbackHref="/bienvenue" />
-          <div className="flex items-center gap-2.5">
-            <img src="/images/proxyjob-icon.webp" alt="ProxyJob" width={30} height={30} className="h-7.5 w-7.5 object-contain" />
-            <h1 className="text-lg font-extrabold text-slate-900">Mise en garde ProxyJob</h1>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <img src="/images/proxyjob-icon.webp" alt="" width={30} height={30} className="h-7.5 w-7.5 shrink-0 object-contain" />
+            <h1 className="truncate text-base font-extrabold text-slate-900 sm:text-lg">Mise en garde ProxyJob</h1>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 pb-16 sm:px-6 sm:py-8">
+      <main id="main-content" className="animate-pj-fade mx-auto max-w-4xl space-y-5 px-4 py-6 pb-16 sm:px-6 sm:py-8">
         <div className="rounded-3xl bg-gradient-to-br from-client-600 to-client-700 p-6 text-white shadow-lg sm:p-7">
           <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
             <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl bg-white p-2.5 shadow-md">
@@ -171,7 +173,7 @@ export default function SecuritePage() {
 
         <div className="rounded-3xl border border-artisan-300 bg-gradient-to-br from-artisan-300 to-artisan-500 p-6 text-slate-950 shadow-sm">
           <p className="inline-flex items-center gap-2 text-base font-extrabold">
-            <Lightbulb size={19} /> Conseil ProxyJob
+            <Lightbulb size={19} aria-hidden="true" /> Conseil ProxyJob
           </p>
           <p className="mt-2 text-sm leading-relaxed text-slate-900">
             La meilleure expérience est obtenue lorsque la confiance, la transparence et la communication sont au
@@ -179,8 +181,17 @@ export default function SecuritePage() {
             après chaque prestation.
           </p>
           <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-extrabold text-slate-950">
-            <Heart size={16} className="fill-client-600 text-client-600" /> Merci de faire partie de l&apos;aventure ProxyJob
+            <Heart size={16} aria-hidden="true" className="fill-client-600 text-client-600" /> Merci de faire partie de l&apos;aventure ProxyJob
           </p>
+        </div>
+
+        <div className="flex justify-center pt-2">
+          <Link
+            href="/bienvenue"
+            className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-client-600 px-6 py-3 text-sm font-bold text-white shadow-md transition-transform active:scale-95"
+          >
+            <ArrowLeft size={16} aria-hidden="true" /> Revenir sur ProxyJob
+          </Link>
         </div>
       </main>
     </div>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import AppShell, { useSession } from "@/components/AppShell";
-import { Badge, CategoryIcon, CategoryTile, Spinner, Stars } from "@/components/ui";
+import { Badge, CategoryIcon, CategoryTile, SkeletonList, Stars } from "@/components/ui";
 import { LocationBar } from "@/components/LocationBar";
 import { api } from "@/lib/api-client";
 import { getStoredLocation, LOCATION_EVENT } from "@/lib/location";
@@ -68,7 +68,7 @@ function ArtisanDashboard() {
     return () => window.removeEventListener(LOCATION_EVENT, onLoc);
   }, []);
 
-  if (loading || !me) return <Spinner tone="artisan" />;
+  if (!me) return null;
 
   const profileComplete = (me.artisanProfile?.description?.length ?? 0) > 10;
   const pending = proposals.filter((p) => p.status === "pending").length;
@@ -159,14 +159,16 @@ function ArtisanDashboard() {
             </Link>
           </div>
           <div className="mb-3.5 rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5">
-            <LocationBar tone="artisan" onChange={() => load()} />
+            <LocationBar tone="artisan" />
           </div>
-          {!hasZone ? (
+          {loading ? (
+            <SkeletonList count={2} />
+          ) : !hasZone ? (
             <p className="text-sm text-slate-500">
               Activez votre position GPS ou saisissez votre ville ci-dessus pour afficher les annonces clients de votre secteur.
             </p>
-          ) : pending === 0 && offers.length === 0 ? (
-            <p className="text-sm text-slate-400">Aucune demande pour le moment. Les nouvelles demandes apparaîtront ici.</p>
+          ) : offers.length === 0 ? (
+            <p className="text-sm text-slate-400">Aucune demande pour le moment dans votre secteur.</p>
           ) : (
             <div className="space-y-2.5">
               {pending > 0 && (
@@ -180,14 +182,16 @@ function ArtisanDashboard() {
               {offers.slice(0, 4).map((o) => (
                 <Link
                   key={o.id}
-                  href="/artisan/offres"
+                  href={`/artisan/offres?offerId=${encodeURIComponent(o.id)}`}
                   className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3.5 py-3 transition-transform active:scale-[0.99] hover:bg-slate-100/80"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <CategoryTile category={o.category} tone="artisan" size="sm" />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-slate-800">{o.title}</p>
-                      <p className="text-xs text-slate-400">par {o.clientName}</p>
+                      <p className="text-xs text-slate-400">
+                        {o.city ? `${o.city} · ` : ""}par {o.clientName}
+                      </p>
                     </div>
                   </div>
                   {o.urgent && <Badge tone="red">Urgent</Badge>}

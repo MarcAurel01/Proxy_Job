@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { setToken, cacheMe, captureUrlToken } from "@/lib/api-client";
+import { Spinner } from "@/components/ui";
 import {
   registerFirebase,
   loginFirebase,
@@ -61,7 +62,16 @@ const ROLE_CARDS = [
 ];
 
 export default function AuthPage() {
+  return (
+    <Suspense fallback={<div className="flex min-h-dvh items-center justify-center bg-[#F8FAFC]"><Spinner /></div>}>
+      <AuthView />
+    </Suspense>
+  );
+}
+
+function AuthView() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [mode, setMode] = useState<Mode>("signup");
   const [step, setStep] = useState(1);
   const [role, setRole] = useState<RoleChoice>("client");
@@ -92,9 +102,9 @@ export default function AuthPage() {
 
   useEffect(() => {
     captureUrlToken();
-    const m = new URLSearchParams(window.location.search).get("mode");
+    const m = searchParams.get("mode");
     if (m === "login" || m === "signup") setMode(m);
-  }, []);
+  }, [searchParams]);
 
   const goHome = (spaces: Space[]) => {
     const home = spaces.includes("client") ? "/client" : "/artisan";
@@ -120,6 +130,10 @@ export default function AuthPage() {
       form.activity === AUTRES ? form.customActivity.trim() : form.activity;
     if (role !== "client" && form.activity === AUTRES && !resolvedActivity) {
       setError("Précisez votre activité dans le champ prévu.");
+      return;
+    }
+    if (role !== "client" && form.entityType === "entreprise" && !form.companyName.trim()) {
+      setError("Saisissez la raison sociale de votre entreprise.");
       return;
     }
     setLoading(true);
@@ -221,6 +235,10 @@ export default function AuthPage() {
       setError("Précisez votre activité dans le champ prévu.");
       return;
     }
+    if (role !== "client" && form.entityType === "entreprise" && !form.companyName.trim()) {
+      setError("Saisissez la raison sociale de votre entreprise.");
+      return;
+    }
 
     setLoading(true);
     try {
@@ -300,7 +318,7 @@ export default function AuthPage() {
     "w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-client-500 focus:bg-white focus:ring-2 focus:ring-client-100";
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-dvh bg-[#F8FAFC]">
       <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
@@ -315,7 +333,7 @@ export default function AuthPage() {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-5xl grid-cols-1 items-start gap-8 px-4 py-6 pb-16 sm:px-6 lg:grid-cols-12 lg:py-10">
+      <main id="main-content" className="animate-pj-fade mx-auto grid max-w-5xl grid-cols-1 items-start gap-8 px-4 py-6 pb-16 sm:px-6 lg:grid-cols-12 lg:py-10">
         {/* Panneau marque latéral desktop */}
         <aside className="soft-card hidden p-7 lg:col-span-5 lg:block">
           <div className="flex items-center gap-3.5">
@@ -366,13 +384,21 @@ export default function AuthPage() {
               {(["signup", "login"] as Mode[]).map((m) => (
                 <button
                   key={m}
+                  id={`tab-${m}`}
                   type="button"
                   role="tab"
                   aria-selected={mode === m}
+                  aria-controls={`panel-${m}`}
                   onClick={() => {
                     setMode(m);
                     setError("");
                     setForgotMessage("");
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                      setMode(m === "signup" ? "login" : "signup");
+                      setError("");
+                    }
                   }}
                   className={`min-h-11 rounded-xl py-2.5 text-sm font-bold transition ${
                     mode === m ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
@@ -385,12 +411,15 @@ export default function AuthPage() {
 
             {mode === "login" ? (
               <form
+                id="panel-login"
+                role="tabpanel"
+                aria-labelledby="tab-login"
                 onSubmit={(e) => {
                   e.preventDefault();
                   submitLogin();
                 }}
                 noValidate
-                className="space-y-4"
+                className="animate-pj-fade space-y-4"
               >
                 {forgotMessage && (
                   <div role="status" className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
@@ -490,8 +519,8 @@ export default function AuthPage() {
                 </button>
               </form>
             ) : (
-              <div>
-                <div className="mb-6 flex flex-col items-center gap-2">
+              <div id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" className="animate-pj-fade">
+                <div aria-live="polite" className="mb-6 flex flex-col items-center gap-2">
                   <div className="flex items-center justify-center gap-1.5">
                     {[1, 2, 3].map((s) => (
                       <span
@@ -764,7 +793,7 @@ export default function AuthPage() {
                         {error}
                       </p>
                     )}
-                    <div className="flex gap-3">
+                    <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:gap-3">
                       <button
                         type="button"
                         onClick={() => {
@@ -823,7 +852,12 @@ export default function AuthPage() {
                             Consultez toujours les profils et les avis, échangez sur la messagerie ProxyJob et signalez
                             tout comportement abusif.
                           </p>
-                          <Link href="/securite" className="mt-1.5 inline-block font-bold text-client-600 underline">
+                          <Link
+                            href="/securite"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1.5 inline-block font-bold text-client-600 underline"
+                          >
                             Lire la mise en garde complète
                           </Link>
                         </div>

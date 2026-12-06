@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { SessionProvider, useSession } from "@/components/AppShell";
 import { BackButton } from "@/components/BackButton";
+import { LocationBar } from "@/components/LocationBar";
 import { Spinner } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { AUTRES, CATEGORIES, DAYS } from "@/lib/constants";
@@ -22,6 +24,7 @@ export default function DevenirArtisanPage() {
 }
 
 function DevenirArtisanView() {
+  const router = useRouter();
   const { me, loading: sessionLoading, refresh } = useSession();
   const [form, setForm] = useState({
     activity: "Bricolage",
@@ -36,16 +39,23 @@ function DevenirArtisanView() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!sessionLoading && !me) {
-      window.location.href = "/auth";
+      router.replace("/auth");
       return;
     }
     if (me && me.spaces.includes("artisan")) {
-      window.location.href = "/artisan";
+      router.replace("/artisan");
     }
-  }, [me, sessionLoading]);
+  }, [me, sessionLoading, router]);
 
   if (sessionLoading || !me) return <Spinner tone="artisan" />;
 
@@ -57,6 +67,10 @@ function DevenirArtisanView() {
     const activity = form.activity === AUTRES ? form.customActivity.trim() : form.activity;
     if (form.activity === AUTRES && !activity) {
       setError("Précisez votre activité dans le champ prévu.");
+      return;
+    }
+    if (form.entityType === "entreprise" && !form.companyName.trim()) {
+      setError("Saisissez la raison sociale de votre entreprise.");
       return;
     }
     setBusy(true);
@@ -77,8 +91,8 @@ function DevenirArtisanView() {
       });
       await refresh();
       setDone(true);
-      setTimeout(() => {
-        window.location.href = "/artisan";
+      timerRef.current = window.setTimeout(() => {
+        router.replace("/artisan");
       }, 1200);
     } catch (e) {
       setError((e as Error).message);
@@ -94,15 +108,15 @@ function DevenirArtisanView() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-dvh bg-[#F8FAFC]">
       <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3 sm:px-6">
           <BackButton fallbackHref="/profil" />
-          <p className="text-lg font-extrabold text-slate-900">Devenir Jobeur</p>
+          <h1 className="text-lg font-extrabold text-slate-900">Devenir Jobeur</h1>
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl space-y-5 px-4 py-6 pb-16 sm:px-6">
+      <main id="main-content" className="animate-pj-fade mx-auto max-w-3xl space-y-5 px-4 py-6 pb-16 sm:px-6">
         {done && (
           <div role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
             <CheckCircle2 size={17} /> Espace Jobeur activé ! Redirection…
@@ -143,6 +157,7 @@ function DevenirArtisanView() {
             </select>
             {form.activity === AUTRES && (
               <input
+                aria-label="Précisez votre activité"
                 className={`${inputCls} mt-2`}
                 placeholder="Précisez votre activité (ex. serrurier, vétérinaire…)"
                 value={form.customActivity}
@@ -241,6 +256,14 @@ function DevenirArtisanView() {
             </label>
             <input id="become-hours" className={inputCls} value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} />
           </div>
+        </section>
+
+        <section className="soft-card p-5 sm:p-6">
+          <h2 className="mb-2 text-sm font-extrabold text-slate-900">Zone d&apos;intervention</h2>
+          <p className="mb-3 text-xs text-slate-500">
+            Définissez votre position ou ville pour apparaître dans les recherches des clients autour de vous.
+          </p>
+          <LocationBar tone="artisan" />
         </section>
 
         {error && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-600">{error}</p>}

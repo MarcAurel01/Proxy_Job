@@ -15,6 +15,7 @@ export function haversineKm(
 }
 
 export function formatKm(km: number): string {
+  if (!Number.isFinite(km) || km < 0) return "0 m";
   if (km < 1) return `${Math.round(km * 1000)} m`;
   return km < 10 ? `${km.toFixed(1)} km` : `${Math.round(km)} km`;
 }

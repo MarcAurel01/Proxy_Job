@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   BookOpen,
   Droplets,
@@ -94,18 +94,28 @@ export function Avatar({
   className?: string;
   tone?: "client" | "artisan";
 }) {
+  const [broken, setBroken] = useState(false);
+
+  useEffect(() => {
+    setBroken(false);
+  }, [src]);
+
   const sizes = {
     sm: "h-9 w-9 text-xs",
     md: "h-11 w-11 text-sm",
     lg: "h-14 w-14 text-lg",
     xl: "h-20 w-20 text-2xl",
   };
-  if (src) {
+  const pxSizes = { sm: 36, md: 44, lg: 56, xl: 80 };
+  if (src && !broken) {
     return (
       <img
         src={src}
         alt={name}
+        width={pxSizes[size]}
+        height={pxSizes[size]}
         loading="lazy"
+        onError={() => setBroken(true)}
         className={`${sizes[size]} shrink-0 rounded-full object-cover ring-2 ring-white shadow-xs ${className}`}
       />
     );
@@ -174,7 +184,7 @@ export function Spinner({
   const ringTone = tone === "artisan" ? "border-t-artisan-500" : "border-t-client-600";
   return (
     <div role="status" className="flex flex-col items-center justify-center gap-3 py-16 text-slate-500">
-      <div className={`h-9 w-9 animate-spin rounded-full border-[3px] border-slate-200 ${ringTone}`} />
+      <div aria-hidden="true" className={`h-9 w-9 animate-spin rounded-full border-[3px] border-slate-200 ${ringTone}`} />
       <p className="text-sm font-medium">{label}</p>
     </div>
   );

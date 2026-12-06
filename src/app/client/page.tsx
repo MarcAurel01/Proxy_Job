@@ -106,9 +106,11 @@ function ClientDashboard() {
             </div>
             <button
               type="submit"
-              className="hidden min-h-10 rounded-xl bg-client-600 px-4 py-2 text-sm font-bold text-white transition-transform active:scale-95 sm:inline-flex sm:items-center"
+              aria-label="Lancer la recherche"
+              className="inline-flex min-h-10 items-center justify-center rounded-xl bg-client-600 px-3.5 py-2 text-sm font-bold text-white transition-transform active:scale-95 sm:px-4"
             >
-              Rechercher
+              <Search size={16} aria-hidden="true" className="sm:hidden" />
+              <span className="hidden sm:inline">Rechercher</span>
             </button>
           </form>
 
@@ -149,7 +151,7 @@ function ClientDashboard() {
           Jobeurs proches
         </SectionTitle>
         <div className="soft-card px-4 py-3">
-          <LocationBar tone="client" onChange={() => load()} />
+          <LocationBar tone="client" />
         </div>
         {loading ? (
           <SkeletonList count={2} />
@@ -212,12 +214,18 @@ function ClientDashboard() {
             <History size={17} className="text-slate-400" /> Services terminés
           </span>
         </SectionTitle>
-        {!loading && completed.length === 0 ? (
+        {loading ? (
+          <SkeletonList count={2} />
+        ) : completed.length === 0 ? (
           <Empty icon={CheckCircle2} title="Aucun service terminé" />
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {completed.map((o) => (
-              <div key={o.id} className="soft-card flex items-center justify-between gap-3 px-4 py-3.5">
+              <Link
+                key={o.id}
+                href="/client/offres?tab=done"
+                className="soft-card-hover flex items-center justify-between gap-3 px-4 py-3.5"
+              >
                 <div className="flex min-w-0 items-center gap-3">
                   <CategoryTile category={o.category} tone="neutral" size="sm" />
                   <div className="min-w-0">
@@ -228,7 +236,7 @@ function ClientDashboard() {
                   </div>
                 </div>
                 <Badge tone="gray">Terminée</Badge>
-              </div>
+              </Link>
             ))}
           </div>
         )}

@@ -52,7 +52,7 @@ export async function GET() {
     };
   });
 
-  list.sort((a, b) => a.distanceKm - b.distanceKm);
+  list.sort((a, b) => (a.distanceKm ?? Number.MAX_SAFE_INTEGER) - (b.distanceKm ?? Number.MAX_SAFE_INTEGER));
   return Response.json({ artisans: list });
 }
 

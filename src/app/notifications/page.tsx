@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { SessionProvider, useSession } from "@/components/AppShell";
 import { BackButton } from "@/components/BackButton";
 import { Empty, SkeletonList, Spinner } from "@/components/ui";
@@ -34,32 +35,46 @@ export default function NotificationsPage() {
 }
 
 function NotificationsView() {
+  const router = useRouter();
   const { me, loading: sessionLoading, refresh } = useSession();
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [markingAll, setMarkingAll] = useState(false);
 
   const load = useCallback(async () => {
+    setLoadError("");
     try {
       const res = await api<{ notifications: Notif[] }>("/api/notifications");
       setNotifs(res.notifications);
+    } catch (e) {
+      setLoadError((e as Error).message || "Impossible de charger vos notifications.");
     } finally {
       setLoading(false);
     }
   }, []);
 
-  const loadOnMount = useRef(load);
   useEffect(() => {
-    if (!sessionLoading && !me) {
-      window.location.href = "/auth";
+    if (sessionLoading) return;
+    if (!me) {
+      router.replace("/auth");
       return;
     }
-    loadOnMount.current();
-  }, [sessionLoading, me]);
+    load();
+  }, [sessionLoading, me, router, load]);
 
   async function readAll() {
-    await api("/api/notifications", { method: "POST", body: JSON.stringify({ action: "readAll" }) });
-    refresh();
-    load();
+    if (markingAll) return;
+    setMarkingAll(true);
+    setLoadError("");
+    try {
+      await api("/api/notifications", { method: "POST", body: JSON.stringify({ action: "readAll" }) });
+      await Promise.all([refresh(), load()]);
+    } catch (e) {
+      setLoadError((e as Error).message || "Impossible de tout marquer comme lu.");
+    } finally {
+      setMarkingAll(false);
+    }
   }
 
   if (sessionLoading) return <Spinner />;
@@ -68,13 +83,13 @@ function NotificationsView() {
   const unreadCount = notifs.filter((n) => !n.read).length;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-dvh bg-[#F8FAFC]">
       <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <BackButton fallbackHref={me.spaces.includes("client") ? "/client" : "/artisan"} />
             <div>
-              <p className="text-lg font-extrabold text-slate-900">Notifications</p>
+              <h1 className="text-lg font-extrabold text-slate-900">Notifications</h1>
               <p className="text-xs font-semibold text-slate-400">
                 {unreadCount} non lue{unreadCount > 1 ? "s" : ""}
               </p>
@@ -83,13 +98,24 @@ function NotificationsView() {
           <button
             type="button"
             onClick={readAll}
-            className="flex min-h-11 items-center gap-1.5 rounded-2xl bg-client-50 px-3.5 py-2 text-xs font-bold text-client-700 ring-1 ring-client-200/70 transition-transform active:scale-95"
+            disabled={markingAll || unreadCount === 0}
+            className="flex min-h-11 items-center gap-1.5 rounded-2xl bg-client-50 px-3.5 py-2 text-xs font-bold text-client-700 ring-1 ring-client-200/70 transition-transform active:scale-95 disabled:opacity-50"
           >
-            <CheckCheck size={15} /> Tout lire
+            <CheckCheck size={15} aria-hidden="true" />
+            {markingAll ? "En cours…" : "Tout lire"}
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-4 py-5 sm:px-6">
+      <main id="main-content" className="animate-pj-fade mx-auto max-w-3xl space-y-3 px-4 py-5 sm:px-6">
+        {loadError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+            <span>{loadError}</span>
+            <button type="button" onClick={load} className="min-h-10 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200">
+              Réessayer
+            </button>
+          </div>
+        )}
+
         {loading ? (
           <SkeletonList count={4} />
         ) : notifs.length === 0 ? (
@@ -107,7 +133,7 @@ function NotificationsView() {
                     n.read ? "border-slate-200/80 bg-white" : "border-client-200 bg-client-50/70"
                   }`}
                 >
-                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${meta.cls}`}>
+                  <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${meta.cls}`}>
                     <Icon size={18} />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -123,7 +149,11 @@ function NotificationsView() {
                       })}
                     </p>
                   </div>
-                  {!n.read && <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-client-600" />}
+                  {!n.read && (
+                    <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-client-600">
+                      <span className="sr-only">Non lue</span>
+                    </span>
+                  )}
                 </Link>
               );
             })}

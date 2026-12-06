@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import AppShell, { useSession } from "@/components/AppShell";
 import { OfferCard } from "@/components/cards";
 import { LocationBar } from "@/components/LocationBar";
+import { PresenceBadge } from "@/components/PresenceBadge";
 import { Badge, CategoryTile, Empty, SkeletonList } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { CATEGORIES, RADII } from "@/lib/constants";
@@ -32,13 +34,17 @@ type MyProposal = {
 export default function ArtisanOffresPage() {
   return (
     <AppShell space="artisan" title="Missions">
-      <OffresView />
+      <Suspense fallback={<SkeletonList count={4} />}>
+        <OffresView />
+      </Suspense>
     </AppShell>
   );
 }
 
 function OffresView() {
   const { refresh } = useSession();
+  const searchParams = useSearchParams();
+  const targetOfferId = searchParams.get("offerId") || "";
   const [tab, setTab] = useState<Tab>("offres");
   const [radius, setRadius] = useState(25);
   const [category, setCategory] = useState("Tous");
@@ -63,10 +69,8 @@ function OffresView() {
     if (!posReady) return;
     if (!pos) {
       setOffers([]);
-      setLoading(false);
       return;
     }
-    setLoadError("");
     try {
       const params = new URLSearchParams({
         radius: String(radius),
@@ -78,36 +82,40 @@ function OffresView() {
       setOffers(res.offers);
     } catch (e) {
       setLoadError((e as Error).message || "Impossible de charger les offres.");
-    } finally {
-      setLoading(false);
     }
   }, [radius, category, pos, posReady]);
 
   const loadProposals = useCallback(async () => {
-    setLoadError("");
     try {
       const res = await api<{ proposals: MyProposal[] }>("/api/proposals");
       setProposals(res.proposals);
     } catch (e) {
       setLoadError((e as Error).message || "Impossible de charger vos candidatures.");
-    } finally {
-      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    let active = true;
     setLoading(true);
-    Promise.all([
-      tab === "offres" ? loadOffers() : loadProposals(),
-      tab === "offres" ? loadProposals() : Promise.resolve(),
-    ]).then(() => refresh());
+    setLoadError("");
+    const tasks = tab === "offres" ? [loadOffers(), loadProposals()] : [loadProposals()];
+    Promise.all(tasks)
+      .then(() => {
+        if (active) void refresh();
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [tab, loadOffers, loadProposals, refresh]);
 
   const pending = proposals.filter((p) => p.status === "pending").length;
 
   return (
     <div className="space-y-5">
-      <div className="mx-auto grid max-w-xl grid-cols-2 rounded-2xl bg-slate-200/70 p-1">
+      <div role="tablist" aria-label="Missions et candidatures" className="mx-auto grid max-w-xl grid-cols-2 rounded-2xl bg-slate-200/70 p-1">
         {(
           [
             ["offres", `Offres proches (${offers.length})`],
@@ -116,9 +124,11 @@ function OffresView() {
         ).map(([val, label]) => (
           <button
             key={val}
+            role="tab"
             type="button"
+            aria-selected={tab === val}
             onClick={() => setTab(val)}
-            className={`min-h-11 rounded-xl py-2.5 text-sm font-bold transition ${
+            className={`min-h-11 rounded-xl px-2 py-2.5 text-xs font-bold transition sm:text-sm ${
               tab === val ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
             }`}
           >
@@ -126,6 +136,22 @@ function OffresView() {
           </button>
         ))}
       </div>
+
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoadError("");
+              void (tab === "offres" ? loadOffers() : loadProposals());
+            }}
+            className="min-h-9 rounded-xl bg-white px-3 py-1 font-bold text-red-700 ring-1 ring-red-200"
+          >
+            Réessayer
+          </button>
+        </div>
+      )}
 
       {tab === "offres" ? (
         <>
@@ -136,8 +162,9 @@ function OffresView() {
                   <button
                     key={r}
                     type="button"
+                    aria-pressed={radius === r}
                     onClick={() => setRadius(r)}
-                    className={`min-h-9 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    className={`min-h-10 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                       radius === r ? "bg-artisan-500 text-slate-950 shadow-xs" : "text-slate-500 hover:text-slate-800"
                     }`}
                   >
@@ -160,15 +187,9 @@ function OffresView() {
               </select>
             </div>
             <div className="border-t border-slate-100 pt-3">
-              <LocationBar tone="artisan" onChange={(p) => setPos(p)} />
+              <LocationBar tone="artisan" />
             </div>
           </div>
-
-          {loadError && (
-            <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
-              {loadError}
-            </p>
-          )}
 
           {loading ? (
             <SkeletonList count={4} />
@@ -193,9 +214,10 @@ function OffresView() {
                   key={o.id}
                   offer={o}
                   artisanView
+                  defaultOpen={o.id === targetOfferId}
                   onChanged={() => {
-                    loadOffers();
-                    loadProposals();
+                    void loadOffers();
+                    void loadProposals();
                   }}
                 />
               ))}
@@ -223,13 +245,14 @@ function OffresView() {
                       <p className="font-extrabold text-slate-900">{p.title}</p>
                       {p.urgent && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200/80">
-                          <Zap size={11} /> Urgent
+                          <Zap size={11} aria-hidden="true" /> Urgent
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Demande de {p.clientName} · {new Date(p.createdAt).toLocaleDateString("fr-FR")}
-                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                      <span>Demande de {p.clientName} · {new Date(p.createdAt).toLocaleDateString("fr-FR")}</span>
+                      {p.clientId && <PresenceBadge userId={p.clientId} />}
+                    </div>
                   </div>
                 </div>
                 <Badge tone={p.status === "accepted" ? "green" : p.status === "declined" ? "red" : "yellow"}>
@@ -246,7 +269,7 @@ function OffresView() {
                   href={`/messagerie?with=${encodeURIComponent(p.clientId)}`}
                   className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-xs transition-transform active:scale-[0.98]"
                 >
-                  <MessageCircle size={15} /> Discuter avec {p.clientName}
+                  <MessageCircle size={15} aria-hidden="true" /> Discuter avec {p.clientName}
                 </Link>
               )}
             </div>

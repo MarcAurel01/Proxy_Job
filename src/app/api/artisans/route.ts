@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
         availability: p.availability,
       } satisfies ArtisanListItem;
     })
-    .filter((a) => a.distanceKm <= radius)
+    .filter((a) => a.distanceKm !== null && a.distanceKm <= radius)
     .filter((a) => {
       if (!category || category === "Tous") return true;
       if (category === AUTRES) return !isStandardCategory(a.activity);
@@ -75,10 +75,11 @@ export async function GET(req: NextRequest) {
     })
     .filter((a) => (q ? `${a.name} ${a.activity} ${(a.skills || []).join(" ")}`.toLowerCase().includes(q) : true));
 
+  const distVal = (d: number | null) => d ?? Number.MAX_SAFE_INTEGER;
   list.sort((a, b) =>
     sort === "rating"
-      ? b.rating - a.rating || a.distanceKm - b.distanceKm
-      : a.distanceKm - b.distanceKm
+      ? b.rating - a.rating || distVal(a.distanceKm) - distVal(b.distanceKm)
+      : distVal(a.distanceKm) - distVal(b.distanceKm)
   );
 
   return Response.json({ artisans: list, count: list.length });

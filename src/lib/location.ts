@@ -9,7 +9,13 @@ import {
   validateGpsReading,
 } from "@/lib/geo";
 
-export type StoredLocation = { lat: number; lng: number; city?: string; accuracy?: number };
+export type StoredLocation = {
+  lat: number;
+  lng: number;
+  city?: string;
+  district?: string;
+  accuracy?: number;
+};
 export type LocationSource = "gps" | "city" | "unset";
 
 export { geocodeCity, isValidGeoPoint, lookupCityCoords, reverseGeocodeCoords, SUGGESTED_CITIES };
@@ -19,6 +25,7 @@ const KEY_LNG = "pj_lng";
 const KEY_GPS = "pj_gps_granted";
 const KEY_SOURCE = "pj_location_source";
 const KEY_CITY = "pj_location_city";
+const KEY_UID = "pj_location_uid";
 export const LOCATION_EVENT = "pj:location-changed";
 
 function notifyLocationChange() {
@@ -27,18 +34,19 @@ function notifyLocationChange() {
   }
 }
 
-export function clearStoredLocation(): void {
+export function clearStoredLocation(notify = false): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(KEY_LAT);
   window.localStorage.removeItem(KEY_LNG);
   window.localStorage.removeItem(KEY_GPS);
   window.localStorage.removeItem(KEY_SOURCE);
   window.localStorage.removeItem(KEY_CITY);
+  window.localStorage.removeItem(KEY_UID);
+  if (notify) notifyLocationChange();
 }
 
 /**
- * Lit la localisation choisie ou détectée par GPS.
- * Retourne `null` si l'utilisateur n'a pas encore défini sa zone (aucune simulation "Paris").
+ * Lit la localisation mémorisée. Retourne `null` si non définie (jamais "Paris" simulé).
  */
 export function getStoredLocation(): StoredLocation | null {
   if (typeof window === "undefined") return null;
@@ -51,7 +59,7 @@ export function getStoredLocation(): StoredLocation | null {
   const lat = Number(rawLat);
   const lng = Number(rawLng);
   if (!isValidGeoPoint(lat, lng) || (source !== "gps" && source !== "city")) {
-    clearStoredLocation();
+    clearStoredLocation(false);
     return null;
   }
   const city = window.localStorage.getItem(KEY_CITY) || undefined;
@@ -61,7 +69,7 @@ export function getStoredLocation(): StoredLocation | null {
 export function storeLocation(
   lat: number,
   lng: number,
-  opts?: { source?: "gps" | "city"; city?: string }
+  opts?: { source?: "gps" | "city"; city?: string; userId?: string }
 ): void {
   if (typeof window === "undefined") return;
   if (!isValidGeoPoint(lat, lng)) return;
@@ -78,6 +86,9 @@ export function storeLocation(
     window.localStorage.setItem(KEY_CITY, opts.city.trim());
   } else {
     window.localStorage.removeItem(KEY_CITY);
+  }
+  if (opts?.userId) {
+    window.localStorage.setItem(KEY_UID, opts.userId);
   }
   notifyLocationChange();
 }
@@ -106,16 +117,26 @@ export function isUsingDefaultPosition(): boolean {
 }
 
 /**
- * Synchronise la localisation locale avec le profil Firestore au chargement de la session,
- * sans jamais simuler "Paris" si aucune localisation réelle n'existe.
+ * Synchronise la localisation locale avec le compte connecté (isolée par `user.id`),
+ * sans jamais hériter de l'emplacement d'un autre compte ni simuler "Paris".
  */
 export function syncLocationFromUser(user?: {
+  id?: string;
   lat?: number | null;
   lng?: number | null;
   city?: string | null;
 }): void {
   if (typeof window === "undefined" || !user) return;
-  if (hasRealGps()) return;
+
+  const prevUid = window.localStorage.getItem(KEY_UID);
+  if (user.id && prevUid && prevUid !== user.id) {
+    clearStoredLocation(false);
+  }
+
+  if (hasRealGps()) {
+    if (user.id) window.localStorage.setItem(KEY_UID, user.id);
+    return;
+  }
 
   if (typeof user.lat === "number" && typeof user.lng === "number" && isValidGeoPoint(user.lat, user.lng)) {
     const cleanCity = (user.city || "").trim();
@@ -129,7 +150,10 @@ export function syncLocationFromUser(user?: {
       storeLocation(user.lat, user.lng, {
         source: "city",
         city: cleanCity,
+        userId: user.id,
       });
+    } else if (user.id) {
+      window.localStorage.setItem(KEY_UID, user.id);
     }
     return;
   }
@@ -140,19 +164,18 @@ export function syncLocationFromUser(user?: {
       storeLocation(cityMatch.lat, cityMatch.lng, {
         source: "city",
         city: cityMatch.city,
+        userId: user.id,
       });
       return;
     }
   }
 
-  // Compte sans zone enregistrée : nettoie une éventuelle ville héritée d'une session précédente
-  if (getStoredLocationMeta().source === "city") {
-    clearStoredLocation();
-    notifyLocationChange();
+  if (getStoredLocationMeta().source !== "unset") {
+    clearStoredLocation(true);
   }
 }
 
-export function requestLocation(): Promise<StoredLocation> {
+export function requestLocation(userId?: string): Promise<StoredLocation> {
   return new Promise((resolve, reject) => {
     if (typeof window === "undefined" || !("geolocation" in navigator)) {
       reject(new Error("Géolocalisation non disponible sur ce navigateur."));
@@ -167,9 +190,19 @@ export function requestLocation(): Promise<StoredLocation> {
           return;
         }
         const rev = await reverseGeocodeCoords(check.lat, check.lng);
-        const resolvedCity = rev?.city || "";
-        storeLocation(check.lat, check.lng, { source: "gps", city: resolvedCity });
-        resolve({ lat: check.lat, lng: check.lng, city: resolvedCity, accuracy });
+        const resolvedLabel = rev?.label || "";
+        storeLocation(check.lat, check.lng, {
+          source: "gps",
+          city: resolvedLabel,
+          userId,
+        });
+        resolve({
+          lat: check.lat,
+          lng: check.lng,
+          city: resolvedLabel,
+          district: rev?.district || "",
+          accuracy,
+        });
       },
       () =>
         reject(

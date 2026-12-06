@@ -7,6 +7,7 @@ import {
   updateDoc,
   deleteDoc,
   addDoc,
+  writeBatch,
   query,
   where,
 } from "firebase/firestore";
@@ -80,7 +81,8 @@ function toArtisanListItem(
   reviews: Array<{ artisanId: string; rating: number }>,
   favSet: Set<string>,
   viewerLat: number | null,
-  viewerLng: number | null
+  viewerLng: number | null,
+  opts?: { allowUnlocated?: boolean }
 ): ArtisanListItem | null {
   const fallbackCity = !isValidGeoPoint(p.lat, p.lng) ? lookupCityCoords(p.city) : null;
   const artCoords = resolveOptionalCoords(
@@ -89,14 +91,13 @@ function toArtisanListItem(
     fallbackCity?.lat,
     fallbackCity?.lng
   );
-  if (!artCoords) return null;
+  if (!artCoords && !opts?.allowUnlocated) return null;
 
   const revs = reviews.filter((r) => r.artisanId === p.userId);
   const rating = revs.length ? revs.reduce((s, r) => s + r.rating, 0) / revs.length : 0;
   const resolvedCity =
     (p.city || "").trim() ||
-    nearestKnownCity(artCoords.lat, artCoords.lng, 30)?.city ||
-    "";
+    (artCoords ? nearestKnownCity(artCoords.lat, artCoords.lng, 30)?.city || "" : "");
 
   return {
     id: p.userId,
@@ -108,12 +109,12 @@ function toArtisanListItem(
     description: p.description || "",
     skills: p.skills || [],
     city: resolvedCity,
-    lat: artCoords.lat,
-    lng: artCoords.lng,
+    lat: artCoords?.lat ?? null,
+    lng: artCoords?.lng ?? null,
     distanceKm:
-      viewerLat !== null && viewerLng !== null
+      viewerLat !== null && viewerLng !== null && artCoords
         ? haversineKm(viewerLat, viewerLng, artCoords.lat, artCoords.lng)
-        : 0,
+        : null,
     rating,
     reviewCount: revs.length,
     completedJobs: p.completedJobs ?? 0,
@@ -123,11 +124,16 @@ function toArtisanListItem(
   };
 }
 
+function parseRadiusParam(raw: string | null): number {
+  const n = Number(raw || 25);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 500) : 25;
+}
+
 // ── Artisans ────────────────────────────────────────────────
 async function listArtisans(searchParams: URLSearchParams) {
   const { uid, doc: me } = await requireUser();
   const category = searchParams.get("category") || "";
-  const radius = Number(searchParams.get("radius") || 25);
+  const radius = parseRadiusParam(searchParams.get("radius"));
   const q = (searchParams.get("q") || "").toLowerCase();
   const viewer = resolveOptionalCoords(
     searchParams.get("lat"),
@@ -150,7 +156,7 @@ async function listArtisans(searchParams: URLSearchParams) {
   const list = artSnap.docs
     .map((d) => toArtisanListItem(d.data() as ArtisanProfileDoc, revs, favSet, viewer.lat, viewer.lng))
     .filter((a): a is ArtisanListItem => a !== null)
-    .filter((a) => a.distanceKm <= radius)
+    .filter((a) => a.distanceKm !== null && a.distanceKm <= radius)
     .filter((a) => {
       if (!category || category === "Tous") return true;
       if (category === AUTRES) return !isStandardCategory(a.activity);
@@ -161,7 +167,9 @@ async function listArtisans(searchParams: URLSearchParams) {
     );
 
   list.sort((a, b) =>
-    sort === "rating" ? b.rating - a.rating || a.distanceKm - b.distanceKm : a.distanceKm - b.distanceKm
+    sort === "rating"
+      ? b.rating - a.rating || (a.distanceKm ?? 0) - (b.distanceKm ?? 0)
+      : (a.distanceKm ?? 0) - (b.distanceKm ?? 0)
   );
 
   return { artisans: list, count: list.length, locationRequired: false };
@@ -266,7 +274,11 @@ async function listFavorites() {
   const artisans = artSnap.docs
     .map((d) => d.data() as ArtisanProfileDoc)
     .filter((p) => favSet.has(p.userId))
-    .map((p) => toArtisanListItem(p, revs, favSet, viewer?.lat ?? null, viewer?.lng ?? null))
+    .map((p) =>
+      toArtisanListItem(p, revs, favSet, viewer?.lat ?? null, viewer?.lng ?? null, {
+        allowUnlocated: true,
+      })
+    )
     .filter((a): a is ArtisanListItem => a !== null);
 
   return { artisans };
@@ -319,7 +331,7 @@ async function listOffers(searchParams: URLSearchParams) {
   const { uid, doc: me } = await requireUser();
   const mine = searchParams.get("mine") === "1";
   const status = searchParams.get("status") || "";
-  const radius = Number(searchParams.get("radius") || 25);
+  const radius = parseRadiusParam(searchParams.get("radius"));
   const category = searchParams.get("category") || "";
   const viewer = resolveOptionalCoords(
     searchParams.get("lat"),
@@ -458,7 +470,7 @@ async function createOffer(body: JsonBody) {
       : (me.city || "").trim();
   if (!resolvedCity) {
     const rev = await reverseGeocodeCoords(offerCoords.lat, offerCoords.lng);
-    resolvedCity = rev?.city || "";
+    resolvedCity = rev?.label || "";
   }
 
   const now = new Date().toISOString();
@@ -468,7 +480,10 @@ async function createOffer(body: JsonBody) {
     title,
     description,
     category,
-    budget: typeof body.budget === "number" && body.budget > 0 ? Math.round(body.budget) : null,
+    budget:
+      typeof body.budget === "number" && Number.isFinite(body.budget) && body.budget > 0 && body.budget < 1_000_000
+        ? Math.round(body.budget)
+        : null,
     urgent: Boolean(body.urgent),
     status: "open",
     city: resolvedCity,
@@ -547,12 +562,12 @@ async function updateOffer(offerId: string, body: JsonBody) {
     const allOfferProps = await getDocs(
       query(collection(firestore, "proposals"), where("offerId", "==", offerId), where("clientId", "==", uid))
     );
-    await Promise.all(
-      allOfferProps.docs.map((d) =>
-        updateDoc(d.ref, { status: d.id === proposalId ? "accepted" : "declined" })
-      )
-    );
-    await updateDoc(offerRef, { status: "in_progress" });
+    const batch = writeBatch(firestore);
+    allOfferProps.docs.forEach((d) => {
+      batch.update(d.ref, { status: d.id === proposalId ? "accepted" : "declined" });
+    });
+    batch.update(offerRef, { status: "in_progress" });
+    await batch.commit();
     await createNotif(
       prop.artisanId,
       "proposal",
@@ -935,6 +950,14 @@ async function markAllNotificationsRead() {
 }
 
 // ── Routeur Firebase unifié pour api() ──────────────────────
+function safeDecodeSegment(seg: string): string {
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    throw new Error("Identifiant invalide dans la requête.");
+  }
+}
+
 export async function dispatchFirebaseApi<T = unknown>(
   rawPath: string,
   opts?: RequestInit
@@ -947,7 +970,7 @@ export async function dispatchFirebaseApi<T = unknown>(
     try {
       body = JSON.parse(opts.body) as JsonBody;
     } catch {
-      body = {};
+      throw new Error("Corps de requête JSON invalide.");
     }
   }
 
@@ -983,7 +1006,7 @@ export async function dispatchFirebaseApi<T = unknown>(
     return (await listArtisans(url.searchParams)) as T;
   }
   if (pathname.startsWith("/api/artisans/") && method === "GET") {
-    const id = decodeURIComponent(pathname.slice("/api/artisans/".length));
+    const id = safeDecodeSegment(pathname.slice("/api/artisans/".length));
     return (await getArtisanDetail(id, url.searchParams)) as T;
   }
   if (pathname === "/api/favorites") {
@@ -995,11 +1018,11 @@ export async function dispatchFirebaseApi<T = unknown>(
     if (method === "POST") return (await createOffer(body)) as T;
   }
   if (pathname.startsWith("/api/offers/") && pathname.endsWith("/apply") && method === "POST") {
-    const offerId = decodeURIComponent(pathname.slice("/api/offers/".length, -"/apply".length));
+    const offerId = safeDecodeSegment(pathname.slice("/api/offers/".length, -"/apply".length));
     return (await applyToOffer(offerId, body)) as T;
   }
-  if (pathname.startsWith("/api/offers/") && method === "PATCH") {
-    const offerId = decodeURIComponent(pathname.slice("/api/offers/".length));
+  if (pathname.startsWith("/api/offers/") && !pathname.endsWith("/apply") && method === "PATCH") {
+    const offerId = safeDecodeSegment(pathname.slice("/api/offers/".length));
     return (await updateOffer(offerId, body)) as T;
   }
   if (pathname === "/api/proposals" && method === "GET") {

@@ -77,6 +77,13 @@ const CITY_ENTRIES: ReadonlyArray<{ city: string; lat: number; lng: number }> = 
   { city: "Genève", lat: 46.2044, lng: 6.1432 },
   { city: "Lausanne", lat: 46.5197, lng: 6.6323 },
   { city: "Monaco", lat: 43.7384, lng: 7.4246 },
+  { city: "Abidjan", lat: 5.36, lng: -4.0083 },
+  { city: "Dakar", lat: 14.7167, lng: -17.4677 },
+  { city: "Casablanca", lat: 33.5731, lng: -7.5898 },
+  { city: "Rabat", lat: 34.0209, lng: -6.8416 },
+  { city: "Tunis", lat: 36.8065, lng: 10.1815 },
+  { city: "Alger", lat: 36.7538, lng: 3.0588 },
+  { city: "Montréal", lat: 45.5017, lng: -73.5673 },
 ];
 
 export const SUGGESTED_CITIES = CITY_ENTRIES.map((c) => c.city);
@@ -95,10 +102,17 @@ function normalizeCityName(input: string): string {
 
 const CITY_MAP = new Map(CITY_ENTRIES.map((e) => [normalizeCityName(e.city), e]));
 
-/**
- * Vérifie qu'une paire (lat, lng) représente de vraies coordonnées terrestres
- * et exclut Null Island (0, 0) issu de `Number(null)` ou chaînes vides.
- */
+export function formatCityDistrict(city: string, district?: string | null): string {
+  const c = (city || "").trim();
+  const d = (district || "").trim();
+  if (!c) return d;
+  if (!d) return c;
+  if (d.toLowerCase() === c.toLowerCase() || c.toLowerCase().includes(d.toLowerCase())) {
+    return c;
+  }
+  return `${c}, ${d}`;
+}
+
 export function isValidGeoPoint(lat: unknown, lng: unknown): boolean {
   if (typeof lat !== "number" || typeof lng !== "number") return false;
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
@@ -114,18 +128,10 @@ function parseFiniteNumber(raw: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/**
- * Arrondit une coordonnée destinée aux collections publiques (~1,1 km de précision)
- * afin d'empêcher la géolocalisation exacte au mètre près d'un domicile.
- */
 export function roundPublicCoord(val: number): number {
   return Math.round(val * 100) / 100;
 }
 
-/**
- * Contrôle anti-spoofing / anti-VPN pour les lectures GPS navigateur :
- * rejette Null Island, une précision nulle (signature d'émulateur) ou > 50 km (IP/VPN).
- */
 export function validateGpsReading(input: {
   lat: unknown;
   lng: unknown;
@@ -155,10 +161,6 @@ export function validateGpsReading(input: {
   return { ok: true, lat, lng };
 }
 
-/**
- * Détecte une téléportation incohérente (> 300 km en moins de 10 minutes),
- * typique d'un VPN ou d'un changeur de localisation GPS.
- */
 export function detectLocationJumpKm(
   prev: { lat?: number | null; lng?: number | null; geoUpdatedAt?: string | null },
   nextLat: number,
@@ -183,9 +185,6 @@ export function detectLocationJumpKm(
   return { distanceKm, elapsedMinutes, suspicious };
 }
 
-/**
- * Résout une paire de coordonnées valides ou retourne `null` (sans simuler Paris).
- */
 export function resolveOptionalCoords(
   rawLat: unknown,
   rawLng: unknown,
@@ -205,10 +204,6 @@ export function resolveOptionalCoords(
   return null;
 }
 
-/**
- * Résout une paire de coordonnées en évitant `Number(null) === 0`
- * et en garantissant un repli sur une coordonnée valide lorsque requis.
- */
 export function resolveCoords(
   rawLat: unknown,
   rawLng: unknown,
@@ -224,7 +219,7 @@ export function resolveCoords(
 }
 
 /**
- * Recherche synchrone dans l'annuaire embarqué des villes francophones.
+ * Recherche synchrone dans l'annuaire embarqué (correspondance exacte ou "Ville + Code postal").
  */
 export function lookupCityCoords(city?: string | null): { city: string; lat: number; lng: number } | null {
   if (!city || !city.trim()) return null;
@@ -235,20 +230,17 @@ export function lookupCityCoords(city?: string | null): { city: string; lat: num
   if (exact) return exact;
 
   for (const [key, entry] of CITY_MAP.entries()) {
-    if (normalized.startsWith(`${key} `) || key.startsWith(`${normalized} `)) {
+    if (normalized.startsWith(`${key} `)) {
       return entry;
     }
   }
   return null;
 }
 
-/**
- * Retourne la ville connue la plus proche dans un rayon maximal (repli hors-ligne du géocodage inverse).
- */
 export function nearestKnownCity(
   lat: number,
   lng: number,
-  maxKm = 30
+  maxKm = 25
 ): { city: string; lat: number; lng: number; distanceKm: number } | null {
   if (!isValidGeoPoint(lat, lng)) return null;
   let best: { city: string; lat: number; lng: number; distanceKm: number } | null = null;
@@ -261,8 +253,22 @@ export function nearestKnownCity(
   return best;
 }
 
+async function fetchJsonWithTimeout<T>(url: string, ms = 2800): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * Géocode une ville : utilise le dictionnaire embarqué puis l'API officielle française.
+ * Géocode une ville dans le monde (dictionnaire, api-adresse France, puis Nominatim OSM).
  */
 export async function geocodeCity(
   city?: string | null
@@ -271,70 +277,163 @@ export async function geocodeCity(
   if (local) return local;
   if (!city || !city.trim()) return null;
 
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
-    const res = await fetch(
-      `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(city.trim())}&type=municipality&limit=1`,
-      { signal: controller.signal }
-    );
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      features?: Array<{
-        geometry?: { coordinates?: [number, number] };
-        properties?: { city?: string; label?: string };
-      }>;
-    };
-    const first = data.features?.[0];
-    const coords = first?.geometry?.coordinates;
-    if (!coords || coords.length < 2) return null;
-    const [lng, lat] = coords;
-    if (!isValidGeoPoint(lat, lng)) return null;
-    return {
-      city: first.properties?.city || first.properties?.label || city.trim(),
-      lat,
-      lng,
-    };
-  } catch {
-    return null;
+  const queryText = city.trim();
+
+  // 1. API officielle française (rapide et précise pour toutes les communes + quartiers en France)
+  const frData = await fetchJsonWithTimeout<{
+    features?: Array<{
+      geometry?: { coordinates?: [number, number] };
+      properties?: { city?: string; municipality?: string; label?: string };
+    }>;
+  }>(
+    `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(queryText)}&type=municipality&limit=1`
+  );
+  const frFirst = frData?.features?.[0];
+  if (frFirst?.geometry?.coordinates && frFirst.geometry.coordinates.length >= 2) {
+    const [lng, lat] = frFirst.geometry.coordinates;
+    if (isValidGeoPoint(lat, lng)) {
+      return {
+        city: frFirst.properties?.city || frFirst.properties?.municipality || frFirst.properties?.label || queryText,
+        lat,
+        lng,
+      };
+    }
   }
+
+  // 2. Nominatim OpenStreetMap (international : Afrique, Europe, Amérique, etc. + quartiers)
+  const osmData = await fetchJsonWithTimeout<
+    Array<{
+      lat?: string;
+      lon?: string;
+      name?: string;
+      address?: {
+        city?: string;
+        town?: string;
+        village?: string;
+        municipality?: string;
+        suburb?: string;
+        neighbourhood?: string;
+      };
+    }>
+  >(
+    `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(queryText)}&addressdetails=1&limit=1&accept-language=fr`
+  );
+  const osmFirst = osmData?.[0];
+  if (osmFirst?.lat && osmFirst?.lon) {
+    const lat = Number(osmFirst.lat);
+    const lng = Number(osmFirst.lon);
+    if (isValidGeoPoint(lat, lng)) {
+      const addr = osmFirst.address;
+      const cityName =
+        addr?.city || addr?.town || addr?.village || addr?.municipality || osmFirst.name || queryText;
+      const district = addr?.neighbourhood || addr?.suburb || "";
+      return {
+        city: formatCityDistrict(cityName, district),
+        lat,
+        lng,
+      };
+    }
+  }
+
+  return null;
 }
 
 /**
- * Résout le nom réel de la ville à partir de coordonnées GPS (jamais "Paris" simulé).
+ * Résout le nom réel de la ville + quartier à partir des coordonnées GPS (dans le monde entier).
+ * Retourne `null` si indisponible (ne simule jamais "Paris").
  */
 export async function reverseGeocodeCoords(
   lat: number,
   lng: number
-): Promise<{ city: string; lat: number; lng: number } | null> {
+): Promise<{ city: string; district: string; label: string; lat: number; lng: number } | null> {
   if (!isValidGeoPoint(lat, lng)) return null;
 
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
-    const res = await fetch(
-      `https://api-adresse.data.gouv.fr/reverse/?lon=${encodeURIComponent(lng)}&lat=${encodeURIComponent(lat)}`,
-      { signal: controller.signal }
-    );
-    clearTimeout(timer);
-    if (res.ok) {
-      const data = (await res.json()) as {
-        features?: Array<{
-          properties?: { city?: string; municipality?: string; label?: string };
-        }>;
+  // 1. Nominatim OSM en priorité pour obtenir à la fois Ville ET Quartier/Sous-quartier partout dans le monde
+  const osm = await fetchJsonWithTimeout<{
+    name?: string;
+    address?: {
+      neighbourhood?: string;
+      quarter?: string;
+      suburb?: string;
+      city_district?: string;
+      borough?: string;
+      city?: string;
+      town?: string;
+      village?: string;
+      municipality?: string;
+      county?: string;
+      state?: string;
+    };
+  }>(
+    `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=16&addressdetails=1&accept-language=fr`
+  );
+
+  if (osm?.address) {
+    const a = osm.address;
+    const cityName = (
+      a.city ||
+      a.town ||
+      a.village ||
+      a.municipality ||
+      a.county ||
+      a.state ||
+      ""
+    ).trim();
+    const districtName = (
+      a.neighbourhood ||
+      a.quarter ||
+      a.suburb ||
+      a.city_district ||
+      a.borough ||
+      ""
+    ).trim();
+    if (cityName || districtName) {
+      const resolvedCity = cityName || districtName;
+      return {
+        city: resolvedCity,
+        district: districtName,
+        label: formatCityDistrict(resolvedCity, districtName),
+        lat,
+        lng,
       };
-      const props = data.features?.[0]?.properties;
-      const cityName = props?.city || props?.municipality || props?.label;
-      if (cityName && cityName.trim()) {
-        return { city: cityName.trim(), lat, lng };
-      }
     }
-  } catch {
-    // Repli sur l'annuaire local si l'API est inaccessible
   }
 
-  const near = nearestKnownCity(lat, lng, 35);
-  if (near) return { city: near.city, lat, lng };
+  // 2. Repli API adresse France (pour les communes/quartiers/lieux-dits français)
+  const fr = await fetchJsonWithTimeout<{
+    features?: Array<{
+      properties?: {
+        city?: string;
+        municipality?: string;
+        district?: string;
+        locality?: string;
+        label?: string;
+      };
+    }>;
+  }>(
+    `https://api-adresse.data.gouv.fr/reverse/?lon=${encodeURIComponent(lng)}&lat=${encodeURIComponent(lat)}`
+  );
+  const props = fr?.features?.[0]?.properties;
+  if (props) {
+    const cityName = (props.city || props.municipality || "").trim();
+    const districtName = (props.locality || props.district || "").trim();
+    if (cityName || districtName) {
+      const resolvedCity = cityName || districtName;
+      return {
+        city: resolvedCity,
+        district: districtName,
+        label: formatCityDistrict(resolvedCity, districtName),
+        lat,
+        lng,
+      };
+    }
+  }
+
+  // 3. Repli annuaire local si proche (<= 25 km), sans jamais forcer Paris à distance
+  const near = nearestKnownCity(lat, lng, 25);
+  if (near) {
+    return { city: near.city, district: "", label: near.city, lat, lng };
+  }
+
   return null;
 }

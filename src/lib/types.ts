@@ -10,6 +10,8 @@ export type MeUser = {
   city: string | null;
   lat: number | null;
   lng: number | null;
+  geoUpdatedAt?: string | null;
+  geoSource?: "gps" | "city" | "unset";
   emailVerified: boolean;
   phoneVerified: boolean;
   createdAt: string;
@@ -57,7 +59,7 @@ export type ArtisanListItem = {
   city: string | null;
   lat: number | null;
   lng: number | null;
-  distanceKm: number;
+  distanceKm: number | null;
   rating: number;
   reviewCount: number;
   completedJobs: number;

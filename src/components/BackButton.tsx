@@ -33,7 +33,7 @@ export function BackButton({
       type="button"
       onClick={handleBack}
       aria-label={label}
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-slate-700 shadow-xs transition-transform duration-150 hover:bg-slate-50 active:scale-95"
+      className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-slate-700 shadow-xs hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm"
     >
       <ArrowLeft size={19} aria-hidden="true" />
     </button>

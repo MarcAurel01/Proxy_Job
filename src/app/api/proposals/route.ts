@@ -22,11 +22,17 @@ export async function GET() {
   const offerMap = new Map(offerRows.map((o) => [o.id, o]));
 
   const clientIds = [...new Set(offerRows.map((o) => o.clientId))];
-  const clientRows = clientIds.length ? await db.select().from(users).where(inArray(users.id, clientIds)) : [];
-  const clientMap = new Map(clientRows.map((c) => [c.id, c.name]));
+  const clientRows = clientIds.length
+    ? await db
+        .select({ id: users.id, name: users.name, proxyjobId: users.proxyjobId })
+        .from(users)
+        .where(inArray(users.id, clientIds))
+    : [];
+  const clientMap = new Map(clientRows.map((c) => [c.id, c]));
 
   const list = rows.map((p) => {
     const offer = offerMap.get(p.offerId);
+    const client = offer ? clientMap.get(offer.clientId) : undefined;
     return {
       id: p.id,
       offerId: p.offerId,
@@ -38,7 +44,8 @@ export async function GET() {
       price: p.price,
       message: p.message,
       status: p.status,
-      clientName: offer ? clientMap.get(offer.clientId) ?? "Client" : "Client",
+      clientProxyjobId: client?.proxyjobId ?? "",
+      clientName: offer ? client?.name ?? "Client" : "Client",
       createdAt: p.createdAt.toISOString(),
     };
   });

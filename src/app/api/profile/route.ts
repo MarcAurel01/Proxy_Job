@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
   const { action } = body ?? {};
 
   if (action === "portfolio" && (await hasSpace(user.id, "artisan"))) {
-    const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) || "Réalisation" : "Réalisation";
+    const title = sanitizeText(body.title, 120) || "Réalisation";
     const beforeCheck = validateImageUrl(body.beforeUrl);
     if (!beforeCheck.ok) {
       return Response.json({ error: `Photo avant : ${beforeCheck.error}` }, { status: 400 });
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
         title,
         beforeUrl: beforeCheck.value,
         afterUrl: afterCheck.value,
-        description: typeof body.description === "string" ? body.description.slice(0, 1000) : "",
+        description: sanitizeText(body.description, 1000),
       })
       .returning();
     return Response.json({ item });

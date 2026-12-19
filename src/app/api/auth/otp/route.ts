@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { issueOtp, type OtpChannel } from "@/lib/otp";
+import { issueOtp, revokeOtp, type OtpChannel } from "@/lib/otp";
 import { dispatchOtp } from "@/lib/otp-provider";
 
 export const dynamic = "force-dynamic";
@@ -49,14 +49,13 @@ export async function POST(req: NextRequest) {
   const contact = channel === "email" ? me.email : me.phone;
   const sent = await dispatchOtp(channel, contact, issued.code);
   if (!sent.ok) {
+    await revokeOtp(issued.id).catch(() => {});
     return Response.json({ error: sent.error }, { status: 503 });
   }
 
-  // 3. Réponse : jamais le code en production.
-  const isProd = process.env.NODE_ENV === "production";
+  // 3. Réponse : ne jamais exposer le code OTP dans la réponse HTTP.
   return Response.json({
     ok: true,
     sentTo: contact,
-    ...(isProd ? {} : { code: issued.code }),
   });
 }

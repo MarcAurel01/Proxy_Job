@@ -3,15 +3,18 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { firestore } from "@/lib/firebase";
+import { safeImageSrc } from "@/lib/validation";
 import { SessionProvider, useSession } from "@/components/AppShell";
 import { BackButton } from "@/components/BackButton";
 import { OfferLifecycleStepper, getLifecycleBadgeMeta } from "@/components/OfferLifecycleStepper";
 import { PresenceBadge } from "@/components/PresenceBadge";
-import { Avatar, Badge, Empty, SkeletonList, Spinner } from "@/components/ui";
+import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
+import { Avatar, Badge, Empty, SkeletonList } from "@/components/ui";
 import { Lightbox } from "@/components/Lightbox";
 import { api, peekApi } from "@/lib/api-client";
+import { normalizeProxyjobIdSearch } from "@/lib/proxyjob-id";
 import type { ChatMessage, Conversation, OfferItem } from "@/lib/types";
 import { fileToDataUrl } from "@/lib/image";
 import {
@@ -23,6 +26,7 @@ import {
   CheckCheck,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Clock,
   ImageIcon,
   Loader2,
@@ -35,7 +39,7 @@ import {
   X,
 } from "lucide-react";
 
-type Peer = { id: string; name: string; avatar?: string | null };
+type Peer = { id: string; proxyjob_id?: string; name: string; avatar?: string | null; isArtisan?: boolean };
 
 function formatDayLabel(iso: string): string {
   const d = new Date(iso);
@@ -64,10 +68,31 @@ function formatConvDate(iso: string): string {
   return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
 }
 
+function MessagerieSkeleton() {
+  return (
+    <div role="status" aria-label="Chargement de la messagerie" className="min-h-dvh bg-[var(--surface-canvas)]">
+      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6">
+          <div className="pj-skeleton h-9 w-40 rounded-2xl" />
+          <div className="pj-skeleton h-11 w-11 rounded-2xl" />
+        </div>
+      </header>
+      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 px-3 pt-4 sm:px-6 md:grid-cols-12">
+        <div className="md:col-span-4">
+          <SkeletonList count={3} />
+        </div>
+        <div className="hidden md:col-span-8 md:block">
+          <div className="pj-skeleton h-[calc(100dvh-7.5rem)] rounded-3xl" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function MessageriePage() {
   return (
     <SessionProvider>
-      <Suspense fallback={<Spinner />}>
+      <Suspense fallback={<MessagerieSkeleton />}>
         <Messenger />
       </Suspense>
     </SessionProvider>
@@ -86,6 +111,7 @@ function Messenger() {
   const [thread, setThread] = useState<ChatMessage[]>([]);
   const [other, setOther] = useState<Peer | null>(null);
   const [missions, setMissions] = useState<OfferItem[]>([]);
+  const [missionsError, setMissionsError] = useState("");
   const [selectedMissionId, setSelectedMissionId] = useState<string | null>(null);
   const [missionPanelOpen, setMissionPanelOpen] = useState(true);
   const [text, setText] = useState("");
@@ -95,66 +121,99 @@ function Messenger() {
   const [msgError, setMsgError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(() => !(!withId && initConv));
+  const [loadingThread, setLoadingThread] = useState(() => Boolean(withId));
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const convReqRef = useRef(0);
+  const threadReqRef = useRef(0);
+  const nearBottomRef = useRef(true);
 
   useEffect(() => {
-    if (!sessionLoading && !me) {
-      router.replace("/auth");
+    if (!sessionLoading && (!me || me.emailVerificationRequired)) {
+      router.replace(me?.emailVerificationRequired ? "/auth?verify=1" : "/auth");
     }
   }, [sessionLoading, me, router]);
 
   const loadConversations = useCallback(async () => {
+    const reqId = ++convReqRef.current;
     try {
       const res = await api<{ conversations: Conversation[] }>("/api/messages");
+      if (convReqRef.current !== reqId) return;
       setConversations(res.conversations);
     } catch (e) {
+      if (convReqRef.current !== reqId) return;
       setLoadError((e as Error).message || "Impossible de charger vos messages.");
     } finally {
-      setLoading(false);
+      if (convReqRef.current === reqId) setLoading(false);
     }
   }, []);
 
   const loadThread = useCallback(async (id: string) => {
+    const reqId = ++threadReqRef.current;
     try {
       const [msgRes, missionRes] = await Promise.all([
         api<{ thread: ChatMessage[]; other: Peer | null }>(
           `/api/messages?with=${encodeURIComponent(id)}`
         ),
-        api<{ missions: OfferItem[] }>(`/api/missions?with=${encodeURIComponent(id)}`).catch(() => ({
-          missions: [],
-        })),
+        api<{ missions: OfferItem[] }>(`/api/missions?with=${encodeURIComponent(id)}`)
+          .then((r) => ({ missions: r.missions, err: "" }))
+          .catch((err: Error) => ({
+            missions: [] as OfferItem[],
+            err: err.message || "Impossible de charger le suivi des prestations.",
+          })),
       ]);
+      if (threadReqRef.current !== reqId) return;
       setThread(msgRes.thread);
       setOther(msgRes.other);
       setMissions(missionRes.missions);
+      setMissionsError(missionRes.err);
     } catch (e) {
+      if (threadReqRef.current !== reqId) return;
       setLoadError((e as Error).message || "Impossible de charger cette conversation.");
     } finally {
-      setLoading(false);
+      if (threadReqRef.current === reqId) {
+        setLoading(false);
+        setLoadingThread(false);
+      }
     }
   }, []);
 
   const myUid = me?.user?.id;
+  const emailVerificationPending = Boolean(me?.emailVerificationRequired);
+  const withIdRef = useRef<string | null>(withId);
   useEffect(() => {
-    if (sessionLoading || !myUid) return;
+    withIdRef.current = withId;
+  }, [withId]);
+
+  useEffect(() => {
+    if (sessionLoading || !myUid || emailVerificationPending) return;
     setLoadError("");
+    setMissionsError("");
     loadConversations();
     if (withId) {
-      loadThread(withId).then(() => void refresh());
-    } else {
+      setThread([]);
+      setOther(null);
       setMissions([]);
       setSelectedMissionId(null);
+      setLoadingThread(true);
+      nearBottomRef.current = true;
+      loadThread(withId).then(() => void refresh());
+    } else {
+      setThread([]);
+      setOther(null);
+      setMissions([]);
+      setSelectedMissionId(null);
+      setLoadingThread(false);
     }
-  }, [sessionLoading, myUid, withId, loadThread, loadConversations, refresh]);
+  }, [sessionLoading, myUid, emailVerificationPending, withId, loadThread, loadConversations, refresh]);
 
   // Abonnements temps réel Firestore (messages reçus/envoyés + évolution des missions)
   useEffect(() => {
-    if (!myUid) return;
+    if (!myUid || emailVerificationPending) return;
     let initialRecv = true;
     let initialSent = true;
     let initialOfferClient = true;
@@ -162,14 +221,24 @@ function Messenger() {
 
     const onUpdate = () => {
       void loadConversations();
-      if (withId) {
-        void loadThread(withId);
+      const activePeerId = withIdRef.current;
+      if (activePeerId) {
+        void loadThread(activePeerId);
         void refresh();
       }
     };
 
+    const onSnapError = () => {
+      setLoadError((prev) => prev || "Synchronisation temps réel interrompue. Utilisez « Réessayer ».");
+    };
+
     const u1 = onSnapshot(
-      query(collection(firestore, "messages"), where("receiverId", "==", myUid)),
+      query(
+        collection(firestore, "messages"),
+        where("receiverId", "==", myUid),
+        orderBy("createdAt", "desc"),
+        limit(20)
+      ),
       () => {
         if (initialRecv) {
           initialRecv = false;
@@ -177,10 +246,15 @@ function Messenger() {
         }
         onUpdate();
       },
-      () => {}
+      onSnapError
     );
     const u2 = onSnapshot(
-      query(collection(firestore, "messages"), where("senderId", "==", myUid)),
+      query(
+        collection(firestore, "messages"),
+        where("senderId", "==", myUid),
+        orderBy("createdAt", "desc"),
+        limit(20)
+      ),
       () => {
         if (initialSent) {
           initialSent = false;
@@ -188,7 +262,7 @@ function Messenger() {
         }
         onUpdate();
       },
-      () => {}
+      onSnapError
     );
     const u3 = onSnapshot(
       query(collection(firestore, "offers"), where("clientId", "==", myUid)),
@@ -197,9 +271,10 @@ function Messenger() {
           initialOfferClient = false;
           return;
         }
-        if (withId) void loadThread(withId);
+        const activePeerId = withIdRef.current;
+        if (activePeerId) void loadThread(activePeerId);
       },
-      () => {}
+      onSnapError
     );
     const u4 = onSnapshot(
       query(collection(firestore, "offers"), where("acceptedArtisanId", "==", myUid)),
@@ -208,9 +283,10 @@ function Messenger() {
           initialOfferArtisan = false;
           return;
         }
-        if (withId) void loadThread(withId);
+        const activePeerId = withIdRef.current;
+        if (activePeerId) void loadThread(activePeerId);
       },
-      () => {}
+      onSnapError
     );
     return () => {
       u1();
@@ -218,10 +294,12 @@ function Messenger() {
       u3();
       u4();
     };
-  }, [myUid, withId, loadConversations, loadThread, refresh]);
+  }, [myUid, emailVerificationPending, loadConversations, loadThread, refresh]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (nearBottomRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
   }, [thread.length, withId]);
 
   const activeMission = useMemo(() => {
@@ -240,10 +318,13 @@ function Messenger() {
   const filteredConversations = useMemo(() => {
     const q = convSearch.trim().toLowerCase();
     if (!q) return conversations;
+    const qId = normalizeProxyjobIdSearch(convSearch);
     return conversations.filter(
       (c) =>
         c.otherName.toLowerCase().includes(q) ||
-        c.lastContent.toLowerCase().includes(q)
+        c.lastContent.toLowerCase().includes(q) ||
+        (c.otherProxyjobId ?? "").toLowerCase().includes(q) ||
+        Boolean(qId && c.otherProxyjobId === qId)
     );
   }, [conversations, convSearch]);
 
@@ -274,8 +355,8 @@ function Messenger() {
     return ["Merci pour cette prestation !", "Au plaisir de retravailler ensemble."];
   }, [activeMission, myUid]);
 
-  if (sessionLoading && !me) return <Spinner />;
-  if (!me) return null;
+  if (sessionLoading && !me) return <MessagerieSkeleton />;
+  if (!me || me.emailVerificationRequired) return null;
 
   const fallbackHome = me.spaces.includes("client") ? "/client" : "/artisan";
 
@@ -283,6 +364,7 @@ function Messenger() {
     const bodyText = overrideText ?? text;
     if (sending || (!bodyText.trim() && !pendingImage) || !withId) return;
     setMsgError("");
+    nearBottomRef.current = true;
     setSending(true);
     const prevText = text;
     const img = pendingImage;
@@ -323,6 +405,7 @@ function Messenger() {
     const el = listRef.current;
     if (!el) return;
     const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    nearBottomRef.current = distFromBottom <= 160;
     setShowScrollBottom(distFromBottom > 160);
   }
 
@@ -351,8 +434,8 @@ function Messenger() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#F4F7FB]">
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
+    <div className="flex min-h-dvh flex-col bg-[var(--surface-canvas)]">
+      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             {withId ? (
@@ -362,9 +445,9 @@ function Messenger() {
                   aria-label="Retour aux conversations"
                   onClick={() => {
                     router.push("/messagerie");
-                    loadConversations();
+                    void loadConversations();
                   }}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50 md:hidden"
+                  className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50 md:hidden"
                 >
                   <ArrowLeft size={19} aria-hidden="true" />
                 </button>
@@ -372,22 +455,40 @@ function Messenger() {
                   <BackButton fallbackHref={fallbackHome} label="Accueil" />
                 </span>
                 {other ? (
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <Link
+                    href={
+                      other.isArtisan
+                        ? `/client/artisan?id=${encodeURIComponent(other.id)}`
+                        : `/utilisateur?id=${encodeURIComponent(other.id)}`
+                    }
+                    title={`Voir le profil de ${other.name}`}
+                    className="pj-interactive group -mx-1.5 flex min-w-0 items-center gap-2.5 rounded-2xl px-2 py-1 hover:bg-slate-100/80"
+                  >
                     <Avatar name={other.name} src={other.avatar} size="sm" />
                     <div className="min-w-0">
-                      <h1 className="truncate text-sm font-extrabold text-slate-900 sm:text-base">{other.name}</h1>
-                      <PresenceBadge userId={other.id} showLastSeen />
+                      <div className="flex items-center gap-1">
+                        <h1 className="truncate font-display text-sm font-extrabold text-slate-900 group-hover:text-client-600 sm:text-base">
+                          {other.name}
+                        </h1>
+                        <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:text-client-600" />
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <PresenceBadge userId={other.id} showLastSeen />
+                        {other.proxyjob_id && (
+                          <ProxyJobIdBadge proxyjobId={other.proxyjob_id} variant="inline" />
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  </Link>
                 ) : (
-                  <h1 className="text-lg font-extrabold text-slate-900">Messagerie</h1>
+                  <h1 className="font-display text-lg font-extrabold text-slate-900">Messagerie</h1>
                 )}
               </>
             ) : (
               <>
                 <BackButton fallbackHref={fallbackHome} />
-                <h1 className="text-lg font-extrabold text-slate-900">
-                  Messages <span className="ml-1 text-sm font-semibold text-slate-400">/ Messagerie</span>
+                <h1 className="font-display text-lg font-extrabold text-slate-900">
+                  Messages <span className="ml-1 text-sm font-semibold text-slate-500">/ Messagerie</span>
                 </h1>
               </>
             )}
@@ -398,7 +499,7 @@ function Messenger() {
               <button
                 type="button"
                 onClick={() => setMissionPanelOpen((v) => !v)}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
+                className="pj-interactive inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:-translate-y-0.5 hover:bg-slate-100"
               >
                 <Briefcase size={13} className="text-client-600" aria-hidden="true" />
                 <span className="hidden sm:inline">Suivi prestation</span>
@@ -413,7 +514,7 @@ function Messenger() {
               href="/securite"
               title="Conseils de sécurité ProxyJob"
               aria-label="Conseils de sécurité ProxyJob"
-              className="flex h-10 w-10 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+              className="pj-interactive flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100"
             >
               <ShieldCheck size={17} aria-hidden="true" />
             </Link>
@@ -432,10 +533,14 @@ function Messenger() {
               type="button"
               onClick={() => {
                 setLoadError("");
-                loadConversations();
-                if (withId) loadThread(withId);
+                setLoading(true);
+                void loadConversations();
+                if (withId) {
+                  setLoadingThread(true);
+                  void loadThread(withId);
+                }
               }}
-              className="min-h-10 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200"
+              className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
             >
               Réessayer
             </button>
@@ -446,22 +551,22 @@ function Messenger() {
         <section className={`${withId ? "hidden md:flex" : "flex"} flex-col gap-2.5 md:col-span-4 lg:col-span-4`}>
           {conversations.length > 0 && (
             <div className="relative">
-              <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
               <input
                 aria-label="Rechercher une conversation"
-                placeholder="Rechercher un échange…"
+                placeholder="Rechercher un échange ou un ID (PJ-…)"
                 value={convSearch}
                 onChange={(e) => setConvSearch(e.target.value)}
-                className="min-h-11 w-full rounded-2xl border border-slate-200/80 bg-white pl-9 pr-9 text-base text-slate-900 shadow-2xs outline-none focus:border-client-500 sm:text-sm"
+                className="min-h-11 w-full rounded-2xl border border-slate-200/80 bg-white pl-9 pr-12 text-base text-slate-900 shadow-2xs outline-none transition-[border-color,box-shadow] duration-200 ease-in-out focus:border-client-500 focus:ring-4 focus:ring-client-100/70 sm:text-sm"
               />
               {convSearch && (
                 <button
                   type="button"
                   aria-label="Effacer la recherche"
                   onClick={() => setConvSearch("")}
-                  className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:text-slate-600"
+                  className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-slate-600 hover:text-slate-900"
                 >
-                  <X size={14} />
+                  <X size={15} />
                 </button>
               )}
             </div>
@@ -469,6 +574,13 @@ function Messenger() {
 
           {loading ? (
             <SkeletonList count={3} />
+          ) : loadError && conversations.length === 0 ? (
+            <Empty
+              icon={MessageCircle}
+              tone="client"
+              title="Chargement interrompu"
+              text="Appuyez sur Réessayer ci-dessus pour charger vos messages."
+            />
           ) : conversations.length === 0 ? (
             <Empty
               icon={MessageCircle}
@@ -488,20 +600,25 @@ function Messenger() {
                   <Link
                     key={c.otherId}
                     href={`/messagerie?with=${encodeURIComponent(c.otherId)}`}
-                    className={`flex items-center gap-3 rounded-3xl border p-3.5 shadow-2xs transition-all active:scale-[0.98] ${
+                    className={`pj-interactive flex items-center gap-3 rounded-3xl border p-3.5 ${
                       active
-                        ? "border-client-400 bg-white ring-2 ring-client-100"
-                        : "border-slate-200/80 bg-white hover:border-slate-300"
+                        ? "border-client-400 bg-white shadow-sm ring-2 ring-client-200/75"
+                        : "border-slate-200/80 bg-white shadow-2xs hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm"
                     }`}
                   >
                     <Avatar name={c.otherName} src={c.otherAvatar} size="md" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                           <p className="truncate text-sm font-extrabold text-slate-900">{c.otherName}</p>
                           <PresenceBadge userId={c.otherId} />
+                          {c.otherProxyjobId && (
+                            <span className="font-mono text-[10px] font-bold text-slate-500">
+                              {c.otherProxyjobId}
+                            </span>
+                          )}
                         </div>
-                        <p className="shrink-0 text-[11px] font-medium text-slate-400">
+                        <p className="shrink-0 text-[11px] font-medium text-slate-500">
                           {formatConvDate(c.lastAt)}
                         </p>
                       </div>
@@ -524,7 +641,7 @@ function Messenger() {
         {/* Colonne droite : Fil de discussion dynamique + Cycle de vie prestation */}
         <section className={`${withId ? "block" : "hidden md:block"} md:col-span-8`}>
           {withId ? (
-            <div className="soft-card relative flex h-[calc(100dvh-6.2rem)] flex-col overflow-hidden p-0 sm:h-[calc(100dvh-7.2rem)]">
+            <div className="soft-card relative flex h-[calc(100dvh-5.5rem)] flex-col overflow-hidden p-0 sm:h-[calc(100dvh-6.25rem)]">
               {/* Bandeau Suivi Cycle de vie de prestation intégré à la discussion */}
               {activeMission && missionPanelOpen && (
                 <div className="animate-pj-slide border-b border-slate-100 bg-white/95 p-3 sm:p-4">
@@ -545,11 +662,11 @@ function Messenger() {
                       </div>
                     </div>
                     {missions.length > 1 && (
-                      <select
+                        <select
                         aria-label="Choisir la prestation liée"
                         value={activeMission.id}
                         onChange={(e) => setSelectedMissionId(e.target.value)}
-                        className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700"
+                        className="min-h-11 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base font-bold text-slate-700 outline-none focus:border-client-500 sm:text-xs"
                       >
                         {missions.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -573,13 +690,29 @@ function Messenger() {
                 </div>
               )}
 
+              {missionsError && (
+                <div role="status" className="border-b border-amber-200 bg-amber-50/90 px-4 py-2 text-xs font-semibold text-amber-800">
+                  {missionsError}
+                </div>
+              )}
+
               {/* Zone des messages */}
               <div
                 ref={listRef}
                 onScroll={handleThreadScroll}
-                className="flex-1 space-y-2 overflow-y-auto bg-[#F8FAFC]/70 px-3.5 py-4 sm:px-5"
+                className="flex-1 space-y-2 overflow-y-auto bg-[var(--surface-canvas)]/70 px-3.5 py-4 sm:px-5"
               >
-                {thread.length === 0 && (
+                {loadingThread && thread.length === 0 ? (
+                  <SkeletonList count={4} />
+                ) : loadError && thread.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-700">
+                      <AlertTriangle size={22} aria-hidden="true" />
+                    </span>
+                    <p className="text-sm font-bold text-slate-700">Discussion momentanément indisponible</p>
+                    <p className="max-w-xs text-xs text-slate-500">Appuyez sur Réessayer ci-dessus pour recharger les messages.</p>
+                  </div>
+                ) : thread.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center">
                     <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-client-50 text-client-600">
                       <MessageCircle size={22} aria-hidden="true" />
@@ -587,11 +720,11 @@ function Messenger() {
                     <p className="text-sm font-bold text-slate-700">
                       Démarrez la discussion avec {other?.name ?? "cet utilisateur"}
                     </p>
-                    <p className="max-w-xs text-xs text-slate-400">
+                    <p className="max-w-xs text-xs text-slate-500">
                       Conservez vos échanges et photos ici pour sécuriser chaque étape de la prestation.
                     </p>
                   </div>
-                )}
+                ) : null}
 
                 {thread.map((m, idx) => {
                   const prev = idx > 0 ? thread[idx - 1] : null;
@@ -610,7 +743,7 @@ function Messenger() {
                     <div key={m.id}>
                       {showDay && (
                         <div className="my-3 flex justify-center">
-                          <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-slate-400 shadow-2xs ring-1 ring-slate-200/70">
+                          <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-slate-500 shadow-2xs ring-1 ring-slate-200/70">
                             {dayLabel}
                           </span>
                         </div>
@@ -631,15 +764,15 @@ function Messenger() {
                                 : "rounded-bl-sm border border-slate-200/70 bg-white text-slate-800"
                             }`}
                           >
-                            {m.imageUrl && (
+                            {safeImageSrc(m.imageUrl) && (
                               <button
                                 type="button"
                                 aria-label="Agrandir la photo"
-                                onClick={() => setPreview({ src: m.imageUrl as string, alt: "Photo de la conversation" })}
+                                onClick={() => setPreview({ src: safeImageSrc(m.imageUrl), alt: "Photo de la conversation" })}
                                 className="mb-1.5 block aspect-video w-60 max-w-full overflow-hidden rounded-xl bg-black/10"
                               >
                                 <img
-                                  src={m.imageUrl}
+                                  src={safeImageSrc(m.imageUrl)}
                                   alt="Photo envoyée"
                                   loading="lazy"
                                   className="h-full w-full object-cover transition-transform active:scale-[0.98]"
@@ -651,7 +784,7 @@ function Messenger() {
                             )}
                             <div
                               className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-                                mine ? "text-client-100" : "text-slate-400"
+                                mine ? "text-client-100" : "text-slate-500"
                               }`}
                             >
                               <span>
@@ -682,7 +815,7 @@ function Messenger() {
                   type="button"
                   aria-label="Descendre aux derniers messages"
                   onClick={() => bottomRef.current?.scrollIntoView({ behavior: "smooth" })}
-                  className="animate-pj-fade absolute bottom-28 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-client-600 shadow-md transition-transform active:scale-90"
+                  className="pj-btn animate-pj-fade absolute bottom-24 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/80 bg-white text-client-600 shadow-md sm:bottom-28"
                 >
                   <ArrowDown size={17} aria-hidden="true" />
                 </button>
@@ -697,7 +830,7 @@ function Messenger() {
                       type="button"
                       onClick={() => send(qr)}
                       disabled={sending}
-                      className="shrink-0 rounded-full border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-client-300 hover:bg-client-50 hover:text-client-700 active:scale-95"
+                      className="pj-interactive shrink-0 rounded-full border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:-translate-y-0.5 hover:border-client-300 hover:bg-client-50 hover:text-client-700"
                     >
                       {qr}
                     </button>
@@ -706,7 +839,7 @@ function Messenger() {
               )}
 
               {msgError && (
-                <p role="alert" className="mx-3.5 mt-2 rounded-2xl bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-600">
+                <p role="alert" className="mx-3.5 mt-2 rounded-2xl bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700">
                   {msgError}
                 </p>
               )}
@@ -719,7 +852,7 @@ function Messenger() {
                     type="button"
                     aria-label="Retirer la photo"
                     onClick={() => setPendingImage("")}
-                    className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200"
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-200"
                   >
                     <X size={16} aria-hidden="true" />
                   </button>
@@ -727,24 +860,28 @@ function Messenger() {
               )}
 
               {/* Barre de saisie dynamique */}
-              <div className="flex items-end gap-2 border-t border-slate-100 bg-white px-3.5 py-2.5">
+              <div className="flex items-end gap-2 border-t border-slate-100 bg-white px-3.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2.5">
                 <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={attachImage} />
                 <button
                   type="button"
                   onClick={() => fileRef.current?.click()}
                   disabled={uploading || sending}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition-transform active:scale-90 hover:bg-slate-100 disabled:opacity-60"
+                  className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-slate-50 text-slate-600 hover:bg-slate-100 disabled:opacity-60"
                   aria-label="Joindre une photo"
                 >
                   {uploading ? <Loader2 size={17} aria-hidden="true" className="animate-spin" /> : <ImageIcon size={17} aria-hidden="true" />}
                 </button>
                 <textarea
                   rows={1}
+                  maxLength={2000}
                   aria-label="Message à envoyer"
-                  className="max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-base text-slate-900 outline-none transition focus:border-client-500 focus:bg-white sm:text-sm"
+                  className="max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-slate-200/80 bg-slate-50/75 px-4 py-2.5 text-base text-slate-900 outline-none transition-[border-color,background-color,box-shadow] duration-200 ease-in-out focus:border-client-500 focus:bg-white focus:ring-4 focus:ring-client-100/70 sm:text-sm"
                   placeholder="Écrivez votre message… (Entrée pour envoyer)"
                   value={text}
-                  onChange={(e) => setText(e.target.value)}
+                  onChange={(e) => {
+                    setText(e.target.value);
+                    if (msgError) setMsgError("");
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
@@ -757,7 +894,7 @@ function Messenger() {
                   aria-label="Envoyer le message"
                   onClick={() => send()}
                   disabled={sending || (!text.trim() && !pendingImage)}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-client-600 text-white shadow-sm transition-transform active:scale-90 disabled:opacity-50"
+                  className="pj-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-client-600 text-white shadow-sm hover:bg-client-700 disabled:opacity-50"
                 >
                   {sending ? <Loader2 size={17} aria-hidden="true" className="animate-spin" /> : <Send size={17} aria-hidden="true" />}
                 </button>

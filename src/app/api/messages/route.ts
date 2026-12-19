@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 import { db } from "@/db";
-import { users, messages } from "@/db/schema";
+import { users, artisanProfiles, messages } from "@/db/schema";
 import { eq, and, or, inArray } from "drizzle-orm";
-import { getSessionUser, publicUser } from "@/lib/auth";
-import { isValidUuid, validateImageUrl } from "@/lib/validation";
+import { getSessionUser } from "@/lib/auth";
+import { isValidUuid, sanitizeText, validateImageUrl } from "@/lib/validation";
 import type { Conversation } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +16,9 @@ export async function GET(req: NextRequest) {
   const withId = url.searchParams.get("with");
 
   if (withId) {
+    if (!isValidUuid(withId)) {
+      return Response.json({ error: "Identifiant d'interlocuteur invalide." }, { status: 400 });
+    }
     await db
       .update(messages)
       .set({ read: true })
@@ -30,10 +33,33 @@ export async function GET(req: NextRequest) {
         )
       )
       .orderBy(messages.createdAt);
-    const other = (
-      await db.select().from(users).where(eq(users.id, withId)).limit(1)
-    )[0];
-    return Response.json({ thread, other: other ? publicUser(other) : null });
+    const [otherRow, artRow] = await Promise.all([
+      db
+        .select({
+          id: users.id,
+          proxyjob_id: users.proxyjobId,
+          name: users.name,
+          avatar: users.avatar,
+        })
+        .from(users)
+        .where(eq(users.id, withId))
+        .limit(1),
+      db
+        .select({ id: artisanProfiles.id })
+        .from(artisanProfiles)
+        .where(eq(artisanProfiles.userId, withId))
+        .limit(1),
+    ]);
+    const other = otherRow[0]
+      ? {
+          id: otherRow[0].id,
+          proxyjob_id: otherRow[0].proxyjob_id,
+          name: otherRow[0].name,
+          avatar: otherRow[0].avatar,
+          isArtisan: Boolean(artRow[0]),
+        }
+      : null;
+    return Response.json({ thread, other });
   }
 
   const all = await db
@@ -43,7 +69,12 @@ export async function GET(req: NextRequest) {
     .orderBy(messages.createdAt);
 
   const otherIds = [...new Set(all.map((m) => (m.senderId === me.id ? m.receiverId : m.senderId)))];
-  const others = otherIds.length ? await db.select().from(users).where(inArray(users.id, otherIds)) : [];
+  const others = otherIds.length
+    ? await db
+        .select({ id: users.id, name: users.name, avatar: users.avatar })
+        .from(users)
+        .where(inArray(users.id, otherIds))
+    : [];
   const nameMap = new Map(others.map((o) => [o.id, o.name]));
   const avatarMap = new Map(others.map((o) => [o.id, o.avatar]));
 
@@ -72,7 +103,7 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => ({}));
   const to = String(body.to ?? "").trim();
-  const content = typeof body.content === "string" ? body.content.trim().slice(0, 2000) : "";
+  const content = sanitizeText(body.content, 2000);
   const imageCheck = validateImageUrl(body.imageUrl);
   if (!imageCheck.ok) {
     return Response.json({ error: imageCheck.error }, { status: 400 });

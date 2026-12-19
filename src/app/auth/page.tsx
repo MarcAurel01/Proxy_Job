@@ -1,9 +1,10 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { setToken, cacheMe, captureUrlToken } from "@/lib/api-client";
+import type { ConfirmationResult } from "firebase/auth";
+import { setToken, cacheMe, clearToken, clearCachedMe, captureUrlToken } from "@/lib/api-client";
 import { Spinner } from "@/components/ui";
 import {
   registerFirebase,
@@ -11,8 +12,16 @@ import {
   loginWithGoogleFirebase,
   completeGoogleProfileFirebase,
   resetPasswordFirebase,
+  refreshEmailVerificationStatus,
+  resendEmailVerification,
+  startPhoneLoginOtpFirebase,
+  confirmPhoneLoginOtpFirebase,
+  startPhoneVerificationFirebase,
+  confirmPhoneVerificationFirebase,
+  logoutFirebase,
+  getCurrentUserFirebase,
 } from "@/lib/firebase-service";
-import { validateContact, validatePhone } from "@/lib/validation";
+import { validateContact, validatePassword, validatePhone } from "@/lib/validation";
 import { AUTRES, CATEGORIES } from "@/lib/constants";
 import type { Space } from "@/lib/types";
 import { BackButton } from "@/components/BackButton";
@@ -24,6 +33,7 @@ import {
   Home,
   MailCheck,
   ShieldCheck,
+  Smartphone,
   Users,
   Wrench,
 } from "lucide-react";
@@ -63,7 +73,13 @@ const ROLE_CARDS = [
 
 export default function AuthPage() {
   return (
-    <Suspense fallback={<div className="flex min-h-dvh items-center justify-center bg-[#F8FAFC]"><Spinner /></div>}>
+    <Suspense
+      fallback={
+        <div role="status" aria-label="Chargement de la page de connexion" className="flex min-h-dvh items-center justify-center bg-[var(--surface-canvas)] p-6">
+          <div className="pj-skeleton h-96 w-full max-w-md rounded-3xl" />
+        </div>
+      }
+    >
       <AuthView />
     </Suspense>
   );
@@ -84,8 +100,32 @@ function AuthView() {
   const [googleLoading, setGoogleLoading] = useState(false);
 
   const [isGoogleCompletion, setIsGoogleCompletion] = useState(false);
+  const [externalAuthKind, setExternalAuthKind] = useState<"google" | "phone" | null>(null);
   const [googleEmail, setGoogleEmail] = useState("");
   const [createdContact, setCreatedContact] = useState<{ kind: "email" | "phone"; value: string } | null>(null);
+  const [requiresEmailCheck, setRequiresEmailCheck] = useState(false);
+  const [emailConfirmed, setEmailConfirmed] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [verifyMessage, setVerifyMessage] = useState("");
+  const [verifyError, setVerifyError] = useState("");
+  const [checkingVerifySession, setCheckingVerifySession] = useState(
+    () => searchParams.get("verify") === "1"
+  );
+
+  // Connexion par code SMS OTP Firebase
+  const [smsLoginOpen, setSmsLoginOpen] = useState(false);
+  const [smsPhone, setSmsPhone] = useState("");
+  const [smsCode, setSmsCode] = useState("");
+  const [smsConfirmation, setSmsConfirmation] = useState<ConfirmationResult | null>(null);
+  const [smsSentTo, setSmsSentTo] = useState("");
+  const [smsBusy, setSmsBusy] = useState(false);
+
+  // Vérification SMS optionnelle à l'étape 3 (inscription téléphone)
+  const [step3SmsChallenge, setStep3SmsChallenge] = useState<{ e164: string; verificationId: string } | null>(null);
+  const [step3SmsCode, setStep3SmsCode] = useState("");
+  const [step3SmsBusy, setStep3SmsBusy] = useState(false);
+  const [step3PhoneVerified, setStep3PhoneVerified] = useState(false);
 
   const [form, setForm] = useState({
     name: "",
@@ -104,7 +144,91 @@ function AuthView() {
     captureUrlToken();
     const m = searchParams.get("mode");
     if (m === "login" || m === "signup") setMode(m);
-  }, [searchParams]);
+    const verifyParam = searchParams.get("verify") === "1";
+    getCurrentUserFirebase()
+      .then((me) => {
+        if (me?.emailVerificationRequired) {
+          setMode("signup");
+          setIsGoogleCompletion(false);
+          if (me.user.email) {
+            setCreatedContact({ kind: "email", value: me.user.email });
+            setRequiresEmailCheck(true);
+            setEmailConfirmed(false);
+          } else {
+            setCreatedContact({ kind: "phone", value: me.user.phone || "" });
+            setRequiresEmailCheck(false);
+            setEmailConfirmed(false);
+          }
+          setRegisteredSpaces(me.spaces || ["client"]);
+          setStep(3);
+        } else if (me && (!me.spaces || me.spaces.length === 0)) {
+          setIsGoogleCompletion(true);
+          setExternalAuthKind(me.user.phone && !me.user.email ? "phone" : "google");
+          setGoogleEmail(me.user.email || me.user.phone || "");
+          setMode("signup");
+          setStep(1);
+          setForm((prev) => ({
+            ...prev,
+            name: me.user.name === "Membre ProxyJob" ? prev.name : me.user.name || prev.name,
+            contact: me.user.phone || "",
+          }));
+        } else if (verifyParam && me && !me.emailVerificationRequired) {
+          cacheMe(me);
+          const home = me.spaces.includes("client") ? "/client" : "/artisan";
+          router.replace(home);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        setCheckingVerifySession(false);
+      });
+  }, [searchParams, router]);
+
+  const checkEmailConfirmed = useCallback(async (silent = false) => {
+    if (!silent) {
+      setVerifyBusy(true);
+      setVerifyError("");
+      setVerifyMessage("");
+    }
+    try {
+      const res = await refreshEmailVerificationStatus();
+      if (res.verified) {
+        setEmailConfirmed(true);
+        setRequiresEmailCheck(false);
+        setVerifyError("");
+        setVerifyMessage("Adresse email confirmée ! Vous pouvez maintenant ouvrir votre espace.");
+        const me = await getCurrentUserFirebase().catch(() => null);
+        if (me && !me.emailVerificationRequired) {
+          cacheMe(me);
+          setRegisteredSpaces(me.spaces);
+        }
+      } else if (!silent) {
+        setVerifyError(
+          "Votre adresse email n'est pas encore confirmée. Ouvrez le lien reçu dans votre boîte mail (vérifiez vos spams) puis réessayez."
+        );
+      }
+    } catch (e) {
+      if (!silent) setVerifyError((e as Error).message);
+    } finally {
+      if (!silent) setVerifyBusy(false);
+    }
+  }, []);
+
+  // Re-vérifie automatiquement dès que l'utilisateur revient sur l'onglet après avoir cliqué dans son mail
+  useEffect(() => {
+    if (step !== 3 || !requiresEmailCheck || emailConfirmed) return;
+    const onReturn = () => {
+      if (document.visibilityState === "visible") {
+        void checkEmailConfirmed(true);
+      }
+    };
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => {
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+    };
+  }, [step, requiresEmailCheck, emailConfirmed, checkEmailConfirmed]);
 
   const goHome = (spaces: Space[]) => {
     const home = spaces.includes("client") ? "/client" : "/artisan";
@@ -112,9 +236,10 @@ function AuthView() {
   };
 
   async function submitRegister() {
+    if (loading) return;
     setError("");
-    if (!form.name.trim()) {
-      setError("Veuillez saisir votre nom complet.");
+    if (form.name.trim().length < 2) {
+      setError("Veuillez saisir votre nom complet (2 caractères minimum).");
       return;
     }
     const contactCheck = validateContact(form.contact);
@@ -122,8 +247,9 @@ function AuthView() {
       setError(contactCheck.error);
       return;
     }
-    if (!form.password || form.password.length < 6) {
-      setError("Le mot de passe doit contenir au moins 6 caractères.");
+    const pwdCheck = validatePassword(form.password);
+    if (!pwdCheck.ok) {
+      setError(pwdCheck.error);
       return;
     }
     const resolvedActivity =
@@ -148,14 +274,23 @@ function AuthView() {
         companyName: form.companyName,
       });
       setToken(res.token);
-      cacheMe({
-        user: res.user,
-        spaces: res.spaces,
-        artisanProfile: null,
-        counts: { notifications: 0, messages: 0, favorites: 0 },
-      });
+      if (!res.emailVerificationRequired) {
+        cacheMe({
+          user: res.user,
+          spaces: res.spaces,
+          artisanProfile: null,
+          counts: { notifications: 0, messages: 0, favorites: 0 },
+        });
+      } else {
+        clearCachedMe();
+      }
       setCreatedContact({ kind: contactCheck.kind, value: contactCheck.value });
       setRegisteredSpaces(res.spaces);
+      setRequiresEmailCheck(Boolean(res.emailVerificationRequired && contactCheck.kind === "email"));
+      setEmailConfirmed(!res.emailVerificationRequired);
+      setStep3PhoneVerified(contactCheck.kind === "phone" && !res.emailVerificationRequired);
+      setVerifyError("");
+      setVerifyMessage("");
       setLoading(false);
       setStep(3);
     } catch (e) {
@@ -165,6 +300,7 @@ function AuthView() {
   }
 
   async function submitGoogle() {
+    if (googleLoading || loading) return;
     setError("");
     setGoogleLoading(true);
     try {
@@ -173,6 +309,7 @@ function AuthView() {
 
       if (res.needsProfileCompletion || !res.spaces || res.spaces.length === 0) {
         setIsGoogleCompletion(true);
+        setExternalAuthKind("google");
         setGoogleEmail(res.user.email || "");
         setMode("signup");
         setStep(1);
@@ -214,9 +351,10 @@ function AuthView() {
   }
 
   async function submitGoogleCompletion() {
+    if (loading) return;
     setError("");
-    if (!form.name.trim()) {
-      setError("Le nom complet est requis.");
+    if (form.name.trim().length < 2) {
+      setError("Veuillez saisir votre nom complet (2 caractères minimum).");
       return;
     }
     let normalizedPhone = "";
@@ -273,6 +411,7 @@ function AuthView() {
   }
 
   async function submitLogin() {
+    if (loading) return;
     setError("");
     const contactCheck = validateContact(login.contact);
     if (!contactCheck.ok) {
@@ -287,6 +426,25 @@ function AuthView() {
     try {
       const res = await loginFirebase(contactCheck.value, login.password);
       setToken(res.token);
+      if (res.emailVerificationRequired) {
+        clearCachedMe();
+        setIsGoogleCompletion(false);
+        setMode("signup");
+        const isEmail = contactCheck.kind === "email" && Boolean(res.user.email);
+        setCreatedContact({
+          kind: isEmail ? "email" : "phone",
+          value: isEmail ? res.user.email : res.user.phone || contactCheck.value,
+        });
+        setRegisteredSpaces(res.spaces);
+        setRequiresEmailCheck(isEmail);
+        setEmailConfirmed(false);
+        setStep3PhoneVerified(false);
+        setVerifyError("");
+        setVerifyMessage("");
+        setLoading(false);
+        setStep(3);
+        return;
+      }
       cacheMe({
         user: res.user,
         spaces: res.spaces,
@@ -297,6 +455,56 @@ function AuthView() {
     } catch (e) {
       setError((e as Error).message);
       setLoading(false);
+    }
+  }
+
+  async function sendSmsLoginCode() {
+    if (smsBusy) return;
+    setError("");
+    setSmsBusy(true);
+    try {
+      const res = await startPhoneLoginOtpFirebase(smsPhone, "auth-sms-login-recaptcha");
+      setSmsSentTo(res.e164);
+      setSmsConfirmation(res.confirmation);
+      setSmsCode("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSmsBusy(false);
+    }
+  }
+
+  async function confirmSmsLoginCode() {
+    if (!smsConfirmation || smsBusy) return;
+    setError("");
+    setSmsBusy(true);
+    try {
+      const res = await confirmPhoneLoginOtpFirebase(smsConfirmation, smsCode);
+      setToken(res.token);
+      if (res.needsProfileCompletion || !res.spaces || res.spaces.length === 0) {
+        setIsGoogleCompletion(true);
+        setExternalAuthKind("phone");
+        setGoogleEmail(res.user.phone || smsSentTo);
+        setMode("signup");
+        setStep(1);
+        setForm((prev) => ({
+          ...prev,
+          name: res.user.name === "Membre ProxyJob" ? prev.name : res.user.name || prev.name,
+          contact: res.user.phone || smsSentTo,
+        }));
+        setSmsBusy(false);
+        return;
+      }
+      cacheMe({
+        user: res.user,
+        spaces: res.spaces,
+        artisanProfile: null,
+        counts: { notifications: 0, messages: 0, favorites: 0 },
+      });
+      goHome(res.spaces);
+    } catch (e) {
+      setError((e as Error).message);
+      setSmsBusy(false);
     }
   }
 
@@ -315,19 +523,19 @@ function AuthView() {
   }
 
   const inputCls =
-    "w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-client-500 focus:bg-white focus:ring-2 focus:ring-client-100";
+    "w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-base text-slate-900 outline-none transition-[border-color,background-color,box-shadow] duration-200 ease-in-out focus:border-client-500 focus:bg-white focus:ring-2 focus:ring-client-100 sm:text-sm";
 
   return (
-    <div className="min-h-dvh bg-[#F8FAFC]">
-      <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-md">
+    <div className="min-h-dvh bg-[var(--surface-canvas)]">
+      <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <BackButton fallbackHref="/bienvenue" />
-            <h1 className="text-lg font-extrabold text-slate-900">
+            <h1 className="font-display text-lg font-extrabold text-slate-900">
               {mode === "login" ? "Connexion" : "Inscription"}
             </h1>
           </div>
-          <Link href="/bienvenue" className="hidden sm:block">
+          <Link href="/bienvenue" className="hidden transition-transform duration-200 hover:scale-[1.02] sm:block">
             <img src="/images/proxyjob-full.webp" alt="ProxyJob" width={120} height={40} className="h-7 w-auto object-contain" />
           </Link>
         </div>
@@ -335,13 +543,13 @@ function AuthView() {
 
       <main id="main-content" className="animate-pj-fade mx-auto grid max-w-5xl grid-cols-1 items-start gap-8 px-4 py-6 pb-16 sm:px-6 lg:grid-cols-12 lg:py-10">
         {/* Panneau marque latéral desktop */}
-        <aside className="soft-card hidden p-7 lg:col-span-5 lg:block">
+        <aside className="soft-card-hover hidden p-7 lg:col-span-5 lg:block">
           <div className="flex items-center gap-3.5">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-slate-50 p-2 ring-1 ring-slate-200/70">
               <img src="/images/proxyjob-square.webp" alt="ProxyJob" width={56} height={56} className="h-full w-full object-contain" />
             </div>
             <div>
-              <p className="text-xl font-extrabold text-slate-900">
+              <p className="font-display text-xl font-extrabold text-slate-900">
                 Proxy<span className="text-client-600">Job</span>
               </p>
               <p className="text-xs font-semibold text-slate-500">Services locaux de confiance</p>
@@ -352,8 +560,8 @@ function AuthView() {
             donne accès aux deux univers :
           </p>
           <div className="mt-5 space-y-3">
-            <div className="flex items-center gap-3 rounded-2xl border border-client-100 bg-client-50/70 p-3.5">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-client-600 text-white">
+            <div className="pj-interactive flex items-center gap-3 rounded-2xl border border-client-100 bg-client-50/75 p-3.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-client-600 text-white shadow-xs">
                 <Home size={18} />
               </span>
               <div>
@@ -361,8 +569,8 @@ function AuthView() {
                 <p className="text-xs text-slate-600">Recherchez, comparez et publiez vos besoins</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 rounded-2xl border border-artisan-200 bg-artisan-50 p-3.5">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-artisan-500 text-slate-950">
+            <div className="pj-interactive flex items-center gap-3 rounded-2xl border border-artisan-200 bg-artisan-50 p-3.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-artisan-500 text-slate-950 shadow-xs">
                 <Wrench size={18} />
               </span>
               <div>
@@ -380,6 +588,12 @@ function AuthView() {
         {/* Formulaire principal */}
         <section className="mx-auto w-full max-w-md lg:col-span-7 lg:max-w-lg">
           <div className="soft-card p-5 sm:p-7">
+            {checkingVerifySession ? (
+              <div className="py-10">
+                <Spinner label="Vérification de votre session…" />
+              </div>
+            ) : (
+              <>
             <div role="tablist" aria-label="Mode d'authentification" className="mb-6 grid grid-cols-2 rounded-2xl bg-slate-100 p-1">
               {(["signup", "login"] as Mode[]).map((m) => (
                 <button
@@ -388,20 +602,37 @@ function AuthView() {
                   type="button"
                   role="tab"
                   aria-selected={mode === m}
-                  aria-controls={`panel-${m}`}
+                  aria-controls={mode === m ? `panel-${m}` : undefined}
                   onClick={() => {
                     setMode(m);
                     setError("");
                     setForgotMessage("");
+                    if (m !== "login") {
+                      setSmsLoginOpen(false);
+                      setSmsConfirmation(null);
+                      setSmsCode("");
+                    }
+                    if (m === "signup" && isGoogleCompletion) setStep(1);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-                      setMode(m === "signup" ? "login" : "signup");
+                      e.preventDefault();
+                      const nextMode: Mode = m === "signup" ? "login" : "signup";
+                      setMode(nextMode);
                       setError("");
+                      setForgotMessage("");
+                      if (nextMode !== "login") {
+                        setSmsLoginOpen(false);
+                        setSmsConfirmation(null);
+                        setSmsCode("");
+                      }
+                      window.requestAnimationFrame(() => {
+                        document.getElementById(`tab-${nextMode}`)?.focus();
+                      });
                     }
                   }}
                   className={`min-h-11 rounded-xl py-2.5 text-sm font-bold transition ${
-                    mode === m ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
+                    mode === m ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   {m === "signup" ? "Créer un compte" : "Me connecter"}
@@ -410,6 +641,130 @@ function AuthView() {
             </div>
 
             {mode === "login" ? (
+              smsLoginOpen ? (
+                <form
+                  id="panel-login"
+                  role="tabpanel"
+                  aria-labelledby="tab-login"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (smsConfirmation) void confirmSmsLoginCode();
+                    else void sendSmsLoginCode();
+                  }}
+                  noValidate
+                  className="animate-pj-fade space-y-4"
+                >
+                  <div className="rounded-2xl border border-client-100 bg-client-50/70 p-3.5 text-xs text-slate-700">
+                    <p className="font-extrabold text-slate-900">Connexion rapide par SMS (OTP Firebase)</p>
+                    <p className="mt-1">
+                      Recevez un code à 6 chiffres par SMS. Pour valider un numéro sur un compte existant créé par mot de passe, utilisez plutôt{" "}
+                      <span className="font-bold">Mon compte &gt; Paramètres</span>.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label htmlFor="login-sms-phone" className="mb-1.5 block text-sm font-bold text-slate-700">
+                      Numéro de téléphone (format international)
+                    </label>
+                    <input
+                      id="login-sms-phone"
+                      type="tel"
+                      maxLength={30}
+                      autoComplete="tel"
+                      disabled={Boolean(smsConfirmation) || smsBusy}
+                      placeholder="+229 01 97 00 00 00"
+                      className={inputCls}
+                      value={smsPhone}
+                      onChange={(e) => {
+                        setSmsPhone(e.target.value);
+                        if (error) setError("");
+                      }}
+                    />
+                  </div>
+
+                  {smsConfirmation && (
+                    <div>
+                      <label htmlFor="login-sms-code" className="mb-1.5 block text-sm font-bold text-slate-700">
+                        Code à 6 chiffres envoyé à {smsSentTo}
+                      </label>
+                      <input
+                        id="login-sms-code"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        placeholder="123456"
+                        className={`${inputCls} font-mono text-center text-lg tracking-[0.35em]`}
+                        value={smsCode}
+                        onChange={(e) => {
+                          setSmsCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                          if (error) setError("");
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {error && (
+                    <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-700">
+                      {error}
+                    </p>
+                  )}
+
+                  <div id="auth-sms-login-recaptcha" aria-hidden="true" />
+
+                  <button
+                    type="submit"
+                    disabled={smsBusy || (smsConfirmation ? smsCode.length !== 6 : !smsPhone.trim())}
+                    className="pj-btn min-h-12 w-full rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white hover:bg-client-700 disabled:opacity-60"
+                  >
+                    {smsBusy
+                      ? smsConfirmation
+                        ? "Vérification…"
+                        : "Envoi du SMS…"
+                      : smsConfirmation
+                        ? "Valider le code SMS"
+                        : "Envoyer le code SMS"}
+                  </button>
+
+                  {smsConfirmation && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                      <button
+                        type="button"
+                        disabled={smsBusy}
+                        onClick={() => void sendSmsLoginCode()}
+                        className="min-h-11 text-client-600 hover:underline"
+                      >
+                        Renvoyer le code
+                      </button>
+                      <button
+                        type="button"
+                        disabled={smsBusy}
+                        onClick={() => {
+                          setSmsConfirmation(null);
+                          setSmsCode("");
+                          setError("");
+                        }}
+                        className="min-h-11 text-slate-600 hover:underline"
+                      >
+                        Changer de numéro
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmsLoginOpen(false);
+                      setSmsConfirmation(null);
+                      setSmsCode("");
+                      setError("");
+                    }}
+                    className="pj-btn min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    Revenir au mot de passe
+                  </button>
+                </form>
+              ) : (
               <form
                 id="panel-login"
                 role="tabpanel"
@@ -433,10 +788,11 @@ function AuthView() {
                   </label>
                   <input
                     id="login-contact"
+                    maxLength={160}
                     className={inputCls}
                     type="text"
                     autoComplete="username"
-                    placeholder="vous@exemple.fr ou 06 45 78 90 12"
+                    placeholder="vous@exemple.com ou +229 01 97 00 00 00"
                     value={login.contact}
                     onChange={(e) => {
                       setLogin({ ...login, contact: e.target.value });
@@ -452,6 +808,7 @@ function AuthView() {
                   <div className="relative">
                     <input
                       id="login-password"
+                      maxLength={128}
                       className={`${inputCls} pr-12`}
                       type={showLoginPwd ? "text" : "password"}
                       autoComplete="current-password"
@@ -466,7 +823,7 @@ function AuthView() {
                       type="button"
                       onClick={() => setShowLoginPwd(!showLoginPwd)}
                       aria-label={showLoginPwd ? "Masquer le mot de passe" : "Afficher le mot de passe"}
-                      className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-400 hover:text-slate-700"
+                      className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-500 hover:text-slate-800"
                     >
                       {showLoginPwd ? <EyeOff size={18} /> : <Eye size={18} />}
                     </button>
@@ -481,21 +838,21 @@ function AuthView() {
                   {resetLoading ? "Envoi du lien…" : "Mot de passe oublié ?"}
                 </button>
                 {error && (
-                  <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-600">
+                  <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-700">
                     {error}
                   </p>
                 )}
                 <button
                   type="submit"
                   disabled={loading || googleLoading}
-                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white shadow-md transition-transform duration-150 hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
+                  className="pj-btn min-h-12 w-full rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white hover:bg-client-700"
                 >
                   {loading ? "Connexion…" : "Me connecter"} <ArrowRight size={18} />
                 </button>
 
                 <div className="my-4 flex items-center gap-3">
                   <span className="h-px flex-1 bg-slate-200" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">ou</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">ou</span>
                   <span className="h-px flex-1 bg-slate-200" />
                 </div>
 
@@ -503,7 +860,7 @@ function AuthView() {
                   type="button"
                   onClick={submitGoogle}
                   disabled={loading || googleLoading}
-                  className="flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-3.5 font-bold text-slate-700 shadow-xs transition-transform duration-150 hover:bg-slate-50 active:scale-[0.98] disabled:opacity-60"
+                  className="pj-btn min-h-12 w-full rounded-2xl border border-slate-200 bg-white px-6 py-3.5 font-bold text-slate-700 hover:bg-slate-50"
                 >
                   {googleLoading ? (
                     <span className="flex items-center gap-2 text-sm text-slate-600">
@@ -517,7 +874,22 @@ function AuthView() {
                     </>
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSmsLoginOpen(true);
+                    setError("");
+                    setForgotMessage("");
+                  }}
+                  disabled={loading || googleLoading}
+                  className="pj-btn min-h-12 w-full rounded-2xl border border-client-200 bg-client-50/70 px-6 py-3 text-sm font-bold text-client-800 hover:bg-client-100/80"
+                >
+                  <Smartphone size={17} aria-hidden="true" />
+                  <span>Connexion par code SMS (OTP)</span>
+                </button>
               </form>
+              )
             ) : (
               <div id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" className="animate-pj-fade">
                 <div aria-live="polite" className="mb-6 flex flex-col items-center gap-2">
@@ -525,11 +897,11 @@ function AuthView() {
                     {[1, 2, 3].map((s) => (
                       <span
                         key={s}
-                        className={`h-1.5 rounded-full transition-all ${s === step ? "w-7 bg-client-600" : "w-3 bg-slate-200"}`}
+                        className={`h-1.5 rounded-full transition-[width,background-color] ${s === step ? "w-7 bg-client-600" : "w-3 bg-slate-200"}`}
                       />
                     ))}
                   </div>
-                  <p className="text-xs font-bold text-slate-400">
+                  <p className="text-xs font-bold text-slate-500">
                     Étape {step} sur 3 · {step === 1 ? "Rôle" : step === 2 ? "Coordonnées" : "Finalisation"}
                   </p>
                 </div>
@@ -542,7 +914,7 @@ function AuthView() {
                           type="button"
                           onClick={submitGoogle}
                           disabled={loading || googleLoading}
-                          className="flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-3.5 font-bold text-slate-700 shadow-xs transition-transform duration-150 hover:bg-slate-50 active:scale-[0.98] disabled:opacity-60"
+                          className="pj-btn min-h-12 w-full rounded-2xl border border-slate-200 bg-white px-6 py-3.5 font-bold text-slate-700 hover:bg-slate-50"
                         >
                           {googleLoading ? (
                             <span className="flex items-center gap-2 text-sm text-slate-600">
@@ -559,7 +931,7 @@ function AuthView() {
 
                         <div className="flex items-center gap-3">
                           <span className="h-px flex-1 bg-slate-200" />
-                          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">ou avec email / téléphone</span>
+                          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">ou avec email / téléphone</span>
                           <span className="h-px flex-1 bg-slate-200" />
                         </div>
                       </>
@@ -568,7 +940,15 @@ function AuthView() {
                     {isGoogleCompletion && (
                       <div className="rounded-2xl border border-client-100 bg-client-50/70 p-4">
                         <p className="text-xs font-semibold text-client-800">
-                          Compte Google authentifié : <strong>{googleEmail}</strong>
+                          {externalAuthKind === "phone" ? (
+                            <>
+                              Numéro vérifié par SMS : <strong>{googleEmail}</strong>
+                            </>
+                          ) : (
+                            <>
+                              Compte Google authentifié : <strong>{googleEmail}</strong>
+                            </>
+                          )}
                         </p>
                         <p className="mt-1 text-xs text-client-600">
                           Choisissez comment vous souhaitez utiliser ProxyJob pour finaliser votre inscription.
@@ -584,10 +964,10 @@ function AuthView() {
                           type="button"
                           aria-pressed={role === c.role}
                           onClick={() => setRole(c.role)}
-                          className={`flex w-full items-center gap-4 rounded-2xl border-2 p-4 text-left transition-transform duration-150 active:scale-[0.98] ${
+                          className={`pj-interactive flex w-full items-center gap-4 rounded-2xl border-2 p-4 text-left ${
                             role === c.role
                               ? `${c.style} border-transparent ring-2 ${c.ringStyle}`
-                              : "border-slate-100 bg-slate-50/50 hover:bg-white"
+                              : "border-slate-100 bg-slate-50/60 hover:bg-white"
                           }`}
                         >
                           <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-xs ${c.iconStyle}`}>
@@ -605,7 +985,7 @@ function AuthView() {
                           setError("");
                           setStep(2);
                         }}
-                        className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white shadow-md transition-transform duration-150 hover:brightness-110 active:scale-[0.98]"
+                        className="pj-btn mt-2 min-h-12 w-full rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white hover:bg-client-700"
                       >
                         Continuer <ArrowRight size={18} />
                       </button>
@@ -627,9 +1007,13 @@ function AuthView() {
                       <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
                         <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" />
                         <div>
-                          <p className="text-xs font-extrabold text-emerald-900">Authentification Google réussie</p>
+                          <p className="text-xs font-extrabold text-emerald-900">
+                            {externalAuthKind === "phone" ? "Vérification SMS réussie" : "Authentification Google réussie"}
+                          </p>
                           <p className="mt-1 text-xs text-emerald-700">
-                            Complétez votre nom et, si vous le souhaitez, ajoutez votre numéro de téléphone (facultatif) pour finaliser votre inscription.
+                            {externalAuthKind === "phone"
+                              ? "Complétez votre nom pour finaliser la création de votre compte ProxyJob."
+                              : "Complétez votre nom et, si vous le souhaitez, ajoutez votre numéro de téléphone (facultatif) pour finaliser votre inscription."}
                           </p>
                         </div>
                       </div>
@@ -641,6 +1025,7 @@ function AuthView() {
                       </label>
                       <input
                         id="signup-name"
+                        maxLength={100}
                         className={inputCls}
                         autoComplete="name"
                         placeholder="Marie Dupont"
@@ -651,32 +1036,45 @@ function AuthView() {
                         }}
                       />
                     </div>
-                    <div>
-                      <label htmlFor="signup-contact" className="mb-1.5 block text-sm font-bold text-slate-700">
-                        {isGoogleCompletion
-                          ? "Numéro de téléphone (facultatif)"
-                          : "Email ou numéro de téléphone"}
-                      </label>
-                      <input
-                        id="signup-contact"
-                        className={inputCls}
-                        type={isGoogleCompletion ? "tel" : "text"}
-                        autoComplete={isGoogleCompletion ? "tel" : "username"}
-                        placeholder={isGoogleCompletion ? "06 45 78 90 12 (facultatif)" : "vous@exemple.fr ou 06 45 78 90 12"}
-                        value={form.contact}
-                        onChange={(e) => {
-                          setForm({ ...form, contact: e.target.value });
-                          if (error) setError("");
-                        }}
-                      />
-                      {isGoogleCompletion ? (
-                        <p className="mt-1 text-xs text-slate-500">
-                          Facultatif — vous pourrez l&apos;ajouter ou le modifier plus tard depuis votre profil.
-                        </p>
-                      ) : (
-                        <p className="mt-1 text-xs text-slate-500">Email ou numéro au choix.</p>
-                      )}
-                    </div>
+                    {externalAuthKind === "phone" ? (
+                      <div>
+                        <span className="mb-1.5 block text-sm font-bold text-slate-700">Numéro vérifié par SMS</span>
+                        <div className="flex min-h-11 items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-sm font-bold text-emerald-900">
+                          <span>{form.contact || googleEmail}</span>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700 ring-1 ring-emerald-200">
+                            <CheckCircle2 size={12} aria-hidden="true" /> Vérifié
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <label htmlFor="signup-contact" className="mb-1.5 block text-sm font-bold text-slate-700">
+                          {isGoogleCompletion
+                            ? "Numéro de téléphone (facultatif)"
+                            : "Email ou numéro de téléphone"}
+                        </label>
+                        <input
+                          id="signup-contact"
+                          maxLength={160}
+                          className={inputCls}
+                          type={isGoogleCompletion ? "tel" : "text"}
+                          autoComplete={isGoogleCompletion ? "tel" : "username"}
+                          placeholder={isGoogleCompletion ? "+229 01 97 00 00 00 (facultatif)" : "vous@exemple.com ou +229 01 97 00 00 00"}
+                          value={form.contact}
+                          onChange={(e) => {
+                            setForm({ ...form, contact: e.target.value });
+                            if (error) setError("");
+                          }}
+                        />
+                        {isGoogleCompletion ? (
+                          <p className="mt-1 text-xs text-slate-500">
+                            Facultatif — vous pourrez l&apos;ajouter ou le modifier plus tard depuis votre profil.
+                          </p>
+                        ) : (
+                          <p className="mt-1 text-xs text-slate-500">Email ou numéro au choix.</p>
+                        )}
+                      </div>
+                    )}
 
                     {!isGoogleCompletion && (
                       <div>
@@ -686,10 +1084,11 @@ function AuthView() {
                         <div className="relative">
                           <input
                             id="signup-password"
+                            maxLength={128}
                             className={`${inputCls} pr-12`}
                             type={showSignupPwd ? "text" : "password"}
                             autoComplete="new-password"
-                            placeholder="6 caractères minimum"
+                            placeholder="8 caractères minimum"
                             value={form.password}
                             onChange={(e) => {
                               setForm({ ...form, password: e.target.value });
@@ -700,7 +1099,7 @@ function AuthView() {
                             type="button"
                             onClick={() => setShowSignupPwd(!showSignupPwd)}
                             aria-label={showSignupPwd ? "Masquer le mot de passe" : "Afficher le mot de passe"}
-                            className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-400 hover:text-slate-700"
+                            className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-500 hover:text-slate-800"
                           >
                             {showSignupPwd ? <EyeOff size={18} /> : <Eye size={18} />}
                           </button>
@@ -732,6 +1131,7 @@ function AuthView() {
                           {form.activity === AUTRES && (
                             <input
                               id="signup-custom-activity"
+                              maxLength={80}
                               aria-label="Précisez votre activité"
                               className={`${inputCls} mt-2`}
                               placeholder="Précisez votre activité (ex. serrurier, vétérinaire…)"
@@ -760,7 +1160,7 @@ function AuthView() {
                                 className={`min-h-11 rounded-2xl border-2 px-4 py-2.5 text-sm font-bold transition ${
                                   form.entityType === val
                                     ? "border-artisan-500 bg-artisan-50 text-slate-900"
-                                    : "border-slate-100 bg-slate-50/70 text-slate-500"
+                                    : "border-slate-100 bg-slate-50/70 text-slate-600 hover:bg-white"
                                 }`}
                               >
                                 {label}
@@ -775,6 +1175,7 @@ function AuthView() {
                             </label>
                             <input
                               id="signup-company"
+                              maxLength={120}
                               className={inputCls}
                               placeholder="Nom de l'entreprise"
                               value={form.companyName}
@@ -789,7 +1190,7 @@ function AuthView() {
                     )}
 
                     {error && (
-                      <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-600">
+                      <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-700">
                         {error}
                       </p>
                     )}
@@ -800,14 +1201,14 @@ function AuthView() {
                           setError("");
                           setStep(1);
                         }}
-                        className="min-h-12 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 font-bold text-slate-600 transition active:scale-95"
+                        className="pj-btn min-h-12 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 font-bold text-slate-600 hover:bg-slate-50"
                       >
                         Retour
                       </button>
                       <button
                         type="submit"
                         disabled={loading}
-                        className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white shadow-md transition-transform duration-150 hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
+                        className="pj-btn min-h-12 flex-1 rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white hover:bg-client-700"
                       >
                         {loading
                           ? isGoogleCompletion
@@ -824,25 +1225,262 @@ function AuthView() {
 
                 {step === 3 && (
                   <div className="space-y-4">
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
-                      <CheckCircle2 size={38} className="mx-auto text-emerald-600" />
-                      <p className="mt-2 text-base font-extrabold text-emerald-900">Compte créé !</p>
+                    <div
+                      className={`rounded-2xl border p-5 text-center ${
+                        !isGoogleCompletion &&
+                        ((requiresEmailCheck && !emailConfirmed) ||
+                          (createdContact?.kind === "phone" && !step3PhoneVerified && !emailConfirmed))
+                          ? "border-artisan-300 bg-artisan-50"
+                          : "border-emerald-200 bg-emerald-50"
+                      }`}
+                    >
+                      {!isGoogleCompletion &&
+                      ((requiresEmailCheck && !emailConfirmed) ||
+                        (createdContact?.kind === "phone" && !step3PhoneVerified && !emailConfirmed)) ? (
+                        <MailCheck size={38} className="mx-auto text-amber-700" />
+                      ) : (
+                        <CheckCircle2 size={38} className="mx-auto text-emerald-600" />
+                      )}
+                      <p
+                        className={`mt-2 text-base font-extrabold ${
+                          !isGoogleCompletion &&
+                          ((requiresEmailCheck && !emailConfirmed) ||
+                            (createdContact?.kind === "phone" && !step3PhoneVerified && !emailConfirmed))
+                            ? "text-slate-900"
+                            : "text-emerald-900"
+                        }`}
+                      >
+                        {!isGoogleCompletion && requiresEmailCheck && !emailConfirmed
+                          ? "Confirmez votre email pour continuer"
+                          : !isGoogleCompletion && createdContact?.kind === "phone" && !step3PhoneVerified && !emailConfirmed
+                            ? "Vérifiez votre numéro par SMS"
+                            : "Compte prêt !"}
+                      </p>
                       {isGoogleCompletion && createdContact?.kind === "email" && (
                         <p className="mt-1 text-xs text-emerald-800">
                           Votre compte Google <strong>{createdContact.value}</strong> est vérifié et prêt à être utilisé.
                         </p>
                       )}
-                      {!isGoogleCompletion && createdContact?.kind === "email" && (
+                      {isGoogleCompletion && externalAuthKind === "phone" && (
                         <p className="mt-1 text-xs text-emerald-800">
-                          Un email de vérification a été envoyé à <strong>{createdContact.value}</strong>.
+                          Votre numéro <strong>{createdContact?.value}</strong> est vérifié par SMS et prêt à être utilisé.
                         </p>
                       )}
-                      {createdContact?.kind === "phone" && (
-                        <p className="mt-1 text-xs text-slate-600">
-                          Numéro enregistré : <strong>{createdContact.value}</strong> (vérification SMS en attente).
+                      {!isGoogleCompletion && createdContact?.kind === "email" && (
+                        <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
+                          {emailConfirmed ? (
+                            <>
+                              Votre adresse <strong>{createdContact.value}</strong> est bien confirmée.
+                            </>
+                          ) : (
+                            <>
+                              Un lien de confirmation a été envoyé à <strong>{createdContact.value}</strong>. Cliquez sur ce lien dans votre boîte mail avant d&apos;accéder à votre compte.
+                            </>
+                          )}
                         </p>
+                      )}
+                      {!isGoogleCompletion && createdContact?.kind === "phone" && (
+                        <div className="mt-2 space-y-2.5">
+                          <p className="text-xs text-slate-600">
+                            Numéro enregistré : <strong>{createdContact.value}</strong>
+                            {step3PhoneVerified && (
+                              <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                                <CheckCircle2 size={11} aria-hidden="true" /> Vérifié par SMS
+                              </span>
+                            )}
+                          </p>
+                          {!step3PhoneVerified && (
+                            <div className="rounded-xl border border-amber-200 bg-white/95 p-3 text-left">
+                              <p className="text-xs font-bold text-slate-900">
+                                Vérification SMS requise pour activer l&apos;accès :
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-600">
+                                Confirmez ce numéro par code SMS (OTP) ou utilisez plutôt une adresse email.
+                              </p>
+                              {!step3SmsChallenge ? (
+                                <button
+                                  type="button"
+                                  disabled={step3SmsBusy}
+                                  onClick={async () => {
+                                    setVerifyError("");
+                                    setVerifyMessage("");
+                                    setStep3SmsBusy(true);
+                                    try {
+                                      const res = await startPhoneVerificationFirebase(
+                                        createdContact.value,
+                                        "auth-step3-phone-recaptcha"
+                                      );
+                                      setStep3SmsChallenge(res);
+                                      setStep3SmsCode("");
+                                      setVerifyMessage(`Code SMS envoyé à ${res.e164}.`);
+                                    } catch (e) {
+                                      setVerifyError((e as Error).message);
+                                    } finally {
+                                      setStep3SmsBusy(false);
+                                    }
+                                  }}
+                                  className="pj-btn mt-2 min-h-11 w-full rounded-xl border border-client-200 bg-client-50 px-3.5 py-2 text-xs font-bold text-client-800 hover:bg-client-100 disabled:opacity-60"
+                                >
+                                  <Smartphone size={14} aria-hidden="true" />
+                                  {step3SmsBusy ? "Envoi du code SMS…" : "Vérifier par code SMS (OTP)"}
+                                </button>
+                              ) : (
+                                <div className="mt-2 space-y-2">
+                                  <input
+                                    type="text"
+                                    aria-label="Code SMS à 6 chiffres"
+                                    inputMode="numeric"
+                                    autoComplete="one-time-code"
+                                    maxLength={6}
+                                    placeholder="Code à 6 chiffres"
+                                    className={`${inputCls} font-mono text-center text-base tracking-[0.3em]`}
+                                    value={step3SmsCode}
+                                    onChange={(e) => {
+                                      setStep3SmsCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                                      if (verifyError) setVerifyError("");
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={step3SmsBusy || step3SmsCode.length !== 6}
+                                    onClick={async () => {
+                                      setVerifyError("");
+                                      setVerifyMessage("");
+                                      setStep3SmsBusy(true);
+                                      try {
+                                        await confirmPhoneVerificationFirebase(
+                                          step3SmsChallenge.verificationId,
+                                          step3SmsCode,
+                                          step3SmsChallenge.e164
+                                        );
+                                        setStep3PhoneVerified(true);
+                                        setEmailConfirmed(true);
+                                        setStep3SmsChallenge(null);
+                                        setVerifyMessage("Numéro vérifié par SMS avec succès !");
+                                        const fresh = await getCurrentUserFirebase().catch(() => null);
+                                        if (fresh && !fresh.emailVerificationRequired) {
+                                          cacheMe(fresh);
+                                          setRegisteredSpaces(fresh.spaces);
+                                        }
+                                      } catch (e) {
+                                        setVerifyError((e as Error).message);
+                                      } finally {
+                                        setStep3SmsBusy(false);
+                                      }
+                                    }}
+                                    className="pj-btn min-h-11 w-full rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                                  >
+                                    {step3SmsBusy ? "Validation…" : "Confirmer le code SMS"}
+                                  </button>
+                                </div>
+                              )}
+                              <div id="auth-step3-phone-recaptcha" aria-hidden="true" />
+                              <div className="mt-2.5 flex flex-wrap justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await logoutFirebase().catch(() => {});
+                                    clearToken();
+                                    clearCachedMe();
+                                    setStep3SmsChallenge(null);
+                                    setStep3PhoneVerified(false);
+                                    setStep3SmsCode("");
+                                    setStep(2);
+                                    router.replace("/auth?mode=signup");
+                                  }}
+                                  className="pj-interactive min-h-11 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                                >
+                                  Utiliser plutôt un email
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {requiresEmailCheck && !emailConfirmed && (
+                        <div className="mt-4 space-y-2">
+                          <button
+                            type="button"
+                            onClick={() => checkEmailConfirmed(false)}
+                            disabled={verifyBusy}
+                            className="pj-btn min-h-11 w-full rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800"
+                          >
+                            {verifyBusy ? "Vérification…" : "J'ai confirmé mon email"}
+                          </button>
+                          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                setVerifyError("");
+                                setVerifyMessage("");
+                                setResendBusy(true);
+                                try {
+                                  await resendEmailVerification();
+                                  setVerifyMessage("Nouvel email de confirmation envoyé ! Vérifiez aussi vos spams.");
+                                } catch (e) {
+                                  setVerifyError((e as Error).message);
+                                } finally {
+                                  setResendBusy(false);
+                                }
+                              }}
+                              disabled={resendBusy}
+                              className="pj-interactive min-h-11 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                            >
+                              {resendBusy ? "Envoi…" : "Renvoyer l'email"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await logoutFirebase().catch(() => {});
+                                clearToken();
+                                clearCachedMe();
+                                setRequiresEmailCheck(false);
+                                setEmailConfirmed(false);
+                                setStep(2);
+                                router.replace("/auth?mode=signup");
+                              }}
+                              className="pj-interactive min-h-11 rounded-xl px-3 py-2 text-xs font-bold text-slate-600 hover:bg-white/70 hover:text-slate-900"
+                            >
+                              Changer d&apos;adresse
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await logoutFirebase().catch(() => {});
+                                clearToken();
+                                clearCachedMe();
+                                setRequiresEmailCheck(false);
+                                setEmailConfirmed(false);
+                                setIsGoogleCompletion(false);
+                                setExternalAuthKind(null);
+                                setStep3SmsChallenge(null);
+                                setStep3PhoneVerified(false);
+                                setStep3SmsCode("");
+                                setStep(1);
+                                setMode("login");
+                                router.replace("/auth?mode=login");
+                              }}
+                              className="pj-interactive min-h-11 rounded-xl px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-100/70"
+                            >
+                              Déconnexion
+                            </button>
+                          </div>
+                        </div>
                       )}
                     </div>
+
+                    {verifyError && (
+                      <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+                        {verifyError}
+                      </p>
+                    )}
+                    {verifyMessage && (
+                      <p role="status" className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-700">
+                        {verifyMessage}
+                      </p>
+                    )}
+
                     <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
                       <div className="flex items-start gap-3">
                         <ShieldCheck size={22} className="mt-0.5 shrink-0 text-emerald-600" />
@@ -874,15 +1512,37 @@ function AuthView() {
                     </div>
                     <button
                       type="button"
-                      disabled={!accepted}
-                      onClick={() => goHome(registeredSpaces)}
-                      className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white shadow-md transition-transform duration-150 hover:brightness-110 active:scale-[0.98] disabled:opacity-40"
+                      disabled={
+                        !accepted ||
+                        (!isGoogleCompletion &&
+                          ((requiresEmailCheck && !emailConfirmed) ||
+                            (createdContact?.kind === "phone" && !step3PhoneVerified && !emailConfirmed)))
+                      }
+                      onClick={async () => {
+                        const fresh = await getCurrentUserFirebase().catch(() => null);
+                        if (fresh && fresh.emailVerificationRequired) {
+                          setEmailConfirmed(false);
+                          if (createdContact?.kind === "phone") {
+                            setStep3PhoneVerified(false);
+                            setVerifyError("Veuillez d'abord vérifier votre numéro par SMS ou utiliser un email.");
+                          } else {
+                            setRequiresEmailCheck(true);
+                            setVerifyError("Veuillez d'abord confirmer votre adresse email via le lien reçu.");
+                          }
+                          return;
+                        }
+                        if (fresh) cacheMe(fresh);
+                        goHome(fresh?.spaces ?? registeredSpaces);
+                      }}
+                      className="pj-btn min-h-12 w-full rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white hover:bg-client-700 disabled:opacity-40"
                     >
                       Accéder à mon espace <ArrowRight size={18} />
                     </button>
                   </div>
                 )}
               </div>
+            )}
+            </>
             )}
           </div>
         </section>

@@ -4,6 +4,7 @@ import { users, artisanProfiles, favorites, reviews } from "@/db/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import { getSessionUser } from "@/lib/auth";
 import { haversineKm } from "@/lib/distance";
+import { isValidUuid } from "@/lib/validation";
 import { DEFAULT_LOCATION } from "@/lib/constants";
 import type { ArtisanListItem } from "@/lib/types";
 
@@ -18,20 +19,44 @@ export async function GET() {
 
   const ids = favRows.map((f) => f.artisanId);
   const rows = await db
-    .select()
+    .select({
+      user: {
+        id: users.id,
+        proxyjobId: users.proxyjobId,
+        name: users.name,
+        avatar: users.avatar,
+        city: users.city,
+        lat: users.lat,
+        lng: users.lng,
+      },
+      profile: {
+        activity: artisanProfiles.activity,
+        entityType: artisanProfiles.entityType,
+        companyName: artisanProfiles.companyName,
+        description: artisanProfiles.description,
+        skills: artisanProfiles.skills,
+        completedJobs: artisanProfiles.completedJobs,
+        views: artisanProfiles.views,
+        availability: artisanProfiles.availability,
+      },
+    })
     .from(artisanProfiles)
     .innerJoin(users, eq(artisanProfiles.userId, users.id))
     .where(inArray(users.id, ids));
 
-  const allReviews = await db.select().from(reviews);
+  const allReviews = await db
+    .select({ artisanId: reviews.artisanId, rating: reviews.rating })
+    .from(reviews)
+    .where(inArray(reviews.artisanId, ids));
   const lat = me.lat ?? DEFAULT_LOCATION.lat;
   const lng = me.lng ?? DEFAULT_LOCATION.lng;
 
-  const list: ArtisanListItem[] = rows.map(({ users: u, artisan_profiles: p }) => {
+  const list: ArtisanListItem[] = rows.map(({ user: u, profile: p }) => {
     const revs = allReviews.filter((r) => r.artisanId === u.id);
     const rating = revs.length ? revs.reduce((s, r) => s + r.rating, 0) / revs.length : 0;
     return {
       id: u.id,
+      proxyjob_id: u.proxyjobId,
       name: u.name,
       avatar: u.avatar,
       activity: p.activity,
@@ -40,13 +65,13 @@ export async function GET() {
       description: p.description,
       skills: p.skills,
       city: u.city,
-      lat: u.lat,
-      lng: u.lng,
+      lat: null,
+      lng: null,
       distanceKm: haversineKm(lat, lng, u.lat ?? DEFAULT_LOCATION.lat, u.lng ?? DEFAULT_LOCATION.lng),
       rating,
       reviewCount: revs.length,
       completedJobs: p.completedJobs,
-      views: p.views,
+      views: u.id === me.id ? p.views : 0,
       isFavorite: true,
       availability: p.availability,
     };
@@ -62,7 +87,7 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => ({}));
   const artisanId = String(body.artisanId ?? "");
-  if (!artisanId || artisanId === me.id) {
+  if (!isValidUuid(artisanId) || artisanId === me.id) {
     return Response.json({ error: "Artisan invalide" }, { status: 400 });
   }
   const target = (

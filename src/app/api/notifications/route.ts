@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { db } from "@/db";
 import { notifications } from "@/db/schema";
-import { eq, and, count } from "drizzle-orm";
+import { eq, and, count, desc } from "drizzle-orm";
 import { getSessionUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export async function GET() {
   if (!me) return Response.json({ error: "Non connecté" }, { status: 401 });
 
   const [rows, unreadRows] = await Promise.all([
-    db.select().from(notifications).where(eq(notifications.userId, me.id)).orderBy(notifications.createdAt).limit(100),
+    db.select().from(notifications).where(eq(notifications.userId, me.id)).orderBy(desc(notifications.createdAt)).limit(100),
     db
       .select({ c: count() })
       .from(notifications)

@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { Camera, ImageIcon, Loader2, X } from "lucide-react";
 import { fileToDataUrl } from "@/lib/image";
+import { safeImageSrc } from "@/lib/validation";
 
 /**
  * Sélecteur de photo : bouton "Joindre une photo" qui ouvre le sélecteur de
@@ -44,14 +45,15 @@ export function PhotoPicker({
   }
 
   const previewCls = small ? "h-12 w-12 rounded-xl" : "h-16 w-16 rounded-2xl";
+  const safeValue = safeImageSrc(value);
 
   return (
     <div className="flex flex-wrap items-center gap-3">
       {!hidePreview &&
-        (value ? (
+        (safeValue ? (
           <div className="relative shrink-0">
             <img
-              src={value}
+              src={safeValue}
               alt="Aperçu"
               width={small ? 48 : 64}
               height={small ? 48 : 64}
@@ -76,28 +78,40 @@ export function PhotoPicker({
             <ImageIcon size={small ? 17 : 21} />
           </div>
         ))}
-      <label
-        htmlFor={id}
-        aria-disabled={busy}
-        className={`inline-flex min-h-11 items-center gap-2 rounded-2xl border border-slate-200 bg-white font-semibold text-slate-700 shadow-xs transition-transform ${
-          busy
-            ? "pointer-events-none opacity-60"
-            : "cursor-pointer active:scale-95 hover:border-client-300"
-        } ${small ? "px-3.5 py-2 text-xs" : "px-4 py-2.5 text-sm"}`}
-      >
-        {busy ? <Loader2 size={15} className="animate-spin text-client-600" /> : <Camera size={15} className="text-client-600" />}
-        {busy ? "Traitement…" : hidePreview ? label : value ? "Changer" : label}
-      </label>
       <input
         ref={inputRef}
         id={id}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif"
-        className="hidden"
+        accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp,image/heic,image/heif"
+        className="peer sr-only"
         onChange={pick}
         disabled={busy}
       />
-      {err && <p role="alert" className="w-full text-xs font-semibold text-red-600">{err}</p>}
+      <label
+        htmlFor={id}
+        aria-disabled={busy}
+        className={`pj-interactive inline-flex min-h-11 items-center gap-2 rounded-2xl border border-slate-200/80 bg-white font-semibold text-slate-700 shadow-xs peer-focus-visible:ring-2 peer-focus-visible:ring-client-500/70 peer-focus-visible:ring-offset-2 ${
+          busy
+            ? "pointer-events-none opacity-60"
+            : "cursor-pointer hover:-translate-y-0.5 hover:border-client-300 hover:shadow-sm"
+        } ${small ? "px-3.5 py-2 text-xs" : "px-4 py-2.5 text-sm"}`}
+      >
+        {busy ? <Loader2 size={15} aria-hidden="true" className="animate-spin text-client-600" /> : <Camera size={15} aria-hidden="true" className="text-client-600" />}
+        {busy ? "Traitement…" : hidePreview ? (safeValue ? "Changer la photo" : label) : safeValue ? "Changer" : label}
+      </label>
+      {hidePreview && safeValue && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          disabled={busy}
+          className={`pj-btn min-h-11 rounded-2xl border border-red-200 bg-red-50/80 font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60 ${
+            small ? "px-3.5 py-2 text-xs" : "px-4 py-2.5 text-sm"
+          }`}
+        >
+          <X size={15} aria-hidden="true" /> Retirer la photo
+        </button>
+      )}
+      {err && <p role="alert" className="w-full text-xs font-semibold text-red-700">{err}</p>}
     </div>
   );
 }

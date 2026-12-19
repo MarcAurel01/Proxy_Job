@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { db } from "@/db";
-import { users, artisanProfiles, portfolioItems, reviews, favorites, messages } from "@/db/schema";
+import { users, artisanProfiles, userSpaces, portfolioItems, reviews, favorites } from "@/db/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import { getSessionUser } from "@/lib/auth";
 import { isValidUuid } from "@/lib/validation";
@@ -23,29 +23,37 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const lng = Number(url.searchParams.get("lng") || DEFAULT_LOCATION.lng);
 
   const user = (
-    await db.select().from(users).where(eq(users.id, id)).limit(1)
+    await db
+      .select({
+        id: users.id,
+        proxyjobId: users.proxyjobId,
+        name: users.name,
+        avatar: users.avatar,
+        city: users.city,
+        emailVerified: users.emailVerified,
+        phoneVerified: users.phoneVerified,
+        lat: users.lat,
+        lng: users.lng,
+      })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1)
   )[0];
   if (!user) return Response.json({ error: "Artisan introuvable" }, { status: 404 });
 
-  let profile = (
-    await db.select().from(artisanProfiles).where(eq(artisanProfiles.userId, user.id)).limit(1)
-  )[0];
+  const profile = (
+    await db
+      .select()
+      .from(artisanProfiles)
+      .innerJoin(userSpaces, and(eq(userSpaces.userId, user.id), eq(userSpaces.space, "artisan")))
+      .where(eq(artisanProfiles.userId, user.id))
+      .limit(1)
+  )[0]?.artisan_profiles;
 
   if (!profile) {
-    profile = {
-      id: "",
-      userId: user.id,
-      activity: "Bricolage",
-      entityType: "particulier",
-      companyName: "",
-      description: "",
-      skills: [],
-      availability: { days: [], hours: "9h - 18h" },
-      views: 0,
-      completedJobs: 0,
-      createdAt: new Date(),
-    };
-  } else {
+    return Response.json({ error: "Artisan introuvable" }, { status: 404 });
+  }
+  if (user.id !== me.id) {
     await db.update(artisanProfiles).set({ views: profile.views + 1 }).where(eq(artisanProfiles.id, profile.id));
   }
 
@@ -69,7 +77,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const rating = reviewRows.length ? reviewRows.reduce((s, r) => s + r.rating, 0) / reviewRows.length : 0;
 
   let isFavorite = false;
-  let lastMessage = null;
   if (me) {
     isFavorite = (
       await db
@@ -78,20 +85,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         .where(and(eq(favorites.userId, me.id), eq(favorites.artisanId, user.id)))
         .limit(1)
     ).length > 0;
-    const last = (
-      await db
-        .select({ content: messages.content, createdAt: messages.createdAt })
-        .from(messages)
-        .where(
-          and(
-            eq(messages.senderId, me.id),
-            eq(messages.receiverId, user.id)
-          )
-        )
-        .orderBy(messages.createdAt)
-        .limit(1)
-    )[0];
-    lastMessage = last ?? null;
   }
 
   const uLat = user.lat ?? DEFAULT_LOCATION.lat;
@@ -101,6 +94,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   return Response.json({
     artisan: {
       id: user.id,
+      proxyjob_id: user.proxyjobId,
       name: user.name,
       avatar: user.avatar,
       city: user.city,
@@ -112,7 +106,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       description: profile.description,
       skills: profile.skills,
       availability: profile.availability,
-      views: profile.views,
+      views: user.id === me.id ? profile.views : 0,
       completedJobs: profile.completedJobs,
     },
     portfolio,

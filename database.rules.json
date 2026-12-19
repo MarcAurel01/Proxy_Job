@@ -2,21 +2,11 @@
   "rules": {
     "presence": {
       "$userId": {
-        ".read": "auth != null",
-        ".write": "auth != null && auth.uid == $userId",
-        ".validate": "newData.hasChildren(['online', 'lastSeen']) && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber()"
-      }
-    },
-    "chats": {
-      "$chatId": {
-        ".read": "auth != null && data.child('participants').child(auth.uid).val() === true",
-        "participants": {
-          ".write": "auth != null && !data.exists() && newData.child(auth.uid).val() === true"
-        },
-        "messages": {
-          "$msgId": {
-            ".write": "auth != null && root.child('chats').child($chatId).child('participants').child(auth.uid).val() === true && !data.exists() && newData.child('senderId').val() === auth.uid"
-          }
+        ".read": "auth != null && auth.token.suspended !== true && (auth.token.email_verified == true || auth.token.phone_number != null)",
+        ".write": "auth != null && auth.uid == $userId && auth.token.suspended !== true && (auth.token.email_verified == true || auth.token.phone_number != null)",
+        ".validate": "newData.exists() && newData.hasChildren(['online', 'lastSeen']) && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber() && newData.child('lastSeen').val() >= now - 60000 && newData.child('lastSeen').val() <= now + 5000",
+        "$other": {
+          ".validate": false
         }
       }
     },

@@ -13,6 +13,7 @@ import {
 } from "@/db/schema";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
+import { insertUserWithUniqueProxyjobId } from "@/lib/proxyjob-id.server";
 
 const BASE = { lat: 48.8566, lng: 2.3522 };
 
@@ -34,6 +35,9 @@ const IMG = {
 };
 
 export async function ensureSeed(): Promise<void> {
+  if (process.env.NODE_ENV === "production" || process.env.VERCEL === "1") {
+    throw new Error("ensureSeed est strictement interdit en production.");
+  }
   const existing = await db.select({ id: users.id }).from(users).limit(1);
   if (existing.length > 0) return;
 
@@ -49,21 +53,18 @@ export async function ensureSeed(): Promise<void> {
     lat?: number;
     lng?: number;
   }) => {
-    const [u] = await db
-      .insert(users)
-      .values({
-        name: data.name,
-        email: data.email,
-        phone: data.phone,
-        passwordHash: hash,
-        city: data.city,
-        bio: data.bio ?? "",
-        lat: data.lat,
-        lng: data.lng,
-        emailVerified: true,
-        phoneVerified: true,
-      })
-      .returning();
+    const u = await insertUserWithUniqueProxyjobId({
+      name: data.name,
+      email: data.email,
+      phone: data.phone,
+      passwordHash: hash,
+      city: data.city,
+      bio: data.bio ?? "",
+      lat: data.lat,
+      lng: data.lng,
+      emailVerified: true,
+      phoneVerified: true,
+    });
     for (const s of data.spaces) {
       await db.insert(userSpaces).values({ userId: u.id, space: s });
     }
@@ -297,9 +298,9 @@ export async function ensureSeed(): Promise<void> {
     const [p] = await db.insert(proposals).values({ offerId, artisanId, message, price, status }).returning();
     return p;
   };
-  const propFuite = await mkProposal(offerFuite.id, jean.id, "Je peux intervenir dès aujourd'hui en fin de journée. Tarif : 120 € forfait + pièces si besoin.", 120);
-  await mkProposal(offerFuite.id, karim.id, "Disponible demain matin, je regarde la fuite et je vous fais un devis.", 90);
-  const propElec = await mkProposal(offerElec.id, sophie.id, "Devis accepté : 2 prises + détecteur posés en 2h, 95 € TTC.", 95, "accepted");
+  const propFuite = await mkProposal(offerFuite.id, jean.id, "Je peux intervenir dès aujourd'hui en fin de journée. Tarif : 15 000 FCFA forfait + pièces si besoin.", 15000);
+  await mkProposal(offerFuite.id, karim.id, "Disponible demain matin, je regarde la fuite et je vous fais un devis.", 12000);
+  const propElec = await mkProposal(offerElec.id, sophie.id, "Devis accepté : 2 prises + détecteur posés en 2h, 12 500 FCFA TTC.", 12500, "accepted");
   await mkProposal(offerNormes.id, sophie.id, "Je peux faire la mise aux normes, je m'y rends cette semaine.", 380);
 
   await db.update(offers).set({ status: "in_progress" }).where(eq(offers.id, offerElec.id));

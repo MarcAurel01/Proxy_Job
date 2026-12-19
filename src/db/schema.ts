@@ -21,20 +21,30 @@ export const entityTypeEnum = pgEnum("entity_type", ["particulier", "entreprise"
  * toucher au système d'authentification.
  */
 export const spaceEnum = pgEnum("user_space", ["client", "artisan"]);
-export const offerStatusEnum = pgEnum("offer_status", ["open", "in_progress", "completed", "cancelled"]);
+export const offerStatusEnum = pgEnum("offer_status", [
+  "open",
+  "in_progress",
+  "pending_validation",
+  "disputed",
+  "completed",
+  "cancelled",
+]);
 export const proposalStatusEnum = pgEnum("proposal_status", ["pending", "accepted", "declined"]);
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().$defaultFn(() => randomUUID()),
+  proxyjobId: text("proxyjob_id").notNull().unique(),
   email: text("email").notNull().unique(),
   phone: text("phone").notNull().default(""),
   passwordHash: text("password_hash").notNull(),
   name: text("name").notNull(),
+  role: text("role").notNull().default("member"),
   bio: text("bio").default(""),
   avatar: text("avatar").default(""),
-  city: text("city").default("Paris"),
+  city: text("city").default(""),
   lat: doublePrecision("lat"),
   lng: doublePrecision("lng"),
+  currency: text("currency").notNull().default("XOF"),
   emailVerified: boolean("email_verified").notNull().default(false),
   phoneVerified: boolean("phone_verified").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -90,8 +100,13 @@ export const portfolioItems = pgTable("portfolio_items", {
   id: uuid("id").primaryKey().$defaultFn(() => randomUUID()),
   artisanId: uuid("artisan_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
+  kind: text("kind").notNull().default("before_after"),
   beforeUrl: text("before_url").default(""),
   afterUrl: text("after_url").default(""),
+  galleryUrls: jsonb("gallery_urls")
+    .$type<string[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
   description: text("description").default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -111,15 +126,19 @@ export const offers = pgTable("offers", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const proposals = pgTable("proposals", {
-  id: uuid("id").primaryKey().$defaultFn(() => randomUUID()),
-  offerId: uuid("offer_id").notNull().references(() => offers.id, { onDelete: "cascade" }),
-  artisanId: uuid("artisan_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  message: text("message").default(""),
-  price: integer("price"),
-  status: proposalStatusEnum("status").notNull().default("pending"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const proposals = pgTable(
+  "proposals",
+  {
+    id: uuid("id").primaryKey().$defaultFn(() => randomUUID()),
+    offerId: uuid("offer_id").notNull().references(() => offers.id, { onDelete: "cascade" }),
+    artisanId: uuid("artisan_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    message: text("message").default(""),
+    price: integer("price"),
+    status: proposalStatusEnum("status").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("proposals_offer_artisan_unique").on(t.offerId, t.artisanId)]
+);
 
 export const favorites = pgTable(
   "favorites",
@@ -132,15 +151,19 @@ export const favorites = pgTable(
   (t) => [uniqueIndex("favorites_unique").on(t.userId, t.artisanId)]
 );
 
-export const reviews = pgTable("reviews", {
-  id: uuid("id").primaryKey().$defaultFn(() => randomUUID()),
-  clientId: uuid("client_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  artisanId: uuid("artisan_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  offerId: uuid("offer_id").references(() => offers.id, { onDelete: "set null" }),
-  rating: integer("rating").notNull(),
-  comment: text("comment").default(""),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const reviews = pgTable(
+  "reviews",
+  {
+    id: uuid("id").primaryKey().$defaultFn(() => randomUUID()),
+    clientId: uuid("client_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    artisanId: uuid("artisan_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    offerId: uuid("offer_id").references(() => offers.id, { onDelete: "set null" }),
+    rating: integer("rating").notNull(),
+    comment: text("comment").default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("reviews_offer_client_unique").on(t.offerId, t.clientId)]
+);
 
 export const messages = pgTable("messages", {
   id: uuid("id").primaryKey().$defaultFn(() => randomUUID()),
@@ -166,6 +189,8 @@ export const reports = pgTable("reports", {
   id: uuid("id").primaryKey().$defaultFn(() => randomUUID()),
   reporterId: uuid("reporter_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   reportedId: uuid("reported_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  reporterProxyjobId: text("reporter_proxyjob_id").notNull().default(""),
+  reportedProxyjobId: text("reported_proxyjob_id").notNull().default(""),
   reason: text("reason").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

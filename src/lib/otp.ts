@@ -2,7 +2,7 @@ import { randomInt } from "crypto";
 import bcrypt from "bcryptjs";
 import { db } from "@/db";
 import { verificationCodes } from "@/db/schema";
-import { eq, and, desc, count, gte } from "drizzle-orm";
+import { eq, and, desc, count, gte, lt, sql } from "drizzle-orm";
 
 const CODE_TTL_MINUTES = 10;
 const MAX_ATTEMPTS = 5;
@@ -14,7 +14,7 @@ const MAX_PER_HOUR = 5;
 export type OtpChannel = "email" | "phone";
 
 export type IssueResult =
-  | { ok: true; code: string }
+  | { ok: true; id: string; code: string }
   | { ok: false; reason: "cooldown"; waitSeconds: number }
   | { ok: false; reason: "rate_limited" };
 
@@ -58,12 +58,19 @@ export async function issueOtp(userId: string, channel: OtpChannel): Promise<Iss
     return { ok: false, reason: "rate_limited" };
   }
 
-  // 3. Génération + stockage du hash uniquement.
-  const code = String(randomInt(0, 999999)).padStart(6, "0");
+  // 3. Génération (000000..999999 inclus) + stockage du hash uniquement.
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const hash = await bcrypt.hash(code, 8);
   const expiresAt = new Date(Date.now() + CODE_TTL_MINUTES * 60 * 1000);
-  await db.insert(verificationCodes).values({ userId, channel, code: hash, expiresAt });
-  return { ok: true, code };
+  const [inserted] = await db
+    .insert(verificationCodes)
+    .values({ userId, channel, code: hash, expiresAt })
+    .returning({ id: verificationCodes.id });
+  return { ok: true, id: inserted.id, code };
+}
+
+export async function revokeOtp(id: string): Promise<void> {
+  await db.delete(verificationCodes).where(eq(verificationCodes.id, id));
 }
 
 export type VerifyResult =
@@ -79,29 +86,52 @@ export async function verifyOtp(
   channel: OtpChannel,
   input: string
 ): Promise<VerifyResult> {
-  const row = (
-    await db
-      .select()
-      .from(verificationCodes)
-      .where(and(eq(verificationCodes.userId, userId), eq(verificationCodes.channel, channel)))
-      .orderBy(desc(verificationCodes.createdAt))
-      .limit(1)
-  )[0];
+  return await db.transaction(async (tx) => {
+    const row = (
+      await tx
+        .select()
+        .from(verificationCodes)
+        .where(and(eq(verificationCodes.userId, userId), eq(verificationCodes.channel, channel)))
+        .orderBy(desc(verificationCodes.createdAt))
+        .limit(1)
+    )[0];
 
-  if (!row) return { ok: false, reason: "not_found" };
-  if (row.used) return { ok: false, reason: "used" };
-  if (new Date() > row.expiresAt) return { ok: false, reason: "expired" };
-  if (row.attempts >= MAX_ATTEMPTS) return { ok: false, reason: "locked" };
+    if (!row) return { ok: false, reason: "not_found" };
+    if (row.used) return { ok: false, reason: "used" };
+    if (new Date() > row.expiresAt) return { ok: false, reason: "expired" };
+    if (row.attempts >= MAX_ATTEMPTS) return { ok: false, reason: "locked" };
 
-  const matches = await bcrypt.compare(input.trim(), row.code);
-  if (!matches) {
-    await db
+    // Incrément atomique du compteur de tentatives avant comparaison pour éviter toute concurrence
+    const incremented = await tx
       .update(verificationCodes)
-      .set({ attempts: row.attempts + 1 })
-      .where(eq(verificationCodes.id, row.id));
-    return { ok: false, reason: "wrong" };
-  }
+      .set({ attempts: sql`${verificationCodes.attempts} + 1` })
+      .where(
+        and(
+          eq(verificationCodes.id, row.id),
+          eq(verificationCodes.used, false),
+          lt(verificationCodes.attempts, MAX_ATTEMPTS)
+        )
+      )
+      .returning({ id: verificationCodes.id });
 
-  await db.update(verificationCodes).set({ used: true }).where(eq(verificationCodes.id, row.id));
-  return { ok: true };
+    if (incremented.length === 0) {
+      return { ok: false, reason: "locked" };
+    }
+
+    const matches = await bcrypt.compare(input.trim(), row.code);
+    if (!matches) {
+      return { ok: false, reason: "wrong" };
+    }
+
+    const consumed = await tx
+      .update(verificationCodes)
+      .set({ used: true })
+      .where(and(eq(verificationCodes.id, row.id), eq(verificationCodes.used, false)))
+      .returning({ id: verificationCodes.id });
+
+    if (consumed.length === 0) {
+      return { ok: false, reason: "used" };
+    }
+    return { ok: true };
+  });
 }

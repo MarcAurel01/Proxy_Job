@@ -1,7 +1,254 @@
 rules_version = '2';
 
+// ===============================================================
+// Assumed Data Model (ProxiJob Cloud Firestore)
+// ===============================================================
+//
+// Collection: users/{userId}
+//   Private user account & PII (email, phone, lat, lng, moderation flags).
+//   Fields:
+//     - id: string (required, == userId, immutable)
+//     - proxyjob_id: string (optional on create: must be absent or ''; assigned
+//       exclusively by Admin SDK via /api/public/proxyjob-id; strictly immutable to clients)
+//     - name: string (required, 1..160)
+//     - email: string|null (optional, <= 254)
+//     - phone: string|null (optional, <= 30)
+//     - bio: string|null (optional, <= 1500)
+//     - city: string|null (optional, <= 160)
+//     - avatar: string|null (optional, safe image URL)
+//     - lat, lng: number|null (optional pair, valid geo coords, not (0, 0))
+//     - geoUpdatedAt: timestamp|ISO-8601|null (optional)
+//     - geoSource: string|null ('gps' | 'city' | 'unset')
+//     - emailVerified: bool (optional; true requires verified non-synthetic auth.token email)
+//     - phoneVerified: bool (optional; true requires verified auth.token.phone_number)
+//     - spaces: list (optional, <= 2 unique items in ['client', 'artisan'])
+//     - currency: string|null (optional, in ['XOF', 'EUR', 'USD'])
+//     - createdAt: timestamp|ISO-8601 (required, immutable)
+//     - Server-managed moderation/role/wallet fields (never writable/modifiable by clients):
+//       role ('user'), status ('active'|'suspended'|'banned'|'deleted_permanent'),
+//       suspended, banned, deletedPermanent, suspendedUntil, suspendedUntilMs,
+//       suspensionReason, suspendedAt, bannedAt, deletedAt, reactivatedAt,
+//       moderatedBy, warningCount, lastWarningReason, lastWarningAt,
+//       credits, creditBalance, walletBalance.
+//   Access: Owner can `get` own doc (even if unverified/suspended so UI sees status);
+//   `list` and `delete` denied; `create` allowed for signed-in self; `update` allowed
+//   only for verified, non-suspended owner with immutable/protected fields locked.
+//
+// Collection: proxyjobIds/{pjId}
+//   Server-managed uniqueness lock (^PJ-[0-9]{8}$). Admin SDK writes only.
+//   Access: `get` allowed for verified non-suspended users; `list`, `write` denied.
+//
+// Collection: publicUsers/{userId}
+//   Public-safe display summary (no PII).
+//   Fields: id (== userId), proxyjob_id (^PJ-[0-9]{8}$, matches users/{userId}.proxyjob_id),
+//   name (<= 160), city (<= 160|null), avatar (safe image URL|null), isClient (bool),
+//   isArtisan (bool), visible (bool), availableNow (bool), updatedAt (timestamp|ISO-8601).
+//   Access: Read/write only by verified non-suspended users; delete denied.
+//
+// Collections: admins/{uid}, adminRegistry/{uid}, adminAuditLogs/{logId},
+//   adminRateLimits/{docId}, adminSecrets/{docId}, adminMfa/{docId},
+//   adminMfaSecrets/{uid}, adminMfaSessions/{sessionId}
+//   Server-only security/RBAC/audit/MFA/rate-limit state (Admin SDK only).
+//   Access: All client reads and writes denied (`false`).
+//
+// Collections: creditWallets/{uid}, wallets/{uid}, financialTransactions/{txId},
+//   walletLedger/{entryId}, boostOrders/{orderId}, payoutRequests/{payoutId}
+//   Server-written financial records (Admin SDK only).
+//   Access: Verified non-suspended owner (`userId == auth.uid`) may read own records;
+//   all client writes denied.
+//
+// Collections: appConfig/{docId}, appConfigPrivate/{docId},
+//   appConfigHistory/{histId}, configHistory/{histId}
+//   - appConfig/public: Public read-only config (maintenanceMode, categories, tariffs, etc.).
+//   - appConfig/{other}, appConfigPrivate/{docId}, appConfigHistory/{histId},
+//     configHistory/{histId}: Readable only by active super_admin / admin; writes denied.
+//
+// Collection: artisanProfiles/{profileId}
+//   Public artisan directory profiles (profileId == userId == auth.uid).
+//   Fields: id, userId, proxyjob_id, name, avatar, city, lat, lng, emailVerified,
+//   activity (<= 100), entityType ('particulier'|'entreprise'), companyName (<= 160),
+//   description (<= 2500), skills (list <= 25, <= 100 chars each),
+//   availability ({days: list <= 7 <= 20 chars, hours <= 80}), views (int >= 0),
+//   completedJobs (int >= 0), lastCompletedOfferId, visible (bool), availableNow (bool),
+//   rating (server/legacy only), createdAt, updatedAt.
+//   Subcollections:
+//     - viewerLocks/{viewerUid}: Write-once view lock by verified non-owner.
+//     - completedOffers/{offerId}: Write-once completion lock tied to completed offer.
+//   Access: Verified non-suspended users only; delete denied.
+//
+// Collection: offers/{offerId}
+//   Service requests with strict lifecycle & role state machine.
+//   Fields: clientId, clientName, clientProxyjobId (matches users/{uid}.proxyjob_id),
+//   title (1..160), description (1..2500), category (1..80), budget (null | int 1..50M),
+//   urgent (bool), status ('open'|'in_progress'|'pending_validation'|'disputed'|
+//   'completed'|'cancelled'|'cancelled_by_admin'), city, lat, lng, imageUrl, createdAt,
+//   updatedAt, acceptedArtisanId, acceptedArtisanName, acceptedArtisanProxyjobId,
+//   acceptedPrice (null | int 1..50M), issueReason (4..600), artisanCompletedAt,
+//   validatedAt, and server moderation fields (flaggedSuspicious, suspiciousReason,
+//   moderatedBy, moderatedAt, adminCancelReason).
+//
+// Collection: proposals/{proposalId}
+//   Deterministic ID `${offerId}_${artisanId}`.
+//   Fields: offerId, clientId, artisanId, artisanName, artisanProxyjobId (matches
+//   users/{uid}.proxyjob_id), activity, message (<= 1000), price (null | int 1..50M),
+//   status ('pending'|'accepted'|'declined'), createdAt, cancelledAtIso.
+//
+// Collection: portfolioItems/{itemId}
+//   Artisan portfolio entries (kind in ['before_after', 'gallery'], safe image URLs).
+//
+// Collection: favorites/{favId}
+//   Deterministic ID `${uid}_${artisanId}`, 3 fields (userId, artisanId, createdAt).
+//
+// Collection: messages/{msgId}
+//   Private messages & offer lifecycle events between verified non-suspended participants.
+//
+// Collection: notifications/{notifId}
+//   Verified non-suspended user notifications; senderId == auth.uid, non-empty content,
+//   safe internal relative link (`""`, `"/"`, or `^/[^/\s]...`), read-flag updates only.
+//
+// Collection: reports/{reportId}
+//   Client create-only abuse reports; all reads/updates/deletes denied to clients
+//   (served exclusively via Admin SDK /api/admin/reports).
+//
+// Collection: reviews/{reviewId}
+//   Deterministic ID `${offerId}_${clientId}`, write-once rating (int 1..5) for
+//   a completed offer where clientId == auth.uid and acceptedArtisanId == artisanId.
+//
+// Collection: categories/{categoryId}
+//   Public read-only category catalog; all client writes denied.
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ===============================================================
+    // Core Authentication, Suspension & RBAC Helpers
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthenticated() {
+      return isSignedIn();
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonSyntheticVerifiedEmail() {
+      let email = request.auth.token.get('email', '');
+      return request.auth.token.get('email_verified', false) == true
+        && (
+          !(email is string)
+          || email == ''
+          || !email.matches('.*[@.](proxyjob\\.local|proxijob\\.app)$')
+        );
+    }
+
+    function isVerifiedAccount() {
+      return isSignedIn() && (
+        isNonSyntheticVerifiedEmail()
+        || (request.auth.token.get('phone_number', '') is string
+            && request.auth.token.get('phone_number', '') != '')
+      );
+    }
+
+    function isUserDataBlocked(u) {
+      return u.get('suspended', false) == true
+        || u.get('banned', false) == true
+        || u.get('deletedPermanent', false) == true
+        || u.get('status', 'active') in ['suspended', 'banned', 'deleted_permanent']
+        || (u.get('suspendedUntil', null) is timestamp && u.get('suspendedUntil', null) > request.time)
+        || (u.get('suspendedUntilMs', 0) is int && u.get('suspendedUntilMs', 0) > request.time.toMillis());
+    }
+
+    function isUserSuspended(uid) {
+      return (request.auth != null
+          && request.auth.uid == uid
+          && request.auth.token.get('suspended', false) == true)
+        || (exists(/databases/$(database)/documents/users/$(uid))
+          && isUserDataBlocked(get(/databases/$(database)/documents/users/$(uid)).data));
+    }
+
+    function isActiveVerifiedUser() {
+      return isVerifiedAccount() && !isUserSuspended(request.auth.uid);
+    }
+
+    function isActiveAdmin() {
+      let email = request.auth.token.get('email', '');
+      let tokenRole = request.auth.token.get('adminRole', '');
+      let regPath = /databases/$(database)/documents/adminRegistry/$(request.auth.uid);
+      return isVerifiedAccount()
+        && request.auth.token.get('admin', false) == true
+        && tokenRole in ['super_admin', 'admin', 'moderator', 'support', 'finance_manager']
+        && request.auth.token.get('email_verified', false) == true
+        && email is string
+        && email != ''
+        && !email.matches('.*[@.](proxyjob\\.local|proxijob\\.app)$')
+        && exists(regPath)
+        && get(regPath).data.get('status', '') == 'active'
+        && get(regPath).data.get('role', '') == tokenRole
+        && (!('claimsVersion' in request.auth.token)
+            || get(regPath).data.get('claimsVersion', -1) == request.auth.token.claimsVersion)
+        && !isUserSuspended(request.auth.uid);
+    }
+
+    function hasAdminRole(allowedRoles) {
+      return isActiveAdmin()
+        && request.auth.token.get('adminRole', '') in allowedRoles;
+    }
+
+    // ===============================================================
+    // Primitive & Format Validators
+    // ===============================================================
+
+    function isValidDocIdSegment(v) {
+      return v is string
+        && v.size() > 0
+        && v.size() <= 128
+        && !v.matches('.*/.*');
+    }
+
+    function isValidTimestampOrIso(v) {
+      return v is timestamp
+        || (v is string
+            && v.size() >= 20
+            && v.size() <= 40
+            && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'));
+    }
+
+    function isValidSafeImageUrl(v) {
+      return v is string && (
+        v == ''
+        || (v.size() <= 300 && v.matches('^/images/[A-Za-z0-9._/-]+$') && !v.matches('.*\\.\\..*'))
+        || (v.size() <= 350000 && v.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$'))
+        || (v.size() <= 2000 && v.matches('^https://(images\\.pexels\\.com|[^/@]+\\.googleusercontent\\.com|firebasestorage\\.googleapis\\.com|storage\\.googleapis\\.com)/.*$'))
+      );
+    }
+
+    function isValidInternalLink(v) {
+      return v is string
+        && v.size() <= 300
+        && (v == '' || v == '/' || v.matches('^/[^/\\\\\\s][^\\s]*$'));
+    }
+
+    function isValidProxyjobId(v) {
+      return v is string && v.matches('^PJ-[0-9]{8}$');
+    }
 
     function isValidLatLng(lat, lng) {
       return lat is number
@@ -16,197 +263,1008 @@ service cloud.firestore {
         || isValidLatLng(data.lat, data.lng);
     }
 
-    // ── UTILISATEURS ──
-    // Lecture et écriture strictement limitées au propriétaire du compte
+    function isValidSpacesList(spaces) {
+      return spaces is list
+        && spaces.size() <= 2
+        && (spaces.size() < 1 || spaces[0] in ['client', 'artisan'])
+        && (spaces.size() < 2 || (spaces[1] in ['client', 'artisan'] && spaces[1] != spaces[0]));
+    }
+
+    function isValidOptionalPositiveMoney(val) {
+      return val == null || (val is int && val > 0 && val <= 50000000);
+    }
+
+    function isValidAvailabilityDays(days) {
+      return days is list
+        && days.size() <= 7
+        && (days.size() < 1 || (days[0] is string && days[0].size() <= 20))
+        && (days.size() < 2 || (days[1] is string && days[1].size() <= 20))
+        && (days.size() < 3 || (days[2] is string && days[2].size() <= 20))
+        && (days.size() < 4 || (days[3] is string && days[3].size() <= 20))
+        && (days.size() < 5 || (days[4] is string && days[4].size() <= 20))
+        && (days.size() < 6 || (days[5] is string && days[5].size() <= 20))
+        && (days.size() < 7 || (days[6] is string && days[6].size() <= 20));
+    }
+
+    function isValidSkillsList(skills) {
+      return skills is list
+        && skills.size() <= 25
+        && (skills.size() < 1 || (skills[0] is string && skills[0].size() <= 100))
+        && (skills.size() < 2 || (skills[1] is string && skills[1].size() <= 100))
+        && (skills.size() < 3 || (skills[2] is string && skills[2].size() <= 100))
+        && (skills.size() < 4 || (skills[3] is string && skills[3].size() <= 100))
+        && (skills.size() < 5 || (skills[4] is string && skills[4].size() <= 100))
+        && (skills.size() < 6 || (skills[5] is string && skills[5].size() <= 100))
+        && (skills.size() < 7 || (skills[6] is string && skills[6].size() <= 100))
+        && (skills.size() < 8 || (skills[7] is string && skills[7].size() <= 100))
+        && (skills.size() < 9 || (skills[8] is string && skills[8].size() <= 100))
+        && (skills.size() < 10 || (skills[9] is string && skills[9].size() <= 100))
+        && (skills.size() < 11 || (skills[10] is string && skills[10].size() <= 100))
+        && (skills.size() < 12 || (skills[11] is string && skills[11].size() <= 100))
+        && (skills.size() < 13 || (skills[12] is string && skills[12].size() <= 100))
+        && (skills.size() < 14 || (skills[13] is string && skills[13].size() <= 100))
+        && (skills.size() < 15 || (skills[14] is string && skills[14].size() <= 100))
+        && (skills.size() < 16 || (skills[15] is string && skills[15].size() <= 100))
+        && (skills.size() < 17 || (skills[16] is string && skills[16].size() <= 100))
+        && (skills.size() < 18 || (skills[17] is string && skills[17].size() <= 100))
+        && (skills.size() < 19 || (skills[18] is string && skills[18].size() <= 100))
+        && (skills.size() < 20 || (skills[19] is string && skills[19].size() <= 100))
+        && (skills.size() < 21 || (skills[20] is string && skills[20].size() <= 100))
+        && (skills.size() < 22 || (skills[21] is string && skills[21].size() <= 100))
+        && (skills.size() < 23 || (skills[22] is string && skills[22].size() <= 100))
+        && (skills.size() < 24 || (skills[23] is string && skills[23].size() <= 100))
+        && (skills.size() < 25 || (skills[24] is string && skills[24].size() <= 100));
+    }
+
+    function isValidGalleryUrls(urls) {
+      return urls is list
+        && urls.size() <= 10
+        && (urls.size() < 1 || isValidSafeImageUrl(urls[0]))
+        && (urls.size() < 2 || isValidSafeImageUrl(urls[1]))
+        && (urls.size() < 3 || isValidSafeImageUrl(urls[2]))
+        && (urls.size() < 4 || isValidSafeImageUrl(urls[3]))
+        && (urls.size() < 5 || isValidSafeImageUrl(urls[4]))
+        && (urls.size() < 6 || isValidSafeImageUrl(urls[5]))
+        && (urls.size() < 7 || isValidSafeImageUrl(urls[6]))
+        && (urls.size() < 8 || isValidSafeImageUrl(urls[7]))
+        && (urls.size() < 9 || isValidSafeImageUrl(urls[8]))
+        && (urls.size() < 10 || isValidSafeImageUrl(urls[9]));
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    // --- Users ---
+    function isValidUserBaseFields(d) {
+      return d.name is string && d.name.size() >= 1 && d.name.size() <= 160
+        && (!('email' in d) || d.email == null || (d.email is string && d.email.size() <= 254))
+        && (!('phone' in d) || d.phone == null || (d.phone is string && d.phone.size() <= 30))
+        && (!('bio' in d) || d.bio == null || (d.bio is string && d.bio.size() <= 1500))
+        && (!('city' in d) || d.city == null || (d.city is string && d.city.size() <= 160))
+        && (!('avatar' in d) || d.avatar == null || isValidSafeImageUrl(d.avatar))
+        && (!('emailVerified' in d) || d.emailVerified is bool)
+        && (!('phoneVerified' in d) || d.phoneVerified is bool)
+        && (!('spaces' in d) || isValidSpacesList(d.spaces))
+        && (!('geoUpdatedAt' in d) || d.geoUpdatedAt == null || isValidTimestampOrIso(d.geoUpdatedAt))
+        && (!('geoSource' in d) || d.geoSource == null || d.geoSource in ['gps', 'city', 'unset'])
+        && (!('createdAt' in d) || isValidTimestampOrIso(d.createdAt))
+        && (!('currency' in d) || d.currency == null || d.currency in ['XOF', 'EUR', 'USD'])
+        && isValidOptionalGeo(d);
+    }
+
+    function isValidUserCreateDoc(d, userId) {
+      return d.keys().hasOnly([
+          'id', 'proxyjob_id', 'email', 'name', 'phone', 'bio', 'avatar', 'city',
+          'lat', 'lng', 'geoUpdatedAt', 'geoSource', 'emailVerified', 'phoneVerified',
+          'spaces', 'createdAt', 'role', 'status', 'currency', 'suspended', 'banned',
+          'deletedPermanent', 'credits', 'creditBalance', 'walletBalance'
+        ])
+        && d.keys().hasAll(['id', 'name', 'createdAt'])
+        && d.id == userId
+        && isValidUserBaseFields(d)
+        && (!('proxyjob_id' in d) || d.proxyjob_id == '')
+        && (!('role' in d) || d.role == 'user')
+        && (!('status' in d) || d.status == 'active')
+        && (!('suspended' in d) || d.suspended == false)
+        && (!('banned' in d) || d.banned == false)
+        && (!('deletedPermanent' in d) || d.deletedPermanent == false)
+        && (!('credits' in d) || d.credits == 0)
+        && (!('creditBalance' in d) || d.creditBalance == 0)
+        && (!('walletBalance' in d) || d.walletBalance == 0)
+        && (d.get('emailVerified', false) == false
+            || (isNonSyntheticVerifiedEmail()
+                && request.auth.token.get('email', '') is string
+                && request.auth.token.get('email', '') != ''
+                && d.get('email', '').lower() == request.auth.token.get('email', '').lower()))
+        && (d.get('phoneVerified', false) == false
+            || (request.auth.token.get('phone_number', '') is string
+                && request.auth.token.get('phone_number', '') != ''));
+    }
+
+    function isValidUserUpdateDoc(newData, oldData, userId) {
+      return newData.keys().hasOnly([
+          'id', 'proxyjob_id', 'email', 'name', 'phone', 'bio', 'avatar', 'city',
+          'lat', 'lng', 'geoUpdatedAt', 'geoSource', 'emailVerified', 'phoneVerified',
+          'spaces', 'createdAt', 'role', 'status', 'currency',
+          'suspended', 'banned', 'deletedPermanent', 'suspendedUntil', 'suspendedUntilMs',
+          'suspensionReason', 'suspendedAt', 'bannedAt', 'deletedAt', 'reactivatedAt',
+          'moderatedBy', 'warningCount', 'lastWarningReason', 'lastWarningAt',
+          'credits', 'creditBalance', 'walletBalance'
+        ])
+        && newData.id == userId
+        && oldData.id == userId
+        && newData.get('createdAt', '') == oldData.get('createdAt', '')
+        && !newData.diff(oldData).affectedKeys().hasAny([
+          'id', 'createdAt', 'proxyjob_id', 'role', 'status', 'admin', 'adminRole',
+          'claimsVersion', 'suspended', 'banned', 'deletedPermanent', 'suspendedUntil',
+          'suspendedUntilMs', 'suspensionReason', 'suspendedAt', 'bannedAt', 'deletedAt',
+          'reactivatedAt', 'moderatedBy', 'warningCount', 'lastWarningReason',
+          'lastWarningAt', 'credits', 'creditBalance', 'walletBalance'
+        ])
+        && newData.diff(oldData).affectedKeys().hasOnly([
+          'email', 'name', 'phone', 'bio', 'avatar', 'city', 'lat', 'lng',
+          'geoUpdatedAt', 'geoSource', 'emailVerified', 'phoneVerified', 'spaces', 'currency'
+        ])
+        && isValidUserBaseFields(newData)
+        && (newData.get('emailVerified', false) == false
+            || (newData.get('emailVerified', false) == oldData.get('emailVerified', false)
+                && newData.get('email', '') == oldData.get('email', ''))
+            || (isNonSyntheticVerifiedEmail()
+                && request.auth.token.get('email', '') is string
+                && request.auth.token.get('email', '') != ''
+                && newData.get('email', '').lower() == request.auth.token.get('email', '').lower()))
+        && (newData.get('phoneVerified', false) == false
+            || ((newData.get('phoneVerified', false) == oldData.get('phoneVerified', false)
+                    || (request.auth.token.get('phone_number', '') is string
+                        && request.auth.token.get('phone_number', '') != ''))
+                && (newData.get('phone', '') == oldData.get('phone', '')
+                    || (request.auth.token.get('phone_number', '') is string
+                        && request.auth.token.get('phone_number', '') != ''
+                        && newData.get('phone', '') == request.auth.token.get('phone_number', '')))));
+    }
+
+    // --- Public Users ---
+    function isValidPublicUserFields(data, userId) {
+      return data.keys().hasOnly([
+          'id', 'proxyjob_id', 'name', 'city', 'avatar',
+          'isClient', 'isArtisan', 'visible', 'availableNow', 'updatedAt'
+        ])
+        && data.keys().hasAll(['id', 'proxyjob_id'])
+        && data.id == userId
+        && isValidProxyjobId(data.proxyjob_id)
+        && exists(/databases/$(database)/documents/users/$(userId))
+        && data.proxyjob_id == get(/databases/$(database)/documents/users/$(userId)).data.get('proxyjob_id', '')
+        && (!('name' in data) || (data.name is string && data.name.size() <= 160))
+        && (!('city' in data) || data.city == null || (data.city is string && data.city.size() <= 160))
+        && (!('avatar' in data) || data.avatar == null || isValidSafeImageUrl(data.avatar))
+        && (!('isClient' in data) || data.isClient is bool)
+        && (!('isArtisan' in data) || data.isArtisan is bool)
+        && (!('visible' in data) || data.visible is bool)
+        && (!('availableNow' in data) || data.availableNow is bool)
+        && (!('updatedAt' in data) || isValidTimestampOrIso(data.updatedAt));
+    }
+
+    function isValidPublicUserCreate(data, userId) {
+      return isValidPublicUserFields(data, userId)
+        && (!('visible' in data) || data.visible == true);
+    }
+
+    function isValidPublicUserUpdate(newData, oldData, userId) {
+      return isValidPublicUserFields(newData, userId)
+        && (!('proxyjob_id' in oldData)
+            || !isValidProxyjobId(oldData.proxyjob_id)
+            || newData.proxyjob_id == oldData.proxyjob_id)
+        && newData.get('visible', true) == oldData.get('visible', true);
+    }
+
+    // --- Artisan Profiles ---
+    function isValidArtisanProfileFields(data) {
+      return data.keys().hasOnly([
+          'id', 'userId', 'proxyjob_id', 'name', 'avatar', 'city', 'lat', 'lng',
+          'emailVerified', 'activity', 'entityType', 'companyName', 'description',
+          'skills', 'availability', 'views', 'completedJobs', 'lastCompletedOfferId',
+          'visible', 'availableNow', 'rating', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll(['id', 'userId'])
+        && data.id is string
+        && data.userId == data.id
+        && (!('proxyjob_id' in data) || data.proxyjob_id == '' || isValidProxyjobId(data.proxyjob_id))
+        && (!('name' in data) || data.name == null || (data.name is string && data.name.size() <= 160))
+        && (!('city' in data) || data.city == null || (data.city is string && data.city.size() <= 160))
+        && (!('avatar' in data) || data.avatar == null || isValidSafeImageUrl(data.avatar))
+        && (!('emailVerified' in data) || data.emailVerified is bool)
+        && (!('activity' in data) || (data.activity is string && data.activity.size() <= 100))
+        && (!('entityType' in data) || data.entityType in ['particulier', 'entreprise'])
+        && (!('companyName' in data) || data.companyName == null || (data.companyName is string && data.companyName.size() <= 160))
+        && (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 2500))
+        && (!('skills' in data) || isValidSkillsList(data.skills))
+        && (!('views' in data) || (data.views is int && data.views >= 0 && data.views <= 100000000))
+        && (!('completedJobs' in data) || (data.completedJobs is int && data.completedJobs >= 0 && data.completedJobs <= 1000000))
+        && (!('lastCompletedOfferId' in data) || data.lastCompletedOfferId == null || (data.lastCompletedOfferId is string && data.lastCompletedOfferId.size() <= 128))
+        && (!('visible' in data) || data.visible is bool)
+        && (!('availableNow' in data) || data.availableNow is bool)
+        && (!('rating' in data) || data.rating == null || (data.rating is number && data.rating >= 0 && data.rating <= 5))
+        && (!('availability' in data) || (
+          data.availability is map
+          && data.availability.keys().hasOnly(['days', 'hours'])
+          && (!('days' in data.availability) || isValidAvailabilityDays(data.availability.days))
+          && (!('hours' in data.availability) || (data.availability.hours is string && data.availability.hours.size() <= 80))
+        ))
+        && (!('createdAt' in data) || isValidTimestampOrIso(data.createdAt))
+        && (!('updatedAt' in data) || isValidTimestampOrIso(data.updatedAt))
+        && isValidOptionalGeo(data);
+    }
+
+    function isValidArtisanProfileCreate(data, uid) {
+      return isValidArtisanProfileFields(data)
+        && data.userId == uid
+        && data.id == uid
+        && data.get('views', 0) == 0
+        && data.get('completedJobs', 0) == 0
+        && !('rating' in data)
+        && (!('visible' in data) || data.visible == true)
+        && (!('lastCompletedOfferId' in data) || data.lastCompletedOfferId == null || data.lastCompletedOfferId == '')
+        && (data.get('emailVerified', false) == false || isNonSyntheticVerifiedEmail())
+        && exists(/databases/$(database)/documents/users/$(uid))
+        && (!('proxyjob_id' in data)
+            || data.proxyjob_id == ''
+            || (isValidProxyjobId(data.proxyjob_id)
+                && data.proxyjob_id == get(/databases/$(database)/documents/users/$(uid)).data.get('proxyjob_id', '')));
+    }
+
+    function isValidArtisanOwnerUpdate(profileId, newData, oldData) {
+      return profileId == request.auth.uid
+        && oldData.userId == request.auth.uid
+        && newData.userId == request.auth.uid
+        && newData.id == oldData.id
+        && newData.get('views', 0) == oldData.get('views', 0)
+        && newData.get('completedJobs', 0) == oldData.get('completedJobs', 0)
+        && newData.get('lastCompletedOfferId', null) == oldData.get('lastCompletedOfferId', null)
+        && newData.get('createdAt', '') == oldData.get('createdAt', '')
+        && newData.get('visible', true) == oldData.get('visible', true)
+        && newData.get('rating', null) == oldData.get('rating', null)
+        && (newData.get('emailVerified', false) == oldData.get('emailVerified', false)
+            || newData.get('emailVerified', false) == false
+            || isNonSyntheticVerifiedEmail())
+        && (
+          ('proxyjob_id' in oldData && isValidProxyjobId(oldData.proxyjob_id)
+            && newData.get('proxyjob_id', '') == oldData.proxyjob_id)
+          || (!('proxyjob_id' in oldData && isValidProxyjobId(oldData.proxyjob_id))
+            && (!('proxyjob_id' in newData)
+                || newData.proxyjob_id == ''
+                || (isValidProxyjobId(newData.proxyjob_id)
+                    && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+                    && newData.proxyjob_id == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('proxyjob_id', ''))))
+        );
+    }
+
+    function isValidArtisanViewsIncrement(profileId, newData, oldData) {
+      let lockPath = /databases/$(database)/documents/artisanProfiles/$(profileId)/viewerLocks/$(request.auth.uid);
+      return oldData.userId != request.auth.uid
+        && profileId != request.auth.uid
+        && newData.diff(oldData).affectedKeys().hasOnly(['views'])
+        && newData.views is int
+        && newData.views == oldData.get('views', 0) + 1
+        && !exists(lockPath)
+        && existsAfter(lockPath)
+        && getAfter(lockPath).data.viewerId == request.auth.uid;
+    }
+
+    function isOfferCompletedForClientAndArtisan(oid, clientUid, artisanUid) {
+      let offerPath = /databases/$(database)/documents/offers/$(oid);
+      return (
+        exists(offerPath)
+        && get(offerPath).data.get('clientId', '') == clientUid
+        && get(offerPath).data.get('acceptedArtisanId', '') == artisanUid
+        && get(offerPath).data.get('status', '') == 'completed'
+      ) || (
+        existsAfter(offerPath)
+        && getAfter(offerPath).data.get('clientId', '') == clientUid
+        && getAfter(offerPath).data.get('acceptedArtisanId', '') == artisanUid
+        && getAfter(offerPath).data.get('status', '') == 'completed'
+      );
+    }
+
+    function isValidCompletedJobIncrement(profileId, newData, oldData) {
+      let oid = newData.get('lastCompletedOfferId', '');
+      let markerPath = /databases/$(database)/documents/artisanProfiles/$(profileId)/completedOffers/$(oid);
+      return oldData.userId != request.auth.uid
+        && profileId != request.auth.uid
+        && newData.diff(oldData).affectedKeys().hasOnly(['completedJobs', 'lastCompletedOfferId'])
+        && newData.get('completedJobs', null) is int
+        && (
+          (oldData.get('completedJobs', 0) is int && newData.completedJobs == oldData.get('completedJobs', 0) + 1)
+          || (oldData.get('completedJobs', 0) == null && newData.completedJobs == 1)
+        )
+        && isValidDocIdSegment(oid)
+        && oid != oldData.get('lastCompletedOfferId', '')
+        && !exists(markerPath)
+        && existsAfter(markerPath)
+        && getAfter(markerPath).data.clientId == request.auth.uid
+        && getAfter(markerPath).data.artisanId == profileId
+        && isOfferCompletedForClientAndArtisan(oid, request.auth.uid, profileId);
+    }
+
+    function isValidViewerLock(data, uid) {
+      return data.keys().hasOnly(['viewerId', 'createdAt'])
+        && data.keys().hasAll(['viewerId'])
+        && data.viewerId == uid
+        && (!('createdAt' in data) || isValidTimestampOrIso(data.createdAt));
+    }
+
+    function isValidCompletedOfferMarker(data, offerId, profileId, clientUid) {
+      return data.keys().hasOnly(['offerId', 'clientId', 'artisanId', 'createdAt'])
+        && data.keys().hasAll(['offerId', 'clientId', 'artisanId'])
+        && isValidDocIdSegment(offerId)
+        && data.offerId == offerId
+        && data.clientId == clientUid
+        && data.artisanId == profileId
+        && (!('createdAt' in data) || isValidTimestampOrIso(data.createdAt));
+    }
+
+    // --- Portfolio Items ---
+    function isValidPortfolioItem(data) {
+      return data.keys().hasOnly([
+          'artisanId', 'title', 'kind', 'beforeUrl', 'afterUrl',
+          'galleryUrls', 'description', 'createdAt'
+        ])
+        && data.keys().hasAll(['artisanId', 'kind'])
+        && isValidDocIdSegment(data.artisanId)
+        && (!('title' in data) || (data.title is string && data.title.size() <= 160))
+        && data.kind in ['before_after', 'gallery']
+        && (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 1200))
+        && (!('galleryUrls' in data) || isValidGalleryUrls(data.galleryUrls))
+        && (!('beforeUrl' in data) || data.beforeUrl == null || isValidSafeImageUrl(data.beforeUrl))
+        && (!('afterUrl' in data) || data.afterUrl == null || isValidSafeImageUrl(data.afterUrl))
+        && (!('createdAt' in data) || isValidTimestampOrIso(data.createdAt));
+    }
+
+    // --- Offers ---
+    function isValidOfferDoc(d) {
+      return d.keys().hasOnly([
+          'clientId', 'clientName', 'clientProxyjobId', 'title', 'description',
+          'category', 'budget', 'urgent', 'status', 'city', 'lat', 'lng', 'imageUrl',
+          'createdAt', 'updatedAt', 'acceptedArtisanId', 'acceptedArtisanName',
+          'acceptedArtisanProxyjobId', 'acceptedPrice', 'issueReason',
+          'artisanCompletedAt', 'validatedAt', 'flaggedSuspicious',
+          'suspiciousReason', 'moderatedBy', 'moderatedAt', 'adminCancelReason'
+        ])
+        && d.keys().hasAll(['clientId', 'title', 'description', 'category', 'status', 'lat', 'lng', 'createdAt'])
+        && isValidDocIdSegment(d.clientId)
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 160
+        && d.description is string && d.description.size() >= 1 && d.description.size() <= 2500
+        && d.category is string && d.category.size() >= 1 && d.category.size() <= 80
+        && d.status in ['open', 'in_progress', 'pending_validation', 'disputed', 'completed', 'cancelled', 'cancelled_by_admin']
+        && isValidLatLng(d.lat, d.lng)
+        && isValidTimestampOrIso(d.createdAt)
+        && (!('budget' in d) || isValidOptionalPositiveMoney(d.budget))
+        && (!('acceptedPrice' in d) || isValidOptionalPositiveMoney(d.acceptedPrice))
+        && (!('urgent' in d) || d.urgent is bool)
+        && (!('city' in d) || d.city == null || (d.city is string && d.city.size() <= 160))
+        && (!('imageUrl' in d) || d.imageUrl == null || isValidSafeImageUrl(d.imageUrl))
+        && (!('clientName' in d) || d.clientName == null || (d.clientName is string && d.clientName.size() <= 160))
+        && (!('clientProxyjobId' in d) || d.clientProxyjobId == null || d.clientProxyjobId == '' || isValidProxyjobId(d.clientProxyjobId))
+        && (!('acceptedArtisanId' in d) || d.acceptedArtisanId == null || isValidDocIdSegment(d.acceptedArtisanId))
+        && (!('acceptedArtisanName' in d) || d.acceptedArtisanName == null || (d.acceptedArtisanName is string && d.acceptedArtisanName.size() <= 160))
+        && (!('acceptedArtisanProxyjobId' in d) || d.acceptedArtisanProxyjobId == null || d.acceptedArtisanProxyjobId == '' || isValidProxyjobId(d.acceptedArtisanProxyjobId))
+        && (!('issueReason' in d) || d.issueReason == null || (d.issueReason is string && d.issueReason.size() <= 600))
+        && (!('updatedAt' in d) || d.updatedAt == null || isValidTimestampOrIso(d.updatedAt))
+        && (!('artisanCompletedAt' in d) || d.artisanCompletedAt == null || isValidTimestampOrIso(d.artisanCompletedAt))
+        && (!('validatedAt' in d) || d.validatedAt == null || isValidTimestampOrIso(d.validatedAt))
+        && (!('flaggedSuspicious' in d) || d.flaggedSuspicious is bool)
+        && (!('suspiciousReason' in d) || d.suspiciousReason == null || (d.suspiciousReason is string && d.suspiciousReason.size() <= 600))
+        && (!('moderatedBy' in d) || d.moderatedBy == null || (d.moderatedBy is string && d.moderatedBy.size() <= 128))
+        && (!('moderatedAt' in d) || d.moderatedAt == null || isValidTimestampOrIso(d.moderatedAt))
+        && (!('adminCancelReason' in d) || d.adminCancelReason == null || (d.adminCancelReason is string && d.adminCancelReason.size() <= 600));
+    }
+
+    function isValidOfferCreate(d, uid) {
+      return isValidOfferDoc(d)
+        && d.keys().hasOnly([
+          'clientId', 'clientName', 'clientProxyjobId', 'title', 'description',
+          'category', 'budget', 'urgent', 'status', 'city', 'lat', 'lng', 'imageUrl', 'createdAt'
+        ])
+        && d.clientId == uid
+        && d.status == 'open'
+        && exists(/databases/$(database)/documents/users/$(uid))
+        && d.get('clientProxyjobId', '') == get(/databases/$(database)/documents/users/$(uid)).data.get('proxyjob_id', '');
+    }
+
+    function isValidOfferUpdateTransition(offerId, newData, oldData, uid) {
+      let immutableOk = newData.clientId == oldData.clientId
+        && newData.get('createdAt', '') == oldData.get('createdAt', '')
+        && !newData.diff(oldData).affectedKeys().hasAny([
+          'clientId', 'createdAt', 'title', 'description', 'category', 'budget', 'urgent',
+          'city', 'lat', 'lng', 'imageUrl', 'clientName', 'clientProxyjobId',
+          'flaggedSuspicious', 'suspiciousReason', 'moderatedBy', 'moderatedAt', 'adminCancelReason'
+        ]);
+      let newArtId = newData.get('acceptedArtisanId', '');
+      let propPath = /databases/$(database)/documents/proposals/$(offerId + '_' + newArtId);
+      let isClientAccepting = oldData.clientId == uid
+        && oldData.status == 'open'
+        && newData.status == 'in_progress'
+        && newData.diff(oldData).affectedKeys().hasOnly([
+          'status', 'acceptedArtisanId', 'acceptedArtisanName',
+          'acceptedArtisanProxyjobId', 'acceptedPrice', 'updatedAt'
+        ])
+        && isValidDocIdSegment(newArtId)
+        && newArtId != uid
+        && exists(/databases/$(database)/documents/artisanProfiles/$(newArtId))
+        && exists(propPath)
+        && get(propPath).data.artisanId == newArtId
+        && getAfter(propPath).data.status in ['pending', 'accepted']
+        && isValidTimestampOrIso(newData.get('updatedAt', ''));
+      let isClientValidatingOrDisputing = oldData.clientId == uid
+        && oldData.status == 'pending_validation'
+        && newData.status in ['disputed', 'completed']
+        && newData.diff(oldData).affectedKeys().hasOnly([
+          'status', 'validatedAt', 'issueReason', 'acceptedArtisanId', 'updatedAt'
+        ])
+        && (oldData.get('acceptedArtisanId', null) == null
+            || newData.get('acceptedArtisanId', null) == oldData.get('acceptedArtisanId', null))
+        && (newData.status != 'completed'
+            || (isValidDocIdSegment(newArtId)
+                && newArtId != uid
+                && exists(/databases/$(database)/documents/proposals/$(offerId + '_' + newArtId))))
+        && (newData.status != 'disputed'
+            || (newData.get('issueReason', '') is string
+                && newData.get('issueReason', '').size() >= 4
+                && newData.get('issueReason', '').size() <= 600));
+      let isClientCancelling = oldData.clientId == uid
+        && oldData.status in ['open', 'in_progress', 'disputed']
+        && newData.status == 'cancelled'
+        && newData.diff(oldData).affectedKeys().hasOnly(['status', 'updatedAt']);
+      let isClientLegacyBackfill = oldData.clientId == uid
+        && oldData.status == 'in_progress'
+        && newData.status == 'in_progress'
+        && oldData.get('acceptedArtisanId', null) == null
+        && newData.diff(oldData).affectedKeys().hasOnly([
+          'acceptedArtisanId', 'acceptedArtisanName', 'acceptedPrice'
+        ])
+        && isValidDocIdSegment(newArtId)
+        && newArtId != uid
+        && exists(/databases/$(database)/documents/artisanProfiles/$(newArtId))
+        && exists(propPath);
+      let isArtisanDeclaringDone = oldData.get('acceptedArtisanId', '') == uid
+        && oldData.clientId != uid
+        && oldData.status in ['in_progress', 'disputed']
+        && newData.status == 'pending_validation'
+        && newData.diff(oldData).affectedKeys().hasOnly([
+          'status', 'artisanCompletedAt', 'updatedAt'
+        ]);
+      return immutableOk && (
+        isClientAccepting
+        || isClientValidatingOrDisputing
+        || isClientCancelling
+        || isClientLegacyBackfill
+        || isArtisanDeclaringDone
+      );
+    }
+
+    // --- Proposals ---
+    function isValidProposalDoc(d) {
+      return d.keys().hasOnly([
+          'offerId', 'clientId', 'artisanId', 'artisanName', 'artisanProxyjobId',
+          'activity', 'message', 'price', 'status', 'createdAt', 'cancelledAtIso'
+        ])
+        && d.keys().hasAll(['offerId', 'clientId', 'artisanId', 'status', 'createdAt'])
+        && isValidDocIdSegment(d.offerId)
+        && isValidDocIdSegment(d.clientId)
+        && isValidDocIdSegment(d.artisanId)
+        && d.artisanId != d.clientId
+        && d.status in ['pending', 'accepted', 'declined']
+        && (!('price' in d) || isValidOptionalPositiveMoney(d.price))
+        && (!('message' in d) || d.message == null || (d.message is string && d.message.size() <= 1000))
+        && (!('artisanName' in d) || d.artisanName == null || (d.artisanName is string && d.artisanName.size() <= 160))
+        && (!('artisanProxyjobId' in d) || d.artisanProxyjobId == null || d.artisanProxyjobId == '' || isValidProxyjobId(d.artisanProxyjobId))
+        && (!('activity' in d) || d.activity == null || (d.activity is string && d.activity.size() <= 100))
+        && isValidTimestampOrIso(d.createdAt)
+        && (!('cancelledAtIso' in d) || d.cancelledAtIso == null || isValidTimestampOrIso(d.cancelledAtIso));
+    }
+
+    function isValidProposalCreate(d, proposalId, uid) {
+      let offerPath = /databases/$(database)/documents/offers/$(d.offerId);
+      return isValidProposalDoc(d)
+        && d.keys().hasOnly([
+          'offerId', 'clientId', 'artisanId', 'artisanName', 'artisanProxyjobId',
+          'activity', 'message', 'price', 'status', 'createdAt'
+        ])
+        && d.artisanId == uid
+        && d.clientId != uid
+        && d.status == 'pending'
+        && proposalId == d.offerId + '_' + uid
+        && exists(offerPath)
+        && get(offerPath).data.status == 'open'
+        && d.clientId == get(offerPath).data.clientId
+        && exists(/databases/$(database)/documents/users/$(uid))
+        && d.get('artisanProxyjobId', '') == get(/databases/$(database)/documents/users/$(uid)).data.get('proxyjob_id', '');
+    }
+
+    function isValidProposalUpdate(newData, oldData, uid) {
+      let offerPath = /databases/$(database)/documents/offers/$(oldData.offerId);
+      let isArtisanEdit = oldData.artisanId == uid
+        && oldData.status == 'pending'
+        && newData.diff(oldData).affectedKeys().hasOnly(['price', 'message'])
+        && newData.offerId == oldData.offerId
+        && newData.clientId == oldData.clientId
+        && newData.artisanId == oldData.artisanId
+        && newData.status == oldData.status;
+      let isClientDecision = oldData.clientId == uid
+        && oldData.status == 'pending'
+        && newData.diff(oldData).affectedKeys().hasOnly(['status'])
+        && newData.status in ['accepted', 'declined']
+        && exists(offerPath)
+        && get(offerPath).data.status == 'open'
+        && (newData.status == 'declined'
+            || (getAfter(offerPath).data.status == 'in_progress'
+                && getAfter(offerPath).data.acceptedArtisanId == oldData.artisanId));
+      return isArtisanEdit || isClientDecision;
+    }
+
+    // --- Favorites ---
+    function isValidFavoriteCreate(d, favId, uid) {
+      return d.keys().hasOnly(['userId', 'artisanId', 'createdAt'])
+        && d.keys().hasAll(['userId', 'artisanId'])
+        && d.userId == uid
+        && isValidDocIdSegment(d.artisanId)
+        && d.artisanId != uid
+        && favId == uid + '_' + d.artisanId
+        && exists(/databases/$(database)/documents/artisanProfiles/$(d.artisanId))
+        && (!('createdAt' in d) || isValidTimestampOrIso(d.createdAt));
+    }
+
+    // --- Messages ---
+    function isValidLifecycleOfferAndStatus(d, uid) {
+      let off = get(/databases/$(database)/documents/offers/$(d.offerId)).data;
+      let validParticipants = (off.get('clientId', '') == uid && off.get('acceptedArtisanId', '') == d.get('receiverId', ''))
+        || (off.get('acceptedArtisanId', '') == uid && off.get('clientId', '') == d.get('receiverId', ''));
+      let status = d.get('lifecycleStatus', '');
+      return validParticipants && (
+        (
+          status in ['in_progress', 'pending_validation', 'disputed', 'completed']
+          && off.get('status', '') == status
+        ) || (
+          status == 'reviewed'
+          && off.get('status', '') == 'completed'
+          && off.get('clientId', '') is string
+          && off.get('clientId', '') != ''
+          && exists(/databases/$(database)/documents/reviews/$(d.offerId + '_' + off.get('clientId', '')))
+        )
+      );
+    }
+
+    function isValidLifecycleMessage(d, uid) {
+      return 'offerId' in d
+        && isValidDocIdSegment(d.offerId)
+        && exists(/databases/$(database)/documents/offers/$(d.offerId))
+        && isValidLifecycleOfferAndStatus(d, uid)
+        && (!('offerTitle' in d) || d.offerTitle == null || (d.offerTitle is string && d.offerTitle.size() <= 160));
+    }
+
+    function isValidMessageDoc(d) {
+      return d.keys().hasOnly([
+          'senderId', 'senderName', 'senderAvatar', 'receiverId', 'receiverName', 'receiverAvatar',
+          'content', 'imageUrl', 'kind', 'offerId', 'offerTitle', 'lifecycleStatus', 'read', 'createdAt'
+        ])
+        && d.keys().hasAll(['senderId', 'receiverId', 'read', 'createdAt'])
+        && isValidDocIdSegment(d.senderId)
+        && isValidDocIdSegment(d.receiverId)
+        && d.receiverId != d.senderId
+        && d.read is bool
+        && (!('offerId' in d) || d.offerId == null || isValidDocIdSegment(d.offerId))
+        && (!('offerTitle' in d) || d.offerTitle == null || (d.offerTitle is string && d.offerTitle.size() <= 160))
+        && (!('senderName' in d) || d.senderName == null || (d.senderName is string && d.senderName.size() <= 160))
+        && (!('receiverName' in d) || d.receiverName == null || (d.receiverName is string && d.receiverName.size() <= 160))
+        && (!('senderAvatar' in d) || d.senderAvatar == null || isValidSafeImageUrl(d.senderAvatar))
+        && (!('receiverAvatar' in d) || d.receiverAvatar == null || isValidSafeImageUrl(d.receiverAvatar))
+        && (!('content' in d) || (d.content is string && d.content.size() <= 2000))
+        && (!('imageUrl' in d) || d.imageUrl == null || isValidSafeImageUrl(d.imageUrl))
+        && ((d.get('content', '') is string && d.get('content', '').size() > 0)
+            || (d.get('imageUrl', '') is string && d.get('imageUrl', '').size() > 0))
+        && isValidTimestampOrIso(d.createdAt);
+    }
+
+    function isValidMessageCreate(d, uid) {
+      return isValidMessageDoc(d)
+        && d.senderId == uid
+        && d.read == false
+        && exists(/databases/$(database)/documents/users/$(d.receiverId))
+        && (
+          ((!('kind' in d) || d.kind == 'text')
+            && (!('lifecycleStatus' in d) || d.lifecycleStatus == null))
+          || (d.kind == 'lifecycle'
+              && isValidLifecycleMessage(d, uid))
+        );
+    }
+
+    // --- Notifications ---
+    function isValidNotificationCreate(d, uid) {
+      return d.keys().hasOnly(['userId', 'senderId', 'type', 'content', 'link', 'read', 'createdAt'])
+        && d.keys().hasAll(['userId', 'senderId', 'type', 'content', 'link', 'read', 'createdAt'])
+        && d.senderId == uid
+        && isValidDocIdSegment(d.userId)
+        && d.userId != uid
+        && exists(/databases/$(database)/documents/users/$(d.userId))
+        && d.read == false
+        && d.type in ['proposal', 'offer', 'review', 'completed', 'message']
+        && d.content is string && d.content.size() >= 1 && d.content.size() <= 400
+        && isValidInternalLink(d.link)
+        && isValidTimestampOrIso(d.createdAt);
+    }
+
+    function isValidNotificationUpdateDoc(newData, oldData) {
+      return newData.keys().hasOnly(['userId', 'senderId', 'type', 'content', 'link', 'read', 'createdAt'])
+        && newData.userId == oldData.userId
+        && newData.get('senderId', '') == oldData.get('senderId', '')
+        && newData.type in ['proposal', 'offer', 'review', 'completed', 'message', 'system']
+        && newData.content is string && newData.content.size() >= 1 && newData.content.size() <= 500
+        && isValidInternalLink(newData.link)
+        && newData.read == true
+        && (!('createdAt' in newData) || isValidTimestampOrIso(newData.createdAt));
+    }
+
+    // --- Reports ---
+    function isValidReportCreate(d, uid) {
+      return d.keys().hasOnly([
+          'reporterId', 'reporterProxyjobId', 'reportedId', 'reportedProxyjobId',
+          'reason', 'status', 'createdAt'
+        ])
+        && d.keys().hasAll(['reporterId', 'reportedId', 'reason', 'createdAt'])
+        && !('internalNotes' in d)
+        && !('reviewedBy' in d)
+        && !('decisionReason' in d)
+        && (!('status' in d) || d.status in ['new', 'open'])
+        && d.reporterId == uid
+        && isValidDocIdSegment(d.reportedId)
+        && d.reportedId != uid
+        && exists(/databases/$(database)/documents/users/$(d.reportedId))
+        && exists(/databases/$(database)/documents/users/$(uid))
+        && d.get('reporterProxyjobId', '') == get(/databases/$(database)/documents/users/$(uid)).data.get('proxyjob_id', '')
+        && (!('reportedProxyjobId' in d)
+            || d.reportedProxyjobId == ''
+            || (isValidProxyjobId(d.reportedProxyjobId)
+                && d.reportedProxyjobId == get(/databases/$(database)/documents/users/$(d.reportedId)).data.get('proxyjob_id', '')))
+        && d.reason is string
+        && d.reason.size() >= 10
+        && d.reason.size() <= 1000
+        && isValidTimestampOrIso(d.createdAt);
+    }
+
+    // --- Reviews ---
+    function isValidCompletedOfferForReview(data, uid) {
+      let offerPath = /databases/$(database)/documents/offers/$(data.offerId);
+      return exists(offerPath)
+        && get(offerPath).data.clientId == uid
+        && get(offerPath).data.get('status', '') == 'completed'
+        && get(offerPath).data.get('acceptedArtisanId', '') == data.artisanId;
+    }
+
+    function isValidReviewCreate(d, reviewId, uid) {
+      return d.keys().hasOnly(['clientId', 'clientName', 'artisanId', 'offerId', 'rating', 'comment', 'createdAt'])
+        && d.keys().hasAll(['clientId', 'artisanId', 'offerId', 'rating', 'createdAt'])
+        && d.clientId == uid
+        && isValidDocIdSegment(d.artisanId)
+        && d.artisanId != uid
+        && isValidDocIdSegment(d.offerId)
+        && reviewId == d.offerId + '_' + uid
+        && d.rating is int
+        && d.rating >= 1
+        && d.rating <= 5
+        && (!('comment' in d) || d.comment == null || (d.comment is string && d.comment.size() <= 1000))
+        && (!('clientName' in d) || d.clientName == null || (d.clientName is string && d.clientName.size() <= 160))
+        && isValidTimestampOrIso(d.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // ── UTILISATEURS (PII privée : propriétaire uniquement ; admin via Admin SDK) ──
     match /users/{userId} {
-      allow read: if request.auth != null && request.auth.uid == userId;
-      allow create: if request.auth != null
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn()
         && request.auth.uid == userId
-        && request.resource.data.id == userId
-        && isValidOptionalGeo(request.resource.data)
-        && (request.resource.data.emailVerified == false || request.auth.token.email_verified == true)
-        && (request.resource.data.phoneVerified == false || request.auth.token.phone_number != null);
-      allow update: if request.auth != null
+        && isValidUserCreateDoc(request.resource.data, userId);
+      allow update: if isActiveVerifiedUser()
         && request.auth.uid == userId
-        && request.resource.data.id == userId
-        && request.resource.data.get('createdAt', '') == resource.data.get('createdAt', '')
-        && isValidOptionalGeo(request.resource.data)
-        && (request.resource.data.emailVerified == resource.data.emailVerified || request.auth.token.email_verified == true)
-        && (request.resource.data.phoneVerified == resource.data.phoneVerified || request.auth.token.phone_number != null);
+        && isValidUserUpdateDoc(request.resource.data, resource.data, userId);
       allow delete: if false;
     }
 
-    // ── PROFILS ARTISANS ──
-    // Lecture réservée aux utilisateurs authentifiés pour limiter le scraping
-    match /artisanProfiles/{profileId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null
-        && profileId == request.auth.uid
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.id == request.auth.uid
-        && request.resource.data.get('views', 0) == 0
-        && request.resource.data.get('completedJobs', 0) == 0
-        && isValidOptionalGeo(request.resource.data);
-      allow update: if request.auth != null
-        && (
-          (resource.data.userId == request.auth.uid
-            && request.resource.data.userId == request.auth.uid
-            && request.resource.data.id == resource.data.id
-            && request.resource.data.get('views', 0) == resource.data.get('views', 0)
-            && request.resource.data.get('completedJobs', 0) == resource.data.get('completedJobs', 0)
-            && request.resource.data.get('lastCompletedOfferId', '') == resource.data.get('lastCompletedOfferId', '')
-            && isValidOptionalGeo(request.resource.data))
-          || (resource.data.userId != request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
-            && request.resource.data.views == resource.data.get('views', 0) + 1)
-          || (resource.data.userId != request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completedJobs', 'lastCompletedOfferId'])
-            && request.resource.data.completedJobs == resource.data.get('completedJobs', 0) + 1
-            && request.resource.data.lastCompletedOfferId is string
-            && request.resource.data.lastCompletedOfferId != resource.data.get('lastCompletedOfferId', '')
-            && get(/databases/$(database)/documents/offers/$(request.resource.data.lastCompletedOfferId)).data.clientId == request.auth.uid
-            && get(/databases/$(database)/documents/offers/$(request.resource.data.lastCompletedOfferId)).data.status == 'completed')
-        );
-      allow delete: if request.auth != null
+    // ── REGISTRE D'UNICITÉ DES IDENTIFIANTS PROXYJOB (Admin SDK uniquement) ──
+    match /proxyjobIds/{pjId} {
+      allow get: if isActiveVerifiedUser();
+      allow list, write: if false;
+    }
+
+    // ── PROFILS PUBLICS SÉCURISÉS (SANS PII) ──
+    match /publicUsers/{userId} {
+      allow read: if isActiveVerifiedUser();
+      allow create: if isActiveVerifiedUser()
+        && request.auth.uid == userId
+        && isValidPublicUserCreate(request.resource.data, userId);
+      allow update: if isActiveVerifiedUser()
+        && request.auth.uid == userId
+        && isValidPublicUserUpdate(request.resource.data, resource.data, userId);
+      allow delete: if false;
+    }
+
+    // ── COLLECTIONS D'ADMINISTRATION & SÉCURITÉ (ADMIN SDK UNIQUEMENT) ──
+    match /admins/{uid} {
+      allow read, write: if false;
+    }
+
+    match /adminRegistry/{uid} {
+      allow read, write: if false;
+    }
+
+    match /adminAuditLogs/{logId} {
+      allow read, write: if false;
+    }
+
+    match /adminRateLimits/{docId} {
+      allow read, write: if false;
+    }
+
+    match /adminSecrets/{docId} {
+      allow read, write: if false;
+    }
+
+    match /adminMfa/{docId} {
+      allow read, write: if false;
+    }
+
+    match /adminMfaSecrets/{uid} {
+      allow read, write: if false;
+    }
+
+    match /adminMfaSessions/{sessionId} {
+      allow read, write: if false;
+    }
+
+    // ── FINANCES & CONFIGURATION PLATEFORME (ADMIN SDK UNIQUEMENT POUR ÉCRITURES) ──
+    match /creditWallets/{uid} {
+      allow get: if isActiveVerifiedUser()
+        && request.auth.uid == uid
+        && (resource == null || resource.data.get('userId', uid) == request.auth.uid);
+      allow list: if isActiveVerifiedUser()
         && resource.data.userId == request.auth.uid;
+      allow write: if false;
     }
 
-    // ── OFFRES (missions clients) ──
-    // Cycle de vie strict par rôle :
-    // - Client (clientId) : créer, accepter, confirmer fin ('completed'), signaler problème ('disputed'), annuler ('cancelled')
-    // - Artisan accepté (acceptedArtisanId) : déclarer terminé ('pending_validation') uniquement, jamais 'completed'
+    match /wallets/{uid} {
+      allow get: if isActiveVerifiedUser()
+        && request.auth.uid == uid
+        && (resource == null || resource.data.get('userId', uid) == request.auth.uid);
+      allow list: if isActiveVerifiedUser()
+        && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /financialTransactions/{txId} {
+      allow read: if isActiveVerifiedUser()
+        && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /walletLedger/{entryId} {
+      allow read: if isActiveVerifiedUser()
+        && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /boostOrders/{orderId} {
+      allow read: if isActiveVerifiedUser()
+        && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /payoutRequests/{payoutId} {
+      allow read: if isActiveVerifiedUser()
+        && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /appConfig/{docId} {
+      allow read: if docId == 'public' || hasAdminRole(['super_admin', 'admin']);
+      allow write: if false;
+    }
+
+    match /appConfigPrivate/{docId} {
+      allow read: if hasAdminRole(['super_admin', 'admin']);
+      allow write: if false;
+    }
+
+    match /appConfigHistory/{histId} {
+      allow read: if hasAdminRole(['super_admin', 'admin']);
+      allow write: if false;
+    }
+
+    match /configHistory/{histId} {
+      allow read: if hasAdminRole(['super_admin', 'admin']);
+      allow write: if false;
+    }
+
+    // ── PROFILS ARTISANS ──
+    match /artisanProfiles/{profileId} {
+      allow read: if isActiveVerifiedUser();
+      allow create: if isActiveVerifiedUser()
+        && profileId == request.auth.uid
+        && isValidArtisanProfileCreate(request.resource.data, request.auth.uid);
+      allow update: if isActiveVerifiedUser()
+        && isValidArtisanProfileFields(request.resource.data)
+        && (
+          isValidArtisanOwnerUpdate(profileId, request.resource.data, resource.data)
+          || isValidArtisanViewsIncrement(profileId, request.resource.data, resource.data)
+          || isValidCompletedJobIncrement(profileId, request.resource.data, resource.data)
+        );
+      allow delete: if false;
+
+      match /viewerLocks/{viewerUid} {
+        allow get: if isActiveVerifiedUser()
+          && (request.auth.uid == viewerUid || request.auth.uid == profileId);
+        allow list, update, delete: if false;
+        allow create: if isActiveVerifiedUser()
+          && request.auth.uid == viewerUid
+          && profileId != request.auth.uid
+          && exists(/databases/$(database)/documents/artisanProfiles/$(profileId))
+          && !exists(/databases/$(database)/documents/artisanProfiles/$(profileId)/viewerLocks/$(viewerUid))
+          && isValidViewerLock(request.resource.data, request.auth.uid);
+      }
+
+      match /completedOffers/{offerId} {
+        allow get: if isActiveAdmin()
+          || (isActiveVerifiedUser()
+              && (request.auth.uid == profileId
+                  || (exists(/databases/$(database)/documents/offers/$(offerId))
+                      && get(/databases/$(database)/documents/offers/$(offerId)).data.clientId == request.auth.uid)));
+        allow list, update, delete: if false;
+        allow create: if isActiveVerifiedUser()
+          && profileId != request.auth.uid
+          && exists(/databases/$(database)/documents/artisanProfiles/$(profileId))
+          && !exists(/databases/$(database)/documents/artisanProfiles/$(profileId)/completedOffers/$(offerId))
+          && isValidCompletedOfferMarker(request.resource.data, offerId, profileId, request.auth.uid)
+          && isOfferCompletedForClientAndArtisan(offerId, request.auth.uid, profileId);
+      }
+    }
+
+    // ── DEMANDES DE PRESTATION (OFFRES) ──
     match /offers/{offerId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null
-        && request.resource.data.clientId == request.auth.uid
-        && request.resource.data.status == 'open'
-        && isValidLatLng(request.resource.data.lat, request.resource.data.lng);
-      allow update: if request.auth != null
-        && request.resource.data.clientId == resource.data.clientId
+      allow read: if isActiveVerifiedUser()
         && (
-          (resource.data.clientId == request.auth.uid
-            && request.resource.data.status in ['open', 'in_progress', 'disputed', 'completed', 'cancelled']
-            && ((request.resource.data.get('lat', null) == resource.data.get('lat', null)
-                 && request.resource.data.get('lng', null) == resource.data.get('lng', null))
-                || isValidLatLng(request.resource.data.lat, request.resource.data.lng)))
-          || (resource.data.get('acceptedArtisanId', '') == request.auth.uid
-              && resource.data.clientId != request.auth.uid
-              && resource.data.status in ['in_progress', 'disputed']
-              && request.resource.data.status == 'pending_validation'
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'artisanCompletedAt', 'updatedAt']))
+          resource.data.status == 'open'
+          || resource.data.clientId == request.auth.uid
+          || resource.data.get('acceptedArtisanId', '') == request.auth.uid
+          || exists(/databases/$(database)/documents/proposals/$(offerId + '_' + request.auth.uid))
         );
-      allow delete: if request.auth != null
-        && resource.data.clientId == request.auth.uid;
+      allow create: if isActiveVerifiedUser()
+        && isValidOfferCreate(request.resource.data, request.auth.uid);
+      allow update: if isActiveVerifiedUser()
+        && isValidOfferDoc(request.resource.data)
+        && isValidOfferUpdateTransition(offerId, request.resource.data, resource.data, request.auth.uid);
+      allow delete: if isActiveVerifiedUser()
+        && resource.data.clientId == request.auth.uid
+        && resource.data.status == 'open';
     }
 
-    // ── PROPOSITIONS (devis artisans) ──
+    // ── PROPOSITIONS (DEVIS ARTISANS) ──
     match /proposals/{proposalId} {
-      allow read: if request.auth != null
-        && (resource.data.artisanId == request.auth.uid
-            || resource.data.clientId == request.auth.uid
-            || get(/databases/$(database)/documents/offers/$(resource.data.offerId)).data.clientId == request.auth.uid);
-      allow create: if request.auth != null
-        && request.resource.data.artisanId == request.auth.uid
-        && request.resource.data.clientId != request.auth.uid
-        && request.resource.data.status == 'pending'
-        && get(/databases/$(database)/documents/offers/$(request.resource.data.offerId)).data.status == 'open';
-      allow update: if request.auth != null
+      allow get: if isActiveVerifiedUser()
         && (
-          (resource.data.artisanId == request.auth.uid
-            && request.resource.data.artisanId == resource.data.artisanId
-            && request.resource.data.status == resource.data.status)
-          || (resource.data.clientId == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-            && request.resource.data.status in ['accepted', 'declined'])
+          (resource == null
+            && proposalId.size() > request.auth.uid.size() + 1
+            && proposalId[proposalId.size() - request.auth.uid.size() - 1 : proposalId.size()] == ('_' + request.auth.uid))
+          || (resource != null && (
+            resource.data.artisanId == request.auth.uid
+            || resource.data.clientId == request.auth.uid
+            || (exists(/databases/$(database)/documents/offers/$(resource.data.offerId))
+                && get(/databases/$(database)/documents/offers/$(resource.data.offerId)).data.clientId == request.auth.uid)
+          ))
         );
-      allow delete: if request.auth != null
-        && resource.data.artisanId == request.auth.uid;
+      allow list: if isActiveVerifiedUser()
+        && (
+          resource.data.artisanId == request.auth.uid
+          || resource.data.clientId == request.auth.uid
+        );
+      allow create: if isActiveVerifiedUser()
+        && exists(/databases/$(database)/documents/artisanProfiles/$(request.auth.uid))
+        && !exists(/databases/$(database)/documents/proposals/$(proposalId))
+        && isValidProposalCreate(request.resource.data, proposalId, request.auth.uid);
+      allow update: if isActiveVerifiedUser()
+        && isValidProposalDoc(request.resource.data)
+        && isValidProposalUpdate(request.resource.data, resource.data, request.auth.uid);
+      allow delete: if isActiveVerifiedUser()
+        && resource.data.artisanId == request.auth.uid
+        && resource.data.status == 'pending';
     }
 
     // ── PORTFOLIO ARTISAN ──
     match /portfolioItems/{itemId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null
-        && request.resource.data.artisanId == request.auth.uid;
-      allow update, delete: if request.auth != null
+      allow read: if isActiveVerifiedUser();
+      allow create: if isActiveVerifiedUser()
+        && exists(/databases/$(database)/documents/artisanProfiles/$(request.auth.uid))
+        && request.resource.data.artisanId == request.auth.uid
+        && isValidPortfolioItem(request.resource.data);
+      allow update: if isActiveVerifiedUser()
+        && resource.data.artisanId == request.auth.uid
+        && request.resource.data.artisanId == resource.data.artisanId
+        && request.resource.data.get('createdAt', '') == resource.data.get('createdAt', '')
+        && isValidPortfolioItem(request.resource.data);
+      allow delete: if isActiveVerifiedUser()
         && resource.data.artisanId == request.auth.uid;
     }
 
     // ── FAVORIS ──
-    // Autorise `get` sur `${uid}_${artisanId}` même avant création (resource == null)
     match /favorites/{favId} {
-      allow get: if request.auth != null
+      allow get: if isActiveVerifiedUser()
         && (
-          (resource == null && favId.matches('^' + request.auth.uid + '_.*'))
+          (resource == null
+            && favId.size() > request.auth.uid.size() + 1
+            && favId[0 : request.auth.uid.size() + 1] == (request.auth.uid + '_'))
           || (resource != null && resource.data.userId == request.auth.uid)
         );
-      allow list, delete: if request.auth != null
+      allow list, delete: if isActiveVerifiedUser()
         && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.artisanId is string
-        && request.resource.data.artisanId != request.auth.uid
-        && favId == request.auth.uid + '_' + request.resource.data.artisanId;
+      allow create: if isActiveVerifiedUser()
+        && isValidFavoriteCreate(request.resource.data, favId, request.auth.uid);
+      allow update: if false;
     }
 
     // ── MESSAGES PRIVÉS ──
     match /messages/{msgId} {
-      allow read: if request.auth != null
+      allow read: if isActiveVerifiedUser()
         && (resource.data.senderId == request.auth.uid
             || resource.data.receiverId == request.auth.uid);
-      allow create: if request.auth != null
-        && request.resource.data.senderId == request.auth.uid
-        && request.resource.data.receiverId != request.auth.uid
-        && request.resource.data.read == false;
-      allow update: if request.auth != null
+      allow create: if isActiveVerifiedUser()
+        && isValidMessageCreate(request.resource.data, request.auth.uid);
+      allow update: if isActiveVerifiedUser()
         && resource.data.receiverId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
-        && request.resource.data.read == true;
+        && request.resource.data.read == true
+        && isValidMessageDoc(request.resource.data);
       allow delete: if false;
     }
 
     // ── NOTIFICATIONS ──
     match /notifications/{notifId} {
-      allow read, update, delete: if request.auth != null
+      allow read, delete: if isActiveVerifiedUser()
         && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(['userId', 'type', 'content', 'link', 'read', 'createdAt'])
-        && request.resource.data.userId is string
-        && request.resource.data.userId != request.auth.uid
-        && request.resource.data.read == false
-        && request.resource.data.content is string
-        && request.resource.data.content.size() <= 400
-        && request.resource.data.link is string
-        && request.resource.data.link.matches('^/.*');
+      allow update: if isActiveVerifiedUser()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read == true
+        && isValidNotificationUpdateDoc(request.resource.data, resource.data);
+      allow create: if isActiveVerifiedUser()
+        && isValidNotificationCreate(request.resource.data, request.auth.uid);
     }
 
-    // ── SIGNALEMENTS ──
+    // ── SIGNALEMENTS (lecture/modération exclusivement via Admin SDK) ──
     match /reports/{reportId} {
-      allow create: if request.auth != null
-        && request.resource.data.reporterId == request.auth.uid
-        && request.resource.data.reportedId != request.auth.uid;
-      allow read, update, delete: if false;
+      allow read: if false;
+      allow create: if isActiveVerifiedUser()
+        && isValidReportCreate(request.resource.data, request.auth.uid);
+      allow update, delete: if false;
     }
 
     // ── AVIS / NOTES ──
     match /reviews/{reviewId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null
-        && request.resource.data.clientId == request.auth.uid
-        && request.resource.data.artisanId != request.auth.uid
-        && request.resource.data.rating is int
-        && request.resource.data.rating >= 1
-        && request.resource.data.rating <= 5;
+      allow read: if isActiveVerifiedUser();
+      allow create: if isActiveVerifiedUser()
+        && !exists(/databases/$(database)/documents/reviews/$(reviewId))
+        && isValidReviewCreate(request.resource.data, reviewId, request.auth.uid)
+        && isValidCompletedOfferForReview(request.resource.data, request.auth.uid);
       allow update, delete: if false;
     }
 
-    // ── CATÉGORIES ──
+    // ── CATÉGORIES (catalogue public en lecture seule) ──
     match /categories/{categoryId} {
       allow read: if true;
       allow write: if false;
     }
 
-    // ── BLOCAGE PAR DÉFAUT ──
+    // ── BLOCAGE PAR DÉFAUT (DEFAULT DENY CATCH-ALL) ──
     match /{document=**} {
       allow read, write: if false;
     }

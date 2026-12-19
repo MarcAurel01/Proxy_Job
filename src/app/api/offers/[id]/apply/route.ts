@@ -5,6 +5,7 @@ import { eq, and } from "drizzle-orm";
 import { getSessionUser } from "@/lib/auth";
 import { hasSpace } from "@/lib/spaces";
 import { notify } from "@/lib/notify";
+import { isValidUuid, sanitizeText } from "@/lib/validation";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const me = await getSessionUser();
@@ -14,12 +15,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const { id } = await params;
+  if (!isValidUuid(id)) {
+    return Response.json({ error: "Identifiant de demande invalide." }, { status: 400 });
+  }
   const body = await req.json().catch(() => ({}));
   const offer = (
     await db.select().from(offers).where(eq(offers.id, id)).limit(1)
   )[0];
   if (!offer || offer.status !== "open") {
     return Response.json({ error: "Cette demande n'est plus ouverte." }, { status: 400 });
+  }
+  if (offer.clientId === me.id) {
+    return Response.json({ error: "Vous ne pouvez pas postuler à votre propre demande." }, { status: 400 });
   }
 
   const existing = (
@@ -38,8 +45,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     .values({
       offerId: id,
       artisanId: me.id,
-      message: typeof body.message === "string" ? body.message.slice(0, 500) : "",
-      price: typeof body.price === "number" && body.price > 0 && body.price < 1000000 ? Math.round(body.price) : null,
+      message: sanitizeText(body.message, 500),
+      price:
+        typeof body.price === "number" &&
+        Number.isFinite(body.price) &&
+        body.price > 0 &&
+        body.price <= 50_000_000
+          ? Math.round(body.price)
+          : null,
     })
     .returning();
 

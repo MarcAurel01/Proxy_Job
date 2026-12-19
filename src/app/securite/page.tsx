@@ -34,7 +34,7 @@ function Section({
         <span aria-hidden="true" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${color}`}>
           <Icon size={20} />
         </span>
-        <h2 className="text-base font-extrabold text-slate-900">{title}</h2>
+        <h2 className="font-display text-base font-extrabold text-slate-900">{title}</h2>
       </div>
       <div className="space-y-2.5 text-sm leading-relaxed text-slate-600">{children}</div>
     </section>
@@ -60,8 +60,8 @@ export default function SecuritePage() {
 
 function SecuriteContent() {
   const { me, loading } = useSession();
-  const isAuthenticated = Boolean(me);
-  const homeHref = me
+  const isAuthenticated = Boolean(me && !me.emailVerificationRequired);
+  const homeHref = isAuthenticated && me
     ? me.spaces.includes("client")
       ? "/client"
       : me.spaces.includes("artisan")
@@ -70,21 +70,23 @@ function SecuriteContent() {
     : "/bienvenue";
 
   return (
-    <div className="min-h-dvh bg-[#F8FAFC]">
-      <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-md">
+    <div className="min-h-dvh bg-[var(--surface-canvas)]">
+      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-3 sm:px-6">
           <BackButton fallbackHref={homeHref} />
           <div className="flex min-w-0 items-center gap-2.5">
             <img src="/images/proxyjob-icon.webp" alt="" width={30} height={30} className="h-7.5 w-7.5 shrink-0 object-contain" />
-            <h1 className="truncate text-base font-extrabold text-slate-900 sm:text-lg">Mise en garde ProxyJob</h1>
+            <h1 className="truncate font-display text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+              Mise en garde ProxyJob
+            </h1>
           </div>
         </div>
       </header>
 
       <main id="main-content" className="animate-pj-fade mx-auto max-w-4xl space-y-5 px-4 py-6 pb-16 sm:px-6 sm:py-8">
-        <div className="rounded-3xl bg-gradient-to-br from-client-600 to-client-700 p-6 text-white shadow-lg sm:p-7">
+        <div className="rounded-3xl bg-gradient-to-br from-client-600 via-client-700 to-client-800 p-6 text-white shadow-[var(--shadow-float-client)] sm:p-7">
           <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
-            <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl bg-white p-2.5 shadow-md">
+            <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl bg-white p-2.5 shadow-md ring-4 ring-white/20">
               <img
                 src="/images/proxyjob-square.webp"
                 alt="Logo ProxyJob"
@@ -193,8 +195,8 @@ function SecuriteContent() {
           </p>
         </Section>
 
-        <div className="rounded-3xl border border-artisan-300 bg-gradient-to-br from-artisan-300 to-artisan-500 p-6 text-slate-950 shadow-sm">
-          <p className="inline-flex items-center gap-2 text-base font-extrabold">
+        <div className="rounded-3xl border border-artisan-300/90 bg-gradient-to-br from-artisan-300 via-artisan-400 to-artisan-500 p-6 text-slate-950 shadow-[var(--shadow-float-artisan)]">
+          <p className="inline-flex items-center gap-2 font-display text-base font-extrabold">
             <Lightbulb size={19} aria-hidden="true" /> Conseil ProxyJob
           </p>
           <p className="mt-2 text-sm leading-relaxed text-slate-900">
@@ -212,7 +214,7 @@ function SecuriteContent() {
           <div className="flex justify-center pt-2">
             <Link
               href="/bienvenue"
-              className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-client-600 px-6 py-3 text-sm font-bold text-white shadow-md transition-transform active:scale-95"
+              className="pj-btn inline-flex min-h-12 items-center gap-2 rounded-2xl bg-client-600 px-6 py-3 text-sm font-bold text-white shadow-md hover:bg-client-700"
             >
               <ArrowLeft size={16} aria-hidden="true" /> Revenir sur ProxyJob
             </Link>

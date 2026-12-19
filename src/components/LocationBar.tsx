@@ -63,6 +63,7 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
     tone === "artisan" ? "bg-artisan-500 text-slate-950" : "bg-client-600 text-white";
 
   async function handleUseGps() {
+    if (locating) return;
     setStatusMsg("");
     setIsWarning(false);
     setLocating(true);
@@ -112,6 +113,7 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
 
   async function handleSaveCity(e: React.FormEvent) {
     e.preventDefault();
+    if (cityBusy) return;
     const raw = cityInput.trim();
     if (!raw) return;
     setStatusMsg("");
@@ -122,7 +124,7 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
       if (!found) {
         setIsWarning(true);
         setStatusMsg(
-          "Ville introuvable. Vérifiez l'orthographe (ex. Lyon, Marseille, Abidjan…)."
+          "Ville introuvable. Vérifiez l'orthographe (ex. Cotonou, Abidjan, Paris…)."
         );
         return;
       }
@@ -182,7 +184,7 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
                 setStatusMsg("");
                 setIsWarning(false);
               }}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition-transform hover:bg-slate-50 active:scale-95"
+              className="pj-interactive inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-slate-200/80 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-xs"
             >
               <Pencil size={12} aria-hidden="true" />
               {meta.city ? "Changer de ville" : "Choisir ma ville"}
@@ -192,7 +194,7 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
             type="button"
             onClick={handleUseGps}
             disabled={locating}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-xs font-bold transition-transform active:scale-95 disabled:opacity-60 ${gpsBtnCls}`}
+            className={`pj-btn inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-xs font-bold disabled:opacity-60 ${gpsBtnCls}`}
           >
             <LocateFixed size={14} aria-hidden="true" className={locating ? "animate-spin" : ""} />
             {locating ? "Localisation…" : "Ma position"}
@@ -203,16 +205,20 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
       {editingCity && (
         <form
           onSubmit={handleSaveCity}
-          className="animate-pj-fade flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-2"
+          className="animate-pj-fade flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/85 p-2"
         >
           <input
             type="text"
             list={datalistId}
             aria-label="Saisir votre ville"
-            placeholder="Ex. Lyon, Marseille, Abidjan…"
+            placeholder="Ex. Cotonou, Abidjan, Paris…"
             value={cityInput}
             onChange={(e) => setCityInput(e.target.value)}
-            className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-base font-medium text-slate-900 outline-none focus:border-client-500 sm:text-xs"
+            className={`min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-base font-medium text-slate-900 outline-none focus:bg-white focus:ring-2 sm:text-xs ${
+              tone === "artisan"
+                ? "focus:border-artisan-500 focus:ring-artisan-100"
+                : "focus:border-client-500 focus:ring-client-100"
+            }`}
           />
           <datalist id={datalistId}>
             {SUGGESTED_CITIES.map((c) => (
@@ -222,7 +228,7 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
           <button
             type="submit"
             disabled={cityBusy || !cityInput.trim()}
-            className={`inline-flex min-h-11 items-center gap-1 rounded-xl px-4 py-1.5 text-xs font-bold shadow-xs transition-transform active:scale-95 disabled:opacity-50 ${submitBtnCls}`}
+            className={`pj-btn inline-flex min-h-11 items-center gap-1 rounded-xl px-4 py-1.5 text-xs font-bold shadow-xs disabled:opacity-50 ${submitBtnCls}`}
           >
             <Check size={14} aria-hidden="true" /> {cityBusy ? "…" : "Valider"}
           </button>
@@ -230,7 +236,7 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
             type="button"
             aria-label="Fermer"
             onClick={() => setEditingCity(false)}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/70"
+            className="pj-interactive flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/70"
           >
             <X size={15} aria-hidden="true" />
           </button>

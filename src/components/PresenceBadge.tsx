@@ -24,6 +24,7 @@ export function PresenceBadge({
   const [state, setState] = useState<PresenceState>({ online: false, lastSeen: null });
 
   useEffect(() => {
+    setState({ online: false, lastSeen: null });
     if (!userId) return;
     return subscribeUserPresence(userId, setState);
   }, [userId]);
@@ -53,10 +54,10 @@ export function PresenceBadge({
       className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
         inverted
           ? "bg-white/15 text-client-100"
-          : "bg-slate-100 text-slate-500"
+          : "bg-slate-100 text-slate-600"
       }`}
     >
-      <span className="h-2 w-2 rounded-full bg-slate-400" aria-hidden="true" />
+      <span className="h-2 w-2 rounded-full bg-slate-500" aria-hidden="true" />
       {showLastSeen && state.lastSeen ? `Hors ligne · ${formatLastSeen(state.lastSeen)}` : "Hors ligne"}
     </span>
   );

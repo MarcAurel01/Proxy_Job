@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { createSession, publicUser } from "@/lib/auth";
 import { getUserSpaces } from "@/lib/spaces";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { looksLikeProxyjobId } from "@/lib/proxyjob-id";
 
 const WINDOW_15_MIN_MS = 15 * 60 * 1000;
 
@@ -24,6 +25,12 @@ export async function POST(req: NextRequest) {
   const identifier = String(contact ?? email ?? "").toLowerCase().trim();
   if (!identifier || !password) {
     return Response.json({ error: "Identifiant et mot de passe requis." }, { status: 400 });
+  }
+  if (looksLikeProxyjobId(identifier)) {
+    return Response.json(
+      { error: "L'identifiant public ProxyJob (PJ-XXXXXXXX) ne peut pas être utilisé pour se connecter." },
+      { status: 400 }
+    );
   }
 
   const acctLimit = checkRateLimit(`login:acct:${ip}:${identifier}`, 5, WINDOW_15_MIN_MS);

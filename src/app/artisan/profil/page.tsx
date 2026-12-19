@@ -2,21 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import AppShell, { useSession } from "@/components/AppShell";
-import { Empty, Spinner } from "@/components/ui";
-import { Lightbox } from "@/components/Lightbox";
+import { Empty } from "@/components/ui";
+import { PortfolioViewerModal } from "@/components/PortfolioViewerModal";
 import { PhotoPicker } from "@/components/PhotoPicker";
+import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
 import { api, peekApi } from "@/lib/api-client";
 import { AUTRES, CATEGORIES, DAYS } from "@/lib/constants";
-import type { MeArtisan } from "@/lib/types";
-import { Briefcase, CheckCircle2, Eye, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { fileToDataUrl } from "@/lib/image";
+import type { MeArtisan, PortfolioItem } from "@/lib/types";
+import { Briefcase, CheckCircle2, Eye, FolderOpen, Images, Loader2, Plus, RotateCcw, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
 
-type PortfolioItem = {
-  id: string;
-  title: string;
-  beforeUrl: string;
-  afterUrl: string;
-  description: string | null;
-};
+const MAX_GALLERY_PHOTOS = 10;
 
 export default function ArtisanProfilPage() {
   return (
@@ -35,9 +31,16 @@ function ProfilEditor() {
   const [loadError, setLoadError] = useState("");
   const [saved, setSaved] = useState(false);
   const savedTimerRef = useRef<number | null>(null);
+  const [portfolioSaved, setPortfolioSaved] = useState(false);
+  const portfolioSavedTimerRef = useRef<number | null>(null);
+  const [portfolioError, setPortfolioError] = useState("");
+  const reqIdRef = useRef(0);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [previewIdx, setPreviewIdx] = useState<number | null>(null);
+  const [viewerModal, setViewerModal] = useState<{ mode?: "compare" | "gallery"; itemId?: string } | null>(null);
+  const [portTab, setPortTab] = useState<"before_after" | "gallery">("before_after");
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const [galleryBusy, setGalleryBusy] = useState(false);
 
   const [form, setForm] = useState(() => {
     const p = initial?.profile;
@@ -65,20 +68,29 @@ function ProfilEditor() {
       hours: p.availability?.hours ?? "9h - 18h",
     };
   });
-  const [newItem, setNewItem] = useState({ title: "", beforeUrl: "", afterUrl: "", description: "" });
+  const [newItem, setNewItem] = useState<{
+    title: string;
+    beforeUrl: string;
+    afterUrl: string;
+    galleryUrls: string[];
+    description: string;
+  }>({ title: "", beforeUrl: "", afterUrl: "", galleryUrls: [], description: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     return () => {
       if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+      if (portfolioSavedTimerRef.current) window.clearTimeout(portfolioSavedTimerRef.current);
     };
   }, []);
 
   const load = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
     setLoadError("");
     try {
       const res = await api<{ profile: MeArtisan | null; portfolio: PortfolioItem[] }>("/api/profile");
+      if (reqId !== reqIdRef.current) return;
       setProfile(res.profile);
       setPortfolio(res.portfolio);
       if (res.profile) {
@@ -96,9 +108,10 @@ function ProfilEditor() {
         });
       }
     } catch (e) {
+      if (reqId !== reqIdRef.current) return;
       setLoadError((e as Error).message || "Impossible de charger votre profil professionnel.");
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
   }, []);
 
@@ -107,6 +120,7 @@ function ProfilEditor() {
   }, [load]);
 
   async function save() {
+    if (busy) return;
     setError("");
     const resolvedActivity =
       form.activity === AUTRES ? form.customActivity.trim() : form.activity;
@@ -142,28 +156,90 @@ function ProfilEditor() {
     }
   }
 
-  async function addPortfolio() {
-    if (!newItem.title.trim()) {
-      setError("Donnez un titre à votre réalisation.");
+  async function pickGalleryFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+    setPortfolioError("");
+    const remaining = MAX_GALLERY_PHOTOS - newItem.galleryUrls.length;
+    if (remaining <= 0) {
+      setPortfolioError(`Maximum ${MAX_GALLERY_PHOTOS} photos par dossier galerie.`);
+      if (galleryInputRef.current) galleryInputRef.current.value = "";
       return;
     }
-    setError("");
+    const batch = files.slice(0, remaining);
+    if (files.length > remaining) {
+      setPortfolioError(`Seulement ${remaining} photo(s) ajoutée(s) (limite : ${MAX_GALLERY_PHOTOS} par dossier).`);
+    }
+    setGalleryBusy(true);
+    try {
+      const converted: string[] = [];
+      let failedCount = 0;
+      for (const f of batch) {
+        try {
+          const url = await fileToDataUrl(f, 960, 0.68, 85_000);
+          converted.push(url);
+        } catch {
+          failedCount++;
+        }
+      }
+      if (converted.length > 0) {
+        setNewItem((prev) => ({
+          ...prev,
+          galleryUrls: [...prev.galleryUrls, ...converted].slice(0, MAX_GALLERY_PHOTOS),
+        }));
+      }
+      if (failedCount > 0) {
+        setPortfolioError(
+          `${failedCount} image${failedCount > 1 ? "s ont" : " a"} été ignorée${failedCount > 1 ? "s" : ""} (format non pris en charge ou trop volumineuse).`
+        );
+      }
+    } finally {
+      setGalleryBusy(false);
+      if (galleryInputRef.current) galleryInputRef.current.value = "";
+    }
+  }
+
+  async function refreshPortfolioOnly() {
+    const res = await api<{ portfolio: PortfolioItem[] }>("/api/profile");
+    setPortfolio(res.portfolio);
+  }
+
+  async function addPortfolio() {
+    if (busy) return;
+    if (!newItem.title.trim()) {
+      setPortfolioError("Donnez un titre à votre réalisation ou dossier.");
+      return;
+    }
+    if (portTab === "before_after" && (!newItem.beforeUrl || !newItem.afterUrl)) {
+      setPortfolioError("Ajoutez les deux photos (Avant et Après) pour le comparateur.");
+      return;
+    }
+    if (portTab === "gallery" && newItem.galleryUrls.length === 0) {
+      setPortfolioError("Ajoutez au moins 1 image dans votre dossier galerie.");
+      return;
+    }
+    setPortfolioError("");
     setBusy(true);
     try {
       await api("/api/profile", {
         method: "POST",
         body: JSON.stringify({
           action: "portfolio",
+          kind: portTab,
           title: newItem.title,
           beforeUrl: newItem.beforeUrl,
           afterUrl: newItem.afterUrl,
+          galleryUrls: newItem.galleryUrls,
           description: newItem.description,
         }),
       });
-      setNewItem({ title: "", beforeUrl: "", afterUrl: "", description: "" });
-      load();
+      setNewItem({ title: "", beforeUrl: "", afterUrl: "", galleryUrls: [], description: "" });
+      await refreshPortfolioOnly();
+      setPortfolioSaved(true);
+      if (portfolioSavedTimerRef.current) window.clearTimeout(portfolioSavedTimerRef.current);
+      portfolioSavedTimerRef.current = window.setTimeout(() => setPortfolioSaved(false), 2500);
     } catch (e) {
-      setError((e as Error).message);
+      setPortfolioError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -171,7 +247,7 @@ function ProfilEditor() {
 
   async function deletePortfolio(id: string) {
     if (deletingId) return;
-    setError("");
+    setPortfolioError("");
     setDeletingId(id);
     try {
       await api("/api/profile", {
@@ -179,9 +255,9 @@ function ProfilEditor() {
         body: JSON.stringify({ action: "delete-portfolio", itemId: id }),
       });
       setConfirmDeleteId(null);
-      await load();
+      setPortfolio((prev) => prev.filter((item) => item.id !== id));
     } catch (e) {
-      setError((e as Error).message);
+      setPortfolioError((e as Error).message);
     } finally {
       setDeletingId(null);
     }
@@ -194,7 +270,21 @@ function ProfilEditor() {
     }));
   }
 
-  if (loading || !me) return <Spinner tone="artisan" />;
+  if (loading || !me) {
+    return (
+      <div role="status" aria-label="Chargement du profil professionnel" className="grid grid-cols-1 gap-5 pb-4 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-7">
+          <div className="pj-skeleton h-20 rounded-3xl" />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="pj-skeleton h-28 rounded-3xl" />
+            <div className="pj-skeleton h-28 rounded-3xl" />
+          </div>
+          <div className="pj-skeleton h-80 rounded-3xl" />
+        </div>
+        <div className="pj-skeleton h-96 rounded-3xl lg:col-span-5" />
+      </div>
+    );
+  }
   if (loadError) {
     return (
       <div className="mx-auto max-w-lg space-y-4 py-8">
@@ -206,7 +296,7 @@ function ProfilEditor() {
               setLoading(true);
               void load();
             }}
-            className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-artisan-500 px-5 py-2.5 text-sm font-extrabold text-slate-950 shadow-xs"
+            className="pj-btn min-h-11 rounded-2xl bg-artisan-500 px-5 py-2.5 text-sm font-extrabold text-slate-950 shadow-xs hover:bg-artisan-400"
           >
             <RotateCcw size={15} aria-hidden="true" /> Réessayer
           </button>
@@ -218,25 +308,29 @@ function ProfilEditor() {
   const completedCount = profile?.completedJobs ?? 0;
 
   const inputCls =
-    "w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-artisan-500 focus:bg-white focus:ring-2 focus:ring-artisan-100";
+    "w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-base text-slate-900 outline-none transition-[border-color,background-color,box-shadow] duration-200 ease-in-out focus:border-artisan-500 focus:bg-white focus:ring-2 focus:ring-artisan-100 sm:text-sm";
 
   return (
     <div className="grid grid-cols-1 items-start gap-5 pb-4 lg:grid-cols-12">
+      <h1 className="font-display text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl lg:col-span-12">Profil professionnel</h1>
       <div className="space-y-4 lg:col-span-7">
+        {(profile?.proxyjob_id || me?.user?.proxyjob_id) && (
+          <ProxyJobIdBadge proxyjobId={profile?.proxyjob_id || me?.user?.proxyjob_id} />
+        )}
         <div className="grid grid-cols-2 gap-3">
-          <div className="soft-card p-4 text-center">
+          <div className="soft-card-hover p-4 text-center">
             <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl bg-client-50 text-client-600">
-              <Eye size={18} />
+              <Eye size={18} aria-hidden="true" />
             </span>
-            <p className="mt-2 text-2xl font-extrabold text-slate-900">{viewsCount}</p>
-            <p className="text-xs font-semibold text-slate-400">Vues du profil</p>
+            <p className="font-display mt-2 text-2xl font-extrabold text-slate-900">{viewsCount}</p>
+            <p className="text-xs font-semibold text-slate-500">Vues du profil</p>
           </div>
-          <div className="soft-card p-4 text-center">
+          <div className="soft-card-hover p-4 text-center">
             <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl bg-artisan-100 text-amber-900">
-              <Briefcase size={18} />
+              <Briefcase size={18} aria-hidden="true" />
             </span>
-            <p className="mt-2 text-2xl font-extrabold text-slate-900">{completedCount}</p>
-            <p className="text-xs font-semibold text-slate-400">Prestations réalisées</p>
+            <p className="font-display mt-2 text-2xl font-extrabold text-slate-900">{completedCount}</p>
+            <p className="text-xs font-semibold text-slate-500">Prestations réalisées</p>
           </div>
         </div>
 
@@ -251,7 +345,10 @@ function ProfilEditor() {
                 id="artisan-activity"
                 className={inputCls}
                 value={form.activity}
-                onChange={(e) => setForm({ ...form, activity: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, activity: e.target.value });
+                  if (error) setError("");
+                }}
               >
                 {CATEGORIES.map((c) => (
                   <option key={c.name} value={c.name}>
@@ -262,10 +359,14 @@ function ProfilEditor() {
               {form.activity === AUTRES && (
                 <input
                   aria-label="Précisez votre activité"
+                  maxLength={80}
                   className={`${inputCls} mt-2`}
                   placeholder="Précisez votre activité (ex. serrurier, vétérinaire…)"
                   value={form.customActivity}
-                  onChange={(e) => setForm({ ...form, customActivity: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, customActivity: e.target.value });
+                    if (error) setError("");
+                  }}
                 />
               )}
             </div>
@@ -282,11 +383,14 @@ function ProfilEditor() {
                     key={val}
                     type="button"
                     aria-pressed={form.entityType === val}
-                    onClick={() => setForm({ ...form, entityType: val })}
-                    className={`min-h-11 rounded-2xl border-2 px-4 py-2.5 text-sm font-bold transition ${
+                    onClick={() => {
+                      setForm({ ...form, entityType: val });
+                      if (error) setError("");
+                    }}
+                    className={`pj-interactive min-h-11 rounded-2xl border-2 px-4 py-2.5 text-sm font-bold ${
                       form.entityType === val
-                        ? "border-artisan-500 bg-artisan-50 text-slate-900"
-                        : "border-slate-100 bg-slate-50/60 text-slate-500"
+                        ? "border-artisan-500 bg-artisan-50 text-slate-900 shadow-xs"
+                        : "border-slate-100 bg-slate-50/60 text-slate-600 hover:bg-white"
                     }`}
                   >
                     {label}
@@ -301,9 +405,13 @@ function ProfilEditor() {
                 </label>
                 <input
                   id="artisan-company"
+                  maxLength={120}
                   className={inputCls}
                   value={form.companyName}
-                  onChange={(e) => setForm({ ...form, companyName: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, companyName: e.target.value });
+                    if (error) setError("");
+                  }}
                   placeholder="Nom de l'entreprise"
                 />
               </div>
@@ -314,6 +422,7 @@ function ProfilEditor() {
               </label>
               <textarea
                 id="artisan-description"
+                maxLength={1200}
                 className={inputCls}
                 rows={4}
                 value={form.description}
@@ -345,10 +454,10 @@ function ProfilEditor() {
                 type="button"
                 aria-pressed={form.days.includes(d)}
                 onClick={() => toggleDay(d)}
-                className={`min-h-10 rounded-xl border-2 px-3.5 py-2 text-xs font-bold transition ${
+                className={`pj-interactive min-h-11 rounded-xl border-2 px-3.5 py-2 text-xs font-bold ${
                   form.days.includes(d)
-                    ? "border-artisan-500 bg-artisan-50 text-slate-900"
-                    : "border-slate-100 bg-slate-50/70 text-slate-500"
+                    ? "border-artisan-500 bg-artisan-50 text-slate-900 shadow-xs"
+                    : "border-slate-100 bg-slate-50/70 text-slate-600 hover:bg-white"
                 }`}
               >
                 {d}
@@ -377,7 +486,7 @@ function ProfilEditor() {
           type="button"
           onClick={save}
           disabled={busy}
-          className="min-h-12 w-full rounded-2xl bg-artisan-500 px-6 py-3.5 font-extrabold text-slate-950 shadow-md transition-transform duration-150 active:scale-[0.98] disabled:opacity-60"
+          className="pj-btn min-h-12 w-full rounded-2xl bg-artisan-500 px-6 py-3.5 font-extrabold text-slate-950 hover:bg-artisan-400"
         >
           {busy ? "Enregistrement…" : "Enregistrer mon profil"}
         </button>
@@ -385,11 +494,25 @@ function ProfilEditor() {
 
       {/* Colonne Portfolio */}
       <section className="soft-card p-5 lg:col-span-5">
-        <h2 className="mb-3.5 text-sm font-extrabold text-slate-900">Portfolio (avant / après)</h2>
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-sm font-extrabold text-slate-900">Portfolio &amp; Galerie</h2>
+          {portfolio.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setViewerModal({})}
+              className="pj-btn min-h-11 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-slate-800"
+            >
+              <Images size={14} aria-hidden="true" />
+              Voir Portfolio
+            </button>
+          )}
+        </div>
         {portfolio.length > 0 && (
           <div className="mb-4 space-y-2.5">
-            {portfolio.map((p, idx) => {
-              const thumb = p.afterUrl || p.beforeUrl;
+            {portfolio.map((p) => {
+              const isGallery = p.kind === "gallery";
+              const count = p.galleryUrls?.length ?? 0;
+              const thumb = isGallery ? (p.galleryUrls?.[0] || p.afterUrl || p.beforeUrl) : (p.afterUrl || p.beforeUrl);
               return (
                 <div key={p.id} className="space-y-2 rounded-2xl border border-slate-100 bg-slate-50/80 p-2.5">
                   <div className="flex items-center gap-3">
@@ -397,14 +520,36 @@ function ProfilEditor() {
                       <button
                         type="button"
                         aria-label={`Aperçu ${p.title}`}
-                        onClick={() => setPreviewIdx(idx)}
-                        className="shrink-0 overflow-hidden rounded-xl bg-slate-200 transition-transform active:scale-95"
+                        onClick={() =>
+                          setViewerModal({
+                            mode: isGallery ? "gallery" : "compare",
+                            itemId: p.id,
+                          })
+                        }
+                        className="group shrink-0 overflow-hidden rounded-xl bg-slate-200 transition-transform active:scale-95"
                       >
-                        <img src={thumb} alt={p.title} width={80} height={56} loading="lazy" className="h-14 w-20 object-cover" />
+                        <img src={thumb} alt={p.title} width={80} height={56} loading="lazy" className="h-14 w-20 object-cover transition-transform duration-200 group-hover:scale-105" />
                       </button>
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-slate-800">{p.title}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="truncate text-sm font-bold text-slate-800">{p.title}</p>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            isGallery ? "bg-client-50 text-client-700" : "bg-artisan-100 text-amber-900"
+                          }`}
+                        >
+                          {isGallery ? (
+                            <>
+                              <FolderOpen size={10} aria-hidden="true" /> {count}/10
+                            </>
+                          ) : (
+                            <>
+                              <SlidersHorizontal size={10} aria-hidden="true" /> Avant/Après
+                            </>
+                          )}
+                        </span>
+                      </div>
                       {p.description && <p className="truncate text-xs text-slate-500">{p.description}</p>}
                     </div>
                     <button
@@ -445,56 +590,181 @@ function ProfilEditor() {
           </div>
         )}
         <div className="space-y-3">
-          <input
-            aria-label="Titre de la réalisation"
-            className={inputCls}
-            placeholder="Titre de la réalisation"
-            value={newItem.title}
-            onChange={(e) => setNewItem({ ...newItem, title: e.target.value })}
-          />
-          <div className="rounded-2xl border border-slate-200/75 bg-slate-50/70 p-3.5">
-            <p className="mb-2.5 text-xs font-bold text-slate-600">Photos avant / après</p>
-            <div className="flex flex-col gap-2.5">
-              <PhotoPicker
-                value={newItem.beforeUrl}
-                onChange={(v) => setNewItem({ ...newItem, beforeUrl: v })}
-                label="Photo avant"
-                small
-              />
-              <PhotoPicker
-                value={newItem.afterUrl}
-                onChange={(v) => setNewItem({ ...newItem, afterUrl: v })}
-                label="Photo après"
-                small
-              />
-            </div>
+          {/* Choix du type d'ajout Portfolio */}
+          <div role="tablist" aria-label="Type d'ajout portfolio" className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={portTab === "before_after"}
+              aria-controls="portfolio-editor-panel"
+              onClick={() => {
+                setPortTab("before_after");
+                if (portfolioError) setPortfolioError("");
+              }}
+              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition-[color,background-color,box-shadow] ${
+                portTab === "before_after" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <SlidersHorizontal size={13} aria-hidden="true" />
+              Avant / Après
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={portTab === "gallery"}
+              aria-controls="portfolio-editor-panel"
+              onClick={() => {
+                setPortTab("gallery");
+                if (portfolioError) setPortfolioError("");
+              }}
+              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition-[color,background-color,box-shadow] ${
+                portTab === "gallery" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <FolderOpen size={13} aria-hidden="true" />
+              Dossier (max 10)
+            </button>
           </div>
-          <input
-            aria-label="Description courte de la réalisation"
-            className={inputCls}
-            placeholder="Description courte"
-            value={newItem.description}
-            onChange={(e) => setNewItem({ ...newItem, description: e.target.value })}
-          />
-          <button
-            type="button"
-            onClick={addPortfolio}
-            disabled={busy}
-            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-artisan-300 bg-artisan-50/60 px-4 py-3 text-sm font-bold text-amber-900 transition-transform active:scale-[0.98]"
-          >
-            <Plus size={16} /> Ajouter au portfolio
-          </button>
+
+          <div id="portfolio-editor-panel" role="tabpanel" className="space-y-3">
+            <input
+              aria-label={portTab === "gallery" ? "Nom du dossier galerie" : "Titre de la réalisation"}
+              maxLength={120}
+              className={inputCls}
+              placeholder={portTab === "gallery" ? "Nom du dossier (ex. Rénovation salle de bain)" : "Titre de la réalisation"}
+              value={newItem.title}
+              onChange={(e) => {
+                setNewItem({ ...newItem, title: e.target.value });
+                if (portfolioError) setPortfolioError("");
+              }}
+            />
+
+            {portTab === "before_after" ? (
+              <div className="rounded-2xl border border-slate-200/75 bg-slate-50/70 p-3.5">
+                <p className="mb-2.5 text-xs font-bold text-slate-600">Photos avant / après (tous formats d&apos;image)</p>
+                <div className="flex flex-col gap-2.5">
+                  <PhotoPicker
+                    value={newItem.beforeUrl}
+                    onChange={(v) => {
+                      setNewItem({ ...newItem, beforeUrl: v });
+                      if (portfolioError) setPortfolioError("");
+                    }}
+                    label="Photo avant"
+                    small
+                  />
+                  <PhotoPicker
+                    value={newItem.afterUrl}
+                    onChange={(v) => {
+                      setNewItem({ ...newItem, afterUrl: v });
+                      if (portfolioError) setPortfolioError("");
+                    }}
+                    label="Photo après"
+                    small
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5 rounded-2xl border border-slate-200/75 bg-slate-50/70 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-slate-600">Images du dossier</p>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-client-700 ring-1 ring-client-200">
+                    {newItem.galleryUrls.length} / {MAX_GALLERY_PHOTOS} photos
+                  </span>
+                </div>
+
+                {newItem.galleryUrls.length > 0 && (
+                  <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-4">
+                    {newItem.galleryUrls.map((url, idx) => (
+                      <div key={idx} className="relative aspect-square">
+                        <div className="h-full w-full overflow-hidden rounded-xl border border-slate-200 bg-white">
+                          <img src={url} alt={`Aperçu ${idx + 1}`} className="h-full w-full object-cover" />
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Retirer la photo ${idx + 1}`}
+                          onClick={() =>
+                            setNewItem((prev) => ({
+                              ...prev,
+                              galleryUrls: prev.galleryUrls.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="absolute -right-2 -top-2 flex h-11 w-11 items-center justify-center rounded-full text-white"
+                        >
+                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/90 shadow-sm transition-colors hover:bg-red-600">
+                            <X size={12} aria-hidden="true" />
+                          </span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <input
+                  ref={galleryInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp,image/heic,image/heif"
+                  multiple
+                  className="hidden"
+                  onChange={pickGalleryFiles}
+                  disabled={galleryBusy || newItem.galleryUrls.length >= MAX_GALLERY_PHOTOS}
+                />
+                <button
+                  type="button"
+                  onClick={() => galleryInputRef.current?.click()}
+                  disabled={galleryBusy || newItem.galleryUrls.length >= MAX_GALLERY_PHOTOS}
+                  className="pj-interactive flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:border-client-300 disabled:opacity-50"
+                >
+                  {galleryBusy ? <Loader2 size={14} className="animate-spin text-client-600" /> : <Upload size={14} className="text-client-600" />}
+                  {galleryBusy
+                    ? "Traitement des images…"
+                    : newItem.galleryUrls.length >= MAX_GALLERY_PHOTOS
+                      ? "Limite de 10 images atteinte"
+                      : "Ajouter des photos (max 10)"}
+                </button>
+              </div>
+            )}
+
+            <input
+              aria-label="Description courte de la réalisation"
+              maxLength={240}
+              className={inputCls}
+              placeholder="Description courte"
+              value={newItem.description}
+              onChange={(e) => {
+                setNewItem({ ...newItem, description: e.target.value });
+                if (portfolioError) setPortfolioError("");
+              }}
+            />
+
+            {portfolioError && (
+              <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+                {portfolioError}
+              </div>
+            )}
+            {portfolioSaved && (
+              <div role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-700">
+                <CheckCircle2 size={15} aria-hidden="true" /> Ajouté au portfolio !
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={addPortfolio}
+              disabled={busy || galleryBusy}
+              className="pj-btn min-h-11 w-full rounded-2xl border-2 border-dashed border-artisan-300 bg-artisan-50/75 px-4 py-3 text-sm font-bold text-amber-900 hover:bg-artisan-100/70"
+            >
+              <Plus size={16} />
+              {portTab === "gallery" ? "Créer ce dossier galerie" : "Ajouter Avant / Après"}
+            </button>
+          </div>
         </div>
       </section>
-      {previewIdx !== null && portfolio.length > 0 && (
-        <Lightbox
-          gallery
-          initialIndex={previewIdx}
-          onClose={() => setPreviewIdx(null)}
-          images={portfolio.map((p) => ({
-            src: p.afterUrl || p.beforeUrl || "",
-            alt: p.title,
-          }))}
+      {viewerModal !== null && portfolio.length > 0 && (
+        <PortfolioViewerModal
+          items={portfolio}
+          initialMode={viewerModal.mode}
+          initialItemId={viewerModal.itemId}
+          onClose={() => setViewerModal(null)}
         />
       )}
     </div>

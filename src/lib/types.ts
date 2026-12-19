@@ -1,7 +1,10 @@
+import type { CurrencyCode } from "./currency";
+
 export type Space = "client" | "artisan";
 
 export type MeUser = {
   id: string;
+  proxyjob_id: string;
   email: string;
   phone: string;
   name: string;
@@ -12,6 +15,7 @@ export type MeUser = {
   lng: number | null;
   geoUpdatedAt?: string | null;
   geoSource?: "gps" | "city" | "unset";
+  currency?: CurrencyCode;
   emailVerified: boolean;
   phoneVerified: boolean;
   createdAt: string;
@@ -20,6 +24,7 @@ export type MeUser = {
 export type MeArtisan = {
   id: string;
   userId: string;
+  proxyjob_id?: string;
   activity: string;
   entityType: "particulier" | "entreprise";
   companyName: string | null;
@@ -37,6 +42,8 @@ export type MeResponse = {
   spaces: Space[];
   artisanProfile: MeArtisan | null;
   counts: { notifications: number; messages: number; favorites: number };
+  isAdmin?: boolean;
+  emailVerificationRequired?: boolean;
 };
 
 export type AuthResult = {
@@ -45,10 +52,12 @@ export type AuthResult = {
   spaces: Space[];
   isNewUser?: boolean;
   needsProfileCompletion?: boolean;
+  emailVerificationRequired?: boolean;
 };
 
 export type ArtisanListItem = {
   id: string;
+  proxyjob_id: string;
   name: string;
   avatar: string | null;
   activity: string;
@@ -83,12 +92,14 @@ export type OfferStatus =
   | "pending_validation"
   | "disputed"
   | "completed"
-  | "cancelled";
+  | "cancelled"
+  | "cancelled_by_admin";
 
 export type OfferItem = {
   id: string;
   clientId: string;
   clientName: string;
+  clientProxyjobId?: string;
   title: string;
   description: string;
   category: string;
@@ -103,6 +114,7 @@ export type OfferItem = {
   proposalCount: number;
   acceptedArtisanId?: string | null;
   acceptedArtisanName?: string | null;
+  acceptedArtisanProxyjobId?: string | null;
   acceptedPrice?: number | null;
   issueReason?: string | null;
   artisanCompletedAt?: string | null;
@@ -135,6 +147,7 @@ export type ProposalItem = {
   offerId: string;
   artisanId: string;
   artisanName: string;
+  artisanProxyjobId?: string;
   activity: string;
   message: string | null;
   price: number | null;
@@ -142,9 +155,23 @@ export type ProposalItem = {
   createdAt: string;
 };
 
+export type PortfolioItemKind = "before_after" | "gallery";
+
+export type PortfolioItem = {
+  id: string;
+  title: string;
+  kind?: PortfolioItemKind;
+  beforeUrl: string;
+  afterUrl: string;
+  galleryUrls?: string[];
+  description: string | null;
+  createdAt?: string;
+};
+
 export type Conversation = {
   otherId: string;
   otherName: string;
+  otherProxyjobId?: string;
   otherAvatar: string | null;
   lastContent: string;
   lastAt: string;

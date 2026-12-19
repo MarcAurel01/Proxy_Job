@@ -9,5 +9,5 @@ export default defineConfig([
       "@next/next/no-img-element": "warn"
     }
   },
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts"]),
+  globalIgnores([".next/**", "out/**", "build/**", "public/**", ".firebase/**", "next-env.d.ts"]),
 ]);

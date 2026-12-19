@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, RotateCcw, ShieldCheck } from "lucide-react";
@@ -11,16 +11,26 @@ export default function SplashPage() {
   const router = useRouter();
   const [checked, setChecked] = useState(false);
   const [netError, setNetError] = useState("");
+  const reqIdRef = useRef(0);
+  const interactedRef = useRef(false);
 
   const resolveSession = useCallback(() => {
+    const reqId = ++reqIdRef.current;
     setNetError("");
     const cached = getCachedMe();
-    if (cached && cached.spaces && cached.spaces.length > 0) {
-      router.replace(cached.spaces.includes("client") ? "/client" : "/artisan");
+    if (cached && !cached.emailVerificationRequired && cached.spaces && cached.spaces.length > 0) {
+      if (!interactedRef.current) {
+        router.replace(cached.spaces.includes("client") ? "/client" : "/artisan");
+      }
       return;
     }
     api<MeResponse>("/api/auth/me")
       .then((me) => {
+        if (reqId !== reqIdRef.current || interactedRef.current) return;
+        if (me.emailVerificationRequired) {
+          router.replace("/auth?verify=1");
+          return;
+        }
         if (!me.spaces || me.spaces.length === 0) {
           router.replace("/auth");
           return;
@@ -28,6 +38,7 @@ export default function SplashPage() {
         router.replace(me.spaces.includes("client") ? "/client" : "/artisan");
       })
       .catch((e: Error) => {
+        if (reqId !== reqIdRef.current) return;
         if (e.message !== "Non connecté") {
           setNetError("Connexion momentanément indisponible. Réessayez ou continuez.");
         }
@@ -37,28 +48,37 @@ export default function SplashPage() {
 
   useEffect(() => {
     resolveSession();
+    return () => {
+      reqIdRef.current += 1;
+    };
   }, [resolveSession]);
 
   if (!checked) {
     return (
-      <main id="main-content" className="flex min-h-dvh items-center justify-center bg-[#F8FAFC] px-6">
+      <main id="main-content" className="flex min-h-dvh items-center justify-center bg-[var(--surface-canvas)] px-6">
         <div className="flex flex-col items-center gap-4">
-          <div className="flex h-20 w-20 items-center justify-center rounded-3xl border border-slate-200/80 bg-white p-3 shadow-md">
+          <div className="flex h-20 w-20 items-center justify-center rounded-3xl border border-slate-200/80 bg-white p-3 shadow-[var(--shadow-soft)]">
             <img src="/images/proxyjob-icon.webp" alt="ProxyJob" width={56} height={56} decoding="async" className="h-14 w-14 animate-pulse object-contain" />
           </div>
-          <p className="text-sm font-bold tracking-wide text-slate-400">ProxyJob</p>
+          <p className="font-display text-sm font-bold tracking-wide text-slate-600">ProxyJob</p>
         </div>
       </main>
     );
   }
 
   return (
-    <main id="main-content" className="animate-pj-fade relative flex min-h-dvh flex-col overflow-hidden bg-[#F8FAFC]">
+    <main
+      id="main-content"
+      onClick={() => {
+        interactedRef.current = true;
+      }}
+      className="animate-pj-fade relative flex min-h-dvh flex-col overflow-hidden bg-[var(--surface-canvas)]"
+    >
       <div className="pointer-events-none absolute -right-28 -top-28 h-80 w-80 rounded-full bg-artisan-200/45 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-36 -left-28 h-96 w-96 rounded-full bg-client-200/45 blur-3xl" />
 
       <div className="relative flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
-        <div className="mb-6 flex h-32 w-32 items-center justify-center rounded-[2rem] border border-slate-200/80 bg-white p-4 shadow-xl ring-4 ring-white/80">
+        <div className="mb-6 flex h-32 w-32 items-center justify-center rounded-[2rem] border border-slate-200/80 bg-white p-4 shadow-[var(--shadow-soft-lg)] ring-4 ring-white/80">
           <img
             src="/images/proxyjob-square.webp"
             alt="ProxyJob"
@@ -69,7 +89,7 @@ export default function SplashPage() {
           />
         </div>
 
-        <h1 aria-label="ProxyJob" className="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
+        <h1 aria-label="ProxyJob" className="font-display text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
           Proxy<span className="text-client-600">Job</span>
         </h1>
         <p className="mt-3 max-w-sm text-base font-medium leading-relaxed text-slate-500">
@@ -85,7 +105,7 @@ export default function SplashPage() {
                 setChecked(false);
                 resolveSession();
               }}
-              className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-white px-2.5 py-1 font-bold text-slate-800 shadow-xs"
+              className="pj-interactive inline-flex min-h-11 items-center gap-1 rounded-xl bg-white px-3 py-1.5 font-bold text-slate-800 shadow-xs hover:bg-slate-50"
             >
               <RotateCcw size={12} aria-hidden="true" /> Réessayer
             </button>
@@ -95,13 +115,13 @@ export default function SplashPage() {
         <div className="mt-8 flex w-full max-w-xs flex-col gap-3">
           <Link
             href="/bienvenue"
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-3.5 text-base font-bold text-white shadow-md transition-transform duration-150 hover:brightness-110 active:scale-[0.98]"
+            className="pj-btn flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-3.5 text-base font-bold text-white shadow-[var(--shadow-float-client)] hover:bg-client-700"
           >
             Commencer <ArrowRight size={18} aria-hidden="true" />
           </Link>
           <Link
             href="/securite"
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-6 py-3.5 text-sm font-bold text-slate-700 shadow-xs transition-transform duration-150 hover:bg-slate-50 active:scale-[0.98]"
+            className="pj-interactive flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-6 py-3.5 text-sm font-bold text-slate-700 shadow-xs hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm"
           >
             <ShieldCheck size={18} aria-hidden="true" className="text-emerald-600" />
             Consignes de sécurité

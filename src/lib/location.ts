@@ -20,13 +20,34 @@ export type LocationSource = "gps" | "city" | "unset";
 
 export { geocodeCity, isValidGeoPoint, lookupCityCoords, reverseGeocodeCoords, SUGGESTED_CITIES };
 
-const KEY_LAT = "pj_lat";
-const KEY_LNG = "pj_lng";
-const KEY_GPS = "pj_gps_granted";
-const KEY_SOURCE = "pj_location_source";
-const KEY_CITY = "pj_location_city";
-const KEY_UID = "pj_location_uid";
+const LEGACY_LOCATION_KEYS = [
+  "pj_lat",
+  "pj_lng",
+  "pj_gps_granted",
+  "pj_location_source",
+  "pj_location_city",
+  "pj_location_uid",
+] as const;
 export const LOCATION_EVENT = "pj:location-changed";
+
+let memoryLocation: {
+  lat: number;
+  lng: number;
+  source: LocationSource;
+  city: string;
+  userId: string;
+} | null = null;
+
+function scrubLegacyLocalStorage(): void {
+  if (typeof window === "undefined") return;
+  try {
+    for (const key of LEGACY_LOCATION_KEYS) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Stockage local bloqué : ignoré
+  }
+}
 
 function notifyLocationChange() {
   if (typeof window !== "undefined") {
@@ -36,34 +57,31 @@ function notifyLocationChange() {
 
 export function clearStoredLocation(notify = false): void {
   if (typeof window === "undefined") return;
-  window.localStorage.removeItem(KEY_LAT);
-  window.localStorage.removeItem(KEY_LNG);
-  window.localStorage.removeItem(KEY_GPS);
-  window.localStorage.removeItem(KEY_SOURCE);
-  window.localStorage.removeItem(KEY_CITY);
-  window.localStorage.removeItem(KEY_UID);
+  memoryLocation = null;
+  scrubLegacyLocalStorage();
   if (notify) notifyLocationChange();
 }
 
 /**
- * Lit la localisation mémorisée. Retourne `null` si non définie (jamais "Paris" simulé).
+ * Lit la localisation mémorisée en mémoire uniquement (jamais persistée en localStorage).
+ * Retourne `null` si non définie (jamais "Paris" simulé).
  */
 export function getStoredLocation(): StoredLocation | null {
   if (typeof window === "undefined") return null;
-  const rawLat = window.localStorage.getItem(KEY_LAT);
-  const rawLng = window.localStorage.getItem(KEY_LNG);
-  const source = window.localStorage.getItem(KEY_SOURCE);
-  if (rawLat === null || rawLng === null || rawLat.trim() === "" || rawLng.trim() === "") {
-    return null;
-  }
-  const lat = Number(rawLat);
-  const lng = Number(rawLng);
-  if (!isValidGeoPoint(lat, lng) || (source !== "gps" && source !== "city")) {
+  scrubLegacyLocalStorage();
+  if (!memoryLocation) return null;
+  if (
+    !isValidGeoPoint(memoryLocation.lat, memoryLocation.lng) ||
+    (memoryLocation.source !== "gps" && memoryLocation.source !== "city")
+  ) {
     clearStoredLocation(false);
     return null;
   }
-  const city = window.localStorage.getItem(KEY_CITY) || undefined;
-  return { lat, lng, city };
+  return {
+    lat: memoryLocation.lat,
+    lng: memoryLocation.lng,
+    city: memoryLocation.city || undefined,
+  };
 }
 
 export function storeLocation(
@@ -72,24 +90,16 @@ export function storeLocation(
   opts?: { source?: "gps" | "city"; city?: string; userId?: string }
 ): void {
   if (typeof window === "undefined") return;
+  scrubLegacyLocalStorage();
   if (!isValidGeoPoint(lat, lng)) return;
   const source = opts?.source ?? "gps";
-  window.localStorage.setItem(KEY_LAT, String(lat));
-  window.localStorage.setItem(KEY_LNG, String(lng));
-  window.localStorage.setItem(KEY_SOURCE, source);
-  if (source === "gps") {
-    window.localStorage.setItem(KEY_GPS, "true");
-  } else {
-    window.localStorage.removeItem(KEY_GPS);
-  }
-  if (opts?.city && opts.city.trim()) {
-    window.localStorage.setItem(KEY_CITY, opts.city.trim());
-  } else {
-    window.localStorage.removeItem(KEY_CITY);
-  }
-  if (opts?.userId) {
-    window.localStorage.setItem(KEY_UID, opts.userId);
-  }
+  memoryLocation = {
+    lat,
+    lng,
+    source,
+    city: opts?.city?.trim() ?? "",
+    userId: opts?.userId ?? memoryLocation?.userId ?? "",
+  };
   notifyLocationChange();
 }
 
@@ -100,12 +110,15 @@ export function getStoredLocationMeta(): {
   city: string;
 } {
   const loc = getStoredLocation();
-  if (!loc || typeof window === "undefined") {
+  if (!loc || typeof window === "undefined" || !memoryLocation) {
     return { lat: null, lng: null, source: "unset", city: "" };
   }
-  const source = window.localStorage.getItem(KEY_SOURCE) === "gps" ? "gps" : "city";
-  const city = window.localStorage.getItem(KEY_CITY) || "";
-  return { lat: loc.lat, lng: loc.lng, source, city };
+  return {
+    lat: loc.lat,
+    lng: loc.lng,
+    source: memoryLocation.source,
+    city: memoryLocation.city,
+  };
 }
 
 export function hasRealGps(): boolean {
@@ -128,13 +141,15 @@ export function syncLocationFromUser(user?: {
 }): void {
   if (typeof window === "undefined" || !user) return;
 
-  const prevUid = window.localStorage.getItem(KEY_UID);
-  if (user.id && prevUid && prevUid !== user.id) {
+  const prevUid = memoryLocation?.userId ?? null;
+  if (user.id && prevUid !== user.id) {
     clearStoredLocation(false);
   }
 
   if (hasRealGps()) {
-    if (user.id) window.localStorage.setItem(KEY_UID, user.id);
+    if (user.id && memoryLocation) {
+      memoryLocation = { ...memoryLocation, userId: user.id };
+    }
     return;
   }
 
@@ -152,8 +167,8 @@ export function syncLocationFromUser(user?: {
         city: cleanCity,
         userId: user.id,
       });
-    } else if (user.id) {
-      window.localStorage.setItem(KEY_UID, user.id);
+    } else if (user.id && memoryLocation) {
+      memoryLocation = { ...memoryLocation, userId: user.id };
     }
     return;
   }

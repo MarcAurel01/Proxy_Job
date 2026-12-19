@@ -8,7 +8,10 @@ import {
   deleteDoc,
   addDoc,
   writeBatch,
+  runTransaction,
   increment,
+  limit,
+  orderBy,
   query,
   where,
 } from "firebase/firestore";
@@ -18,6 +21,7 @@ import {
   getCurrentUserFirebase,
   getCachedUserDoc,
   invalidateUserSessionCache,
+  isUserRecordBlocked,
   logoutFirebase,
   resetPasswordFirebase,
   updateEmailFirebase,
@@ -38,12 +42,18 @@ import {
   roundPublicCoord,
 } from "./geo";
 import { sanitizeText, validateImageUrl } from "./validation";
+import {
+  isProxyjobIdSearchQuery,
+  isValidProxyjobId,
+  normalizeProxyjobIdSearch,
+} from "./proxyjob-id";
 import type {
   ArtisanListItem,
   ChatMessageKind,
   Conversation,
   OfferItem,
   OfferStatus,
+  PortfolioItem,
   ProposalItem,
   ReviewItem,
 } from "./types";
@@ -55,22 +65,94 @@ async function requireUser(): Promise<{ uid: string; doc: UserDoc }> {
   if (!fbUser) throw new Error("Non connecté");
   const userDoc = await getCachedUserDoc(fbUser.uid);
   if (!userDoc) throw new Error("Profil utilisateur introuvable.");
+  const blocked = isUserRecordBlocked(userDoc as unknown as Record<string, unknown>);
+  if (blocked.blocked) {
+    await logoutFirebase().catch(() => {});
+    throw new Error(blocked.reason);
+  }
+  if (!isValidProxyjobId(userDoc.proxyjob_id)) {
+    const me = await getCurrentUserFirebase();
+    if (me?.user && isValidProxyjobId(me.user.proxyjob_id)) {
+      return {
+        uid: fbUser.uid,
+        doc: { ...userDoc, proxyjob_id: me.user.proxyjob_id },
+      };
+    }
+  }
   return { uid: fbUser.uid, doc: userDoc };
 }
 
-async function createNotif(userId: string, type: string, content: string, link: string) {
+async function createNotif(userId: string, type: string, content: string, link: string, senderUid?: string) {
   try {
+    const senderId = senderUid || auth.currentUser?.uid || "";
+    const cleanContent = sanitizeText(content, 400);
+    if (!senderId || !userId || userId === senderId || !cleanContent) return;
+    const safeLink =
+      typeof link === "string" && link.startsWith("/") && !link.startsWith("//")
+        ? link.slice(0, 300)
+        : "/notifications";
     await addDoc(collection(firestore, "notifications"), {
       userId,
+      senderId,
       type,
-      content: sanitizeText(content, 400),
-      link,
+      content: cleanContent,
+      link: safeLink,
       read: false,
       createdAt: new Date().toISOString(),
     });
   } catch {
     // Notification non bloquante
   }
+}
+
+type PublicPeerInfo = {
+  id: string;
+  proxyjob_id: string;
+  name: string;
+  avatar: string;
+  city: string;
+  isArtisan: boolean;
+  activity: string;
+  completedJobs: number;
+};
+
+async function fetchPublicPeersMap(uids: string[]): Promise<Map<string, PublicPeerInfo>> {
+  const unique = Array.from(new Set(uids.filter(Boolean)));
+  const map = new Map<string, PublicPeerInfo>();
+  if (unique.length === 0) return map;
+
+  await Promise.all(
+    unique.map(async (targetUid) => {
+      try {
+        const [pubSnap, artSnap] = await Promise.all([
+          getDoc(doc(firestore, "publicUsers", targetUid)).catch(() => null),
+          getDoc(doc(firestore, "artisanProfiles", targetUid)).catch(() => null),
+        ]);
+        const pub = pubSnap?.exists()
+          ? (pubSnap.data() as { proxyjob_id?: string; name?: string; avatar?: string | null; city?: string | null })
+          : null;
+        const art = artSnap?.exists() ? (artSnap.data() as ArtisanProfileDoc) : null;
+        const pj = isValidProxyjobId(art?.proxyjob_id)
+          ? art!.proxyjob_id!
+          : isValidProxyjobId(pub?.proxyjob_id)
+            ? pub!.proxyjob_id!
+            : "";
+        map.set(targetUid, {
+          id: targetUid,
+          proxyjob_id: pj,
+          name: art?.name || art?.companyName || pub?.name || "Utilisateur ProxyJob",
+          avatar: art?.avatar || pub?.avatar || "",
+          city: art?.city || pub?.city || "",
+          isArtisan: Boolean(art),
+          activity: art?.activity || "",
+          completedJobs: art?.completedJobs ?? 0,
+        });
+      } catch {
+        // Ignoré
+      }
+    })
+  );
+  return map;
 }
 
 async function getFavoriteIds(uid: string): Promise<Set<string>> {
@@ -83,13 +165,44 @@ async function getFavoriteIds(uid: string): Promise<Set<string>> {
   return set;
 }
 
+async function fetchPublicProxyjobIds(uids: string[]): Promise<Map<string, string>> {
+  const unique = Array.from(new Set(uids.filter(Boolean)));
+  const map = new Map<string, string>();
+  if (unique.length === 0) return map;
+
+  await Promise.all(
+    unique.map(async (targetUid) => {
+      try {
+        const pubSnap = await getDoc(doc(firestore, "publicUsers", targetUid));
+        if (pubSnap.exists()) {
+          const pj = (pubSnap.data() as { proxyjob_id?: string }).proxyjob_id;
+          if (isValidProxyjobId(pj)) {
+            map.set(targetUid, pj);
+            return;
+          }
+        }
+        const artSnap = await getDoc(doc(firestore, "artisanProfiles", targetUid));
+        if (artSnap.exists()) {
+          const pj = (artSnap.data() as ArtisanProfileDoc).proxyjob_id;
+          if (isValidProxyjobId(pj)) {
+            map.set(targetUid, pj);
+          }
+        }
+      } catch {
+        // Ignoré
+      }
+    })
+  );
+  return map;
+}
+
 function toArtisanListItem(
   p: ArtisanProfileDoc,
   reviews: Array<{ artisanId: string; rating: number }>,
   favSet: Set<string>,
   viewerLat: number | null,
   viewerLng: number | null,
-  opts?: { allowUnlocated?: boolean; viewerUid?: string }
+  opts?: { allowUnlocated?: boolean; viewerUid?: string; fallbackIdMap?: Map<string, string> }
 ): ArtisanListItem | null {
   const fallbackCity = !isValidGeoPoint(p.lat, p.lng) ? lookupCityCoords(p.city) : null;
   const artCoords = resolveOptionalCoords(
@@ -106,8 +219,13 @@ function toArtisanListItem(
     (p.city || "").trim() ||
     (artCoords ? nearestKnownCity(artCoords.lat, artCoords.lng, 30)?.city || "" : "");
 
+  const resolvedProxyjobId = isValidProxyjobId(p.proxyjob_id)
+    ? p.proxyjob_id
+    : opts?.fallbackIdMap?.get(p.userId) || "";
+
   return {
     id: p.userId,
+    proxyjob_id: resolvedProxyjobId,
     name: p.name || p.companyName || "Artisan",
     avatar: p.avatar || "",
     activity: p.activity || "Bricolage",
@@ -116,8 +234,8 @@ function toArtisanListItem(
     description: p.description || "",
     skills: p.skills || [],
     city: resolvedCity,
-    lat: artCoords?.lat ?? null,
-    lng: artCoords?.lng ?? null,
+    lat: null,
+    lng: null,
     distanceKm:
       viewerLat !== null && viewerLng !== null && artCoords
         ? haversineKm(viewerLat, viewerLng, artCoords.lat, artCoords.lng)
@@ -142,46 +260,83 @@ async function listArtisans(searchParams: URLSearchParams) {
   const { uid, doc: me } = await requireUser();
   const category = searchParams.get("category") || "";
   const radius = parseRadiusParam(searchParams.get("radius"));
-  const q = (searchParams.get("q") || "").toLowerCase();
+  const rawQ = (searchParams.get("q") || "").trim();
+  const q = rawQ.toLowerCase();
+  const qId = normalizeProxyjobIdSearch(rawQ);
+  const isIdSearch = isProxyjobIdSearchQuery(rawQ);
   const viewer = resolveOptionalCoords(
     searchParams.get("lat"),
     searchParams.get("lng"),
     me.lat,
     me.lng
   );
-  if (!viewer) {
+  if (!viewer && !isIdSearch) {
     return { artisans: [], count: 0, locationRequired: true };
   }
   const sort = searchParams.get("sort") || "distance";
 
-  const [artSnap, revSnap, favSet] = await Promise.all([
-    getDocs(collection(firestore, "artisanProfiles")),
-    getDocs(collection(firestore, "reviews")),
+  const [artSnap, revSnap, favSet, exactLockSnap] = await Promise.all([
+    getDocs(query(collection(firestore, "artisanProfiles"), limit(300))),
+    getDocs(query(collection(firestore, "reviews"), limit(500))),
     getFavoriteIds(uid),
+    qId ? getDoc(doc(firestore, "proxyjobIds", qId)).catch(() => null) : Promise.resolve(null),
   ]);
 
   const revs = revSnap.docs.map((d) => d.data() as { artisanId: string; rating: number });
-  const list = artSnap.docs
-    .map((d) =>
-      toArtisanListItem(d.data() as ArtisanProfileDoc, revs, favSet, viewer.lat, viewer.lng, {
+  const rawProfiles = artSnap.docs
+    .map((d) => d.data() as ArtisanProfileDoc)
+    .filter((p) => p.visible !== false);
+
+  // Recherche exacte O(1) via le verrou /proxyjobIds/{PJ-XXXXXXXX} si absent du lot initial
+  if (qId && exactLockSnap?.exists()) {
+    const lockUid = (exactLockSnap.data() as { uid?: string }).uid;
+    if (lockUid && !rawProfiles.some((p) => p.userId === lockUid)) {
+      const exactArtSnap = await getDoc(doc(firestore, "artisanProfiles", lockUid)).catch(() => null);
+      if (exactArtSnap?.exists()) {
+        const exactArt = exactArtSnap.data() as ArtisanProfileDoc;
+        if (exactArt.visible !== false) {
+          rawProfiles.unshift(exactArt);
+        }
+      }
+    }
+  }
+
+  const missingIds = rawProfiles
+    .filter((p) => !isValidProxyjobId(p.proxyjob_id))
+    .map((p) => p.userId);
+  const idMap = await fetchPublicProxyjobIds(missingIds);
+
+  const list = rawProfiles
+    .map((p) =>
+      toArtisanListItem(p, revs, favSet, viewer?.lat ?? null, viewer?.lng ?? null, {
+        allowUnlocated: isIdSearch,
         viewerUid: uid,
+        fallbackIdMap: idMap,
       })
     )
     .filter((a): a is ArtisanListItem => a !== null)
-    .filter((a) => a.distanceKm !== null && a.distanceKm <= radius)
+    .filter((a) => {
+      // Une recherche par identifiant PJ-XXXXXXXX cible le membre quelle que soit la distance
+      if (isIdSearch) return true;
+      return a.distanceKm !== null && a.distanceKm <= radius;
+    })
     .filter((a) => {
       if (!category || category === "Tous") return true;
       if (category === AUTRES) return !isStandardCategory(a.activity);
       return a.activity.toLowerCase() === category.toLowerCase();
     })
-    .filter((a) =>
-      q ? `${a.name} ${a.activity} ${(a.skills || []).join(" ")}`.toLowerCase().includes(q) : true
-    );
+    .filter((a) => {
+      if (!q) return true;
+      if (qId && a.proxyjob_id === qId) return true;
+      return `${a.name} ${a.activity} ${a.proxyjob_id} ${(a.skills || []).join(" ")}`
+        .toLowerCase()
+        .includes(q);
+    });
 
   list.sort((a, b) =>
     sort === "rating"
-      ? b.rating - a.rating || (a.distanceKm ?? 0) - (b.distanceKm ?? 0)
-      : (a.distanceKm ?? 0) - (b.distanceKm ?? 0)
+      ? b.rating - a.rating || (a.distanceKm ?? Number.MAX_SAFE_INTEGER) - (b.distanceKm ?? Number.MAX_SAFE_INTEGER)
+      : (a.distanceKm ?? Number.MAX_SAFE_INTEGER) - (b.distanceKm ?? Number.MAX_SAFE_INTEGER)
   );
 
   return { artisans: list, count: list.length, locationRequired: false };
@@ -200,6 +355,9 @@ async function getArtisanDetail(artisanId: string, searchParams: URLSearchParams
   const artSnap = await getDoc(artRef);
   if (!artSnap.exists()) throw new Error("Artisan introuvable");
   const p = artSnap.data() as ArtisanProfileDoc;
+  if (p.visible === false && artisanId !== uid) {
+    throw new Error("Artisan introuvable");
+  }
 
   // Incrémenter le compteur de vues profil (1 fois par session client, hors auto-visite)
   let addedView = 0;
@@ -213,9 +371,19 @@ async function getArtisanDetail(artisanId: string, searchParams: URLSearchParams
     }
     if (!alreadyViewed) {
       try {
-        await updateDoc(artRef, { views: increment(1) });
-        addedView = 1;
-        invalidateApiReadCache();
+        const lockRef = doc(firestore, "artisanProfiles", artisanId, "viewerLocks", uid);
+        const lockSnap = await getDoc(lockRef);
+        if (!lockSnap.exists()) {
+          const batch = writeBatch(firestore);
+          batch.set(lockRef, {
+            viewerId: uid,
+            createdAt: new Date().toISOString(),
+          });
+          batch.update(artRef, { views: increment(1) });
+          await batch.commit();
+          addedView = 1;
+          invalidateApiReadCache();
+        }
         try {
           window.sessionStorage.setItem(viewKey, "1");
         } catch {
@@ -227,15 +395,31 @@ async function getArtisanDetail(artisanId: string, searchParams: URLSearchParams
     }
   }
 
-  const [portSnap, revSnap, favSet] = await Promise.all([
+  const [portSnap, revSnap, favSet, idMap] = await Promise.all([
     getDocs(query(collection(firestore, "portfolioItems"), where("artisanId", "==", artisanId))),
     getDocs(query(collection(firestore, "reviews"), where("artisanId", "==", artisanId))),
     getFavoriteIds(uid),
+    isValidProxyjobId(p.proxyjob_id) ? Promise.resolve(new Map<string, string>()) : fetchPublicProxyjobIds([artisanId]),
   ]);
 
-  const portfolio = portSnap.docs
-    .map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }))
-    .sort((a, b) => String((a as { createdAt?: string }).createdAt ?? "") < String((b as { createdAt?: string }).createdAt ?? "") ? -1 : 1);
+  const portfolio: PortfolioItem[] = portSnap.docs
+    .map((d) => {
+      const raw = d.data() as Record<string, unknown>;
+      const galleryUrls = Array.isArray(raw.galleryUrls)
+        ? raw.galleryUrls.filter((u): u is string => typeof u === "string" && Boolean(u.trim()))
+        : [];
+      return {
+        id: d.id,
+        title: String(raw.title ?? "Réalisation"),
+        kind: raw.kind === "gallery" ? ("gallery" as const) : ("before_after" as const),
+        beforeUrl: String(raw.beforeUrl ?? ""),
+        afterUrl: String(raw.afterUrl ?? ""),
+        galleryUrls,
+        description: raw.description ? String(raw.description) : "",
+        createdAt: String(raw.createdAt ?? ""),
+      };
+    })
+    .sort((a, b) => (String(a.createdAt ?? "") < String(b.createdAt ?? "") ? -1 : 1));
 
   const reviews: ReviewItem[] = revSnap.docs
     .map((d) => {
@@ -272,6 +456,7 @@ async function getArtisanDetail(artisanId: string, searchParams: URLSearchParams
   return {
     artisan: {
       id: p.userId,
+      proxyjob_id: isValidProxyjobId(p.proxyjob_id) ? p.proxyjob_id : idMap.get(p.userId) || "",
       name: p.name || p.companyName || "Artisan",
       avatar: p.avatar || "",
       city: resolvedCity,
@@ -305,19 +490,25 @@ async function listFavorites() {
   if (favSet.size === 0) return { artisans: [] };
 
   const [artSnap, revSnap] = await Promise.all([
-    getDocs(collection(firestore, "artisanProfiles")),
-    getDocs(collection(firestore, "reviews")),
+    getDocs(query(collection(firestore, "artisanProfiles"), limit(300))),
+    getDocs(query(collection(firestore, "reviews"), limit(500))),
   ]);
   const revs = revSnap.docs.map((d) => d.data() as { artisanId: string; rating: number });
   const viewer = resolveOptionalCoords(me.lat, me.lng);
 
-  const artisans = artSnap.docs
+  const favDocs = artSnap.docs
     .map((d) => d.data() as ArtisanProfileDoc)
-    .filter((p) => favSet.has(p.userId))
+    .filter((p) => favSet.has(p.userId) && p.visible !== false);
+  const favIdMap = await fetchPublicProxyjobIds(
+    favDocs.filter((p) => !isValidProxyjobId(p.proxyjob_id)).map((p) => p.userId)
+  );
+
+  const artisans = favDocs
     .map((p) =>
       toArtisanListItem(p, revs, favSet, viewer?.lat ?? null, viewer?.lng ?? null, {
         allowUnlocated: true,
         viewerUid: uid,
+        fallbackIdMap: favIdMap,
       })
     )
     .filter((a): a is ArtisanListItem => a !== null);
@@ -343,6 +534,7 @@ async function toggleFavorite(body: JsonBody) {
 type RawOffer = {
   clientId: string;
   clientName?: string;
+  clientProxyjobId?: string;
   title: string;
   description: string;
   category: string;
@@ -355,6 +547,7 @@ type RawOffer = {
   imageUrl?: string;
   acceptedArtisanId?: string | null;
   acceptedArtisanName?: string | null;
+  acceptedArtisanProxyjobId?: string | null;
   acceptedPrice?: number | null;
   issueReason?: string | null;
   artisanCompletedAt?: string | null;
@@ -368,6 +561,7 @@ type RawProposal = {
   clientId: string;
   artisanId: string;
   artisanName?: string;
+  artisanProxyjobId?: string;
   activity?: string;
   message?: string;
   price: number | null;
@@ -395,13 +589,23 @@ async function listOffers(searchParams: URLSearchParams) {
       getDocs(query(collection(firestore, "reviews"), where("clientId", "==", uid))),
     ]);
     const allProps = propSnap.docs.map((d) => ({ id: d.id, ...(d.data() as RawProposal) }));
+    const rawOffers = offSnap.docs.map((d) => ({ id: d.id, ...(d.data() as RawOffer) }));
+    const missingArtUids = Array.from(
+      new Set([
+        ...allProps.filter((p) => !isValidProxyjobId(p.artisanProxyjobId)).map((p) => p.artisanId),
+        ...rawOffers
+          .filter((o) => o.acceptedArtisanId && !isValidProxyjobId(o.acceptedArtisanProxyjobId))
+          .map((o) => o.acceptedArtisanId as string),
+      ])
+    );
+    const idMap = await fetchPublicProxyjobIds(missingArtUids);
+
     const revByOffer = new Map<string, { rating: number; comment: string | null }>();
     myRevSnap.docs.forEach((d) => {
       const rv = d.data() as { offerId?: string; rating: number; comment?: string };
       if (rv.offerId) revByOffer.set(rv.offerId, { rating: rv.rating, comment: rv.comment || "" });
     });
-    const list: OfferItem[] = offSnap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as RawOffer) }))
+    const list: OfferItem[] = rawOffers
       .filter((r) => !status || r.status === status)
       .map((r) => {
         const props: ProposalItem[] = allProps
@@ -411,6 +615,9 @@ async function listOffers(searchParams: URLSearchParams) {
             offerId: p.offerId,
             artisanId: p.artisanId,
             artisanName: p.artisanName || "Artisan",
+            artisanProxyjobId: isValidProxyjobId(p.artisanProxyjobId)
+              ? p.artisanProxyjobId
+              : idMap.get(p.artisanId) || undefined,
             activity: p.activity || "Bricolage",
             message: p.message || "",
             price: p.price ?? null,
@@ -419,19 +626,20 @@ async function listOffers(searchParams: URLSearchParams) {
           }));
         const acceptedProp = props.find((p) => p.status === "accepted");
         const resolvedAcceptedId = r.acceptedArtisanId || acceptedProp?.artisanId || null;
-        // Backfill non-bloquant des offres déjà en cours avant la mise à jour
-        if (!r.acceptedArtisanId && acceptedProp && r.status === "in_progress") {
-          updateDoc(doc(firestore, "offers", r.id), {
-            acceptedArtisanId: acceptedProp.artisanId,
-            acceptedArtisanName: acceptedProp.artisanName,
-            acceptedPrice: acceptedProp.price ?? null,
-          }).catch(() => {});
-        }
+        const resolvedAcceptedProxyjobId = isValidProxyjobId(r.acceptedArtisanProxyjobId)
+          ? r.acceptedArtisanProxyjobId
+          : acceptedProp?.artisanProxyjobId ||
+            (resolvedAcceptedId ? idMap.get(resolvedAcceptedId) || null : null);
         const myReview = revByOffer.get(r.id) ?? null;
         return {
           id: r.id,
           clientId: r.clientId,
           clientName: r.clientName || me.name,
+          clientProxyjobId: isValidProxyjobId(r.clientProxyjobId)
+            ? r.clientProxyjobId
+            : isValidProxyjobId(me.proxyjob_id)
+              ? me.proxyjob_id
+              : undefined,
           title: r.title,
           description: r.description,
           category: r.category,
@@ -446,6 +654,7 @@ async function listOffers(searchParams: URLSearchParams) {
           proposalCount: props.length,
           acceptedArtisanId: resolvedAcceptedId,
           acceptedArtisanName: r.acceptedArtisanName || acceptedProp?.artisanName || null,
+          acceptedArtisanProxyjobId: resolvedAcceptedProxyjobId,
           acceptedPrice: r.acceptedPrice ?? acceptedProp?.price ?? null,
           issueReason: r.issueReason || null,
           artisanCompletedAt: r.artisanCompletedAt || null,
@@ -465,9 +674,21 @@ async function listOffers(searchParams: URLSearchParams) {
   }
 
   const [offSnap, myPropSnap] = await Promise.all([
-    getDocs(query(collection(firestore, "offers"), where("status", "==", "open"))),
-    getDocs(query(collection(firestore, "proposals"), where("artisanId", "==", uid))),
+    getDocs(query(collection(firestore, "offers"), where("status", "==", "open"), limit(200))),
+    getDocs(query(collection(firestore, "proposals"), where("artisanId", "==", uid), limit(200))),
   ]);
+
+  const rawFeedOffers = offSnap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as RawOffer) }))
+    .filter((r) => r.clientId !== uid);
+  const feedClientIds = Array.from(
+    new Set(
+      rawFeedOffers
+        .filter((r) => !isValidProxyjobId(r.clientProxyjobId))
+        .map((r) => r.clientId)
+    )
+  );
+  const feedIdMap = await fetchPublicProxyjobIds(feedClientIds);
 
   const myPropsByOffer = new Map<string, { id: string; price: number | null; status: string }>();
   myPropSnap.docs.forEach((d) => {
@@ -475,9 +696,7 @@ async function listOffers(searchParams: URLSearchParams) {
     myPropsByOffer.set(p.offerId, { id: d.id, price: p.price ?? null, status: p.status });
   });
 
-  const list: OfferItem[] = offSnap.docs
-    .map((d) => ({ id: d.id, ...(d.data() as RawOffer) }))
-    .filter((r) => r.clientId !== uid)
+  const list: OfferItem[] = rawFeedOffers
     .map((r) => {
       const oCoords = resolveOptionalCoords(r.lat, r.lng);
       if (!oCoords) return null;
@@ -490,6 +709,9 @@ async function listOffers(searchParams: URLSearchParams) {
         id: r.id,
         clientId: r.clientId,
         clientName: r.clientName || "Client",
+        clientProxyjobId: isValidProxyjobId(r.clientProxyjobId)
+          ? r.clientProxyjobId
+          : feedIdMap.get(r.clientId) || undefined,
         title: r.title,
         description: r.description,
         category: r.category,
@@ -550,11 +772,15 @@ async function createOffer(body: JsonBody) {
   const payload: RawOffer = {
     clientId: uid,
     clientName: me.name,
+    clientProxyjobId: isValidProxyjobId(me.proxyjob_id) ? me.proxyjob_id : "",
     title,
     description,
     category,
     budget:
-      typeof body.budget === "number" && Number.isFinite(body.budget) && body.budget > 0 && body.budget < 1_000_000
+      typeof body.budget === "number" &&
+      Number.isFinite(body.budget) &&
+      body.budget > 0 &&
+      body.budget <= 50_000_000
         ? Math.round(body.budget)
         : null,
     urgent: Boolean(body.urgent),
@@ -574,34 +800,50 @@ async function applyToOffer(offerId: string, body: JsonBody) {
   if (!me.spaces?.includes("artisan")) {
     throw new Error("Activez d'abord votre espace Artisan pour postuler.");
   }
-  const offerSnap = await getDoc(doc(firestore, "offers", offerId));
+  const offerRef = doc(firestore, "offers", offerId);
+  const propRef = doc(firestore, "proposals", `${offerId}_${uid}`);
+  const [offerSnap, existingDeterministicSnap, legacyPropsSnap, artSnap] = await Promise.all([
+    getDoc(offerRef),
+    getDoc(propRef),
+    getDocs(query(collection(firestore, "proposals"), where("offerId", "==", offerId), where("artisanId", "==", uid))),
+    getDoc(doc(firestore, "artisanProfiles", uid)),
+  ]);
   if (!offerSnap.exists()) throw new Error("Demande introuvable.");
   const offer = offerSnap.data() as RawOffer;
   if (offer.status !== "open") throw new Error("Cette demande n'est plus ouverte.");
   if (offer.clientId === uid) throw new Error("Vous ne pouvez pas postuler à votre propre demande.");
+  if (existingDeterministicSnap.exists() || !legacyPropsSnap.empty) {
+    throw new Error("Vous avez déjà postulé à cette demande.");
+  }
 
-  const existing = await getDocs(
-    query(collection(firestore, "proposals"), where("offerId", "==", offerId), where("artisanId", "==", uid))
-  );
-  if (!existing.empty) throw new Error("Vous avez déjà postulé à cette demande.");
-
-  const artSnap = await getDoc(doc(firestore, "artisanProfiles", uid));
   const activity = artSnap.exists() ? (artSnap.data() as ArtisanProfileDoc).activity : "Bricolage";
-
   const proposal: RawProposal = {
     offerId,
     clientId: offer.clientId,
     artisanId: uid,
     artisanName: me.name,
+    artisanProxyjobId: isValidProxyjobId(me.proxyjob_id) ? me.proxyjob_id : "",
     activity,
     message: sanitizeText(body.message, 500),
-    price: typeof body.price === "number" && body.price > 0 && body.price < 1000000 ? Math.round(body.price) : null,
+    price:
+      typeof body.price === "number" &&
+      Number.isFinite(body.price) &&
+      body.price > 0 &&
+      body.price <= 50_000_000
+        ? Math.round(body.price)
+        : null,
     status: "pending",
     createdAt: new Date().toISOString(),
   };
-  const ref = await addDoc(collection(firestore, "proposals"), proposal);
-  await createNotif(offer.clientId, "proposal", `${me.name} a répondu à votre demande « ${offer.title} ».`, "/client/offres");
-  return { proposal: { id: ref.id, ...proposal } };
+  await runTransaction(firestore, async (tx) => {
+    const [freshOffer, freshProp] = await Promise.all([tx.get(offerRef), tx.get(propRef)]);
+    if (!freshOffer.exists()) throw new Error("Demande introuvable.");
+    if ((freshOffer.data() as RawOffer).status !== "open") throw new Error("Cette demande n'est plus ouverte.");
+    if (freshProp.exists()) throw new Error("Vous avez déjà postulé à cette demande.");
+    tx.set(propRef, proposal);
+  });
+  await createNotif(offer.clientId, "proposal", `${me.name} a répondu à votre demande « ${offer.title} ».`, "/client/offres", uid);
+  return { proposal: { id: propRef.id, ...proposal } };
 }
 
 async function postLifecycleEvent(params: {
@@ -616,20 +858,10 @@ async function postLifecycleEvent(params: {
 }) {
   if (!params.receiverUid || params.senderUid === params.receiverUid) return;
   try {
-    let receiverName = "Utilisateur";
-    let receiverAvatar = "";
-    const artSnap = await getDoc(doc(firestore, "artisanProfiles", params.receiverUid));
-    if (artSnap.exists()) {
-      const a = artSnap.data() as ArtisanProfileDoc;
-      receiverName = a.name || a.companyName || receiverName;
-      receiverAvatar = a.avatar || "";
-    } else {
-      const clientOffers = await getDocs(
-        query(collection(firestore, "offers"), where("clientId", "==", params.receiverUid))
-      );
-      const firstOffer = clientOffers.docs[0]?.data() as RawOffer | undefined;
-      if (firstOffer?.clientName) receiverName = firstOffer.clientName;
-    }
+    const peerMap = await fetchPublicPeersMap([params.receiverUid]);
+    const peer = peerMap.get(params.receiverUid);
+    const receiverName = peer?.name || "Utilisateur";
+    const receiverAvatar = peer?.avatar || "";
     await addDoc(collection(firestore, "messages"), {
       senderId: params.senderUid,
       senderName: params.senderName,
@@ -706,26 +938,44 @@ async function updateOffer(offerId: string, body: JsonBody) {
     const prop = propSnap.data() as RawProposal;
     if (prop.offerId !== offerId) throw new Error("Proposition appartenant à une autre demande.");
 
-    const allOfferProps = await getDocs(
-      query(collection(firestore, "proposals"), where("offerId", "==", offerId), where("clientId", "==", uid))
-    );
-    const batch = writeBatch(firestore);
-    allOfferProps.docs.forEach((d) => {
-      batch.update(d.ref, { status: d.id === proposalId ? "accepted" : "declined" });
+    const [allOfferProps, artIdMap] = await Promise.all([
+      getDocs(query(collection(firestore, "proposals"), where("offerId", "==", offerId), where("clientId", "==", uid))),
+      isValidProxyjobId(prop.artisanProxyjobId)
+        ? Promise.resolve(new Map<string, string>())
+        : fetchPublicProxyjobIds([prop.artisanId]),
+    ]);
+    const acceptedArtisanProxyjobId = isValidProxyjobId(prop.artisanProxyjobId)
+      ? prop.artisanProxyjobId
+      : artIdMap.get(prop.artisanId) || null;
+    await runTransaction(firestore, async (tx) => {
+      const [freshOfferSnap, freshPropSnap] = await Promise.all([tx.get(offerRef), tx.get(propRef)]);
+      if (!freshOfferSnap.exists() || (freshOfferSnap.data() as RawOffer).status !== "open") {
+        throw new Error("Cette demande n'est plus ouverte aux candidatures.");
+      }
+      if (!freshPropSnap.exists() || (freshPropSnap.data() as RawProposal).status !== "pending") {
+        throw new Error("Cette proposition n'est plus disponible.");
+      }
+      allOfferProps.docs.forEach((d) => {
+        if (d.id !== proposalId) {
+          tx.update(d.ref, { status: "declined" });
+        }
+      });
+      tx.update(propRef, { status: "accepted" });
+      tx.update(offerRef, {
+        status: "in_progress",
+        acceptedArtisanId: prop.artisanId,
+        acceptedArtisanName: prop.artisanName || "Artisan",
+        acceptedArtisanProxyjobId,
+        acceptedPrice: prop.price ?? null,
+        updatedAt: now,
+      });
     });
-    batch.update(offerRef, {
-      status: "in_progress",
-      acceptedArtisanId: prop.artisanId,
-      acceptedArtisanName: prop.artisanName || "Artisan",
-      acceptedPrice: prop.price ?? null,
-      updatedAt: now,
-    });
-    await batch.commit();
     await createNotif(
       prop.artisanId,
       "proposal",
       `${me.name} a accepté votre proposition pour « ${offer.title} ».`,
-      `/messagerie?with=${encodeURIComponent(uid)}`
+      `/messagerie?with=${encodeURIComponent(uid)}`,
+      uid
     );
     await postLifecycleEvent({
       senderUid: uid,
@@ -761,7 +1011,8 @@ async function updateOffer(offerId: string, body: JsonBody) {
       offer.clientId,
       "proposal",
       `${me.name} a déclaré la prestation « ${offer.title} » terminée. Merci de vérifier et valider.`,
-      `/messagerie?with=${encodeURIComponent(uid)}`
+      `/messagerie?with=${encodeURIComponent(uid)}`,
+      uid
     );
     await postLifecycleEvent({
       senderUid: uid,
@@ -776,13 +1027,13 @@ async function updateOffer(offerId: string, body: JsonBody) {
     return { ok: true };
   }
 
-  // ── Étape 5b : Client signale un problème si le travail n'est pas conforme ──
+  // ── Étape 2 client : Signaler un problème uniquement après déclaration du jobeur ──
   if (next === "disputed") {
     if (offer.clientId !== uid) {
       throw new Error("Seul le client peut signaler un problème sur cette prestation.");
     }
-    if (offer.status !== "pending_validation" && offer.status !== "in_progress") {
-      throw new Error("Cette demande ne peut pas faire l'objet d'un signalement dans son état actuel.");
+    if (offer.status !== "pending_validation") {
+      throw new Error("Attendez que le jobeur déclare la prestation terminée avant de signaler un problème.");
     }
     const reason = sanitizeText(body.reason, 500);
     if (reason.length < 4) {
@@ -799,7 +1050,8 @@ async function updateOffer(offerId: string, body: JsonBody) {
         acceptedProp.artisanId,
         "proposal",
         `${me.name} a signalé un problème sur « ${offer.title} » : ${reason}`,
-        `/messagerie?with=${encodeURIComponent(uid)}`
+        `/messagerie?with=${encodeURIComponent(uid)}`,
+        uid
       );
       await postLifecycleEvent({
         senderUid: uid,
@@ -815,40 +1067,65 @@ async function updateOffer(offerId: string, body: JsonBody) {
     return { ok: true };
   }
 
-  // ── Étape 5a : Client confirme officiellement la fin du travail (+1 prestation réalisée) ──
+  // ── Étape 2 client : Confirmer officiellement la fin du travail après déclaration du jobeur ──
   if (next === "completed") {
     if (offer.clientId !== uid) {
       throw new Error(
         "Seul le client peut confirmer officiellement la fin du travail. Déclarez d'abord la prestation terminée."
       );
     }
-    if (!["in_progress", "pending_validation", "disputed"].includes(offer.status)) {
-      throw new Error("Cette demande ne peut pas être confirmée comme terminée dans son état actuel.");
+    if (offer.status !== "pending_validation") {
+      throw new Error("Seul le jobeur doit d'abord déclarer le travail terminé avant votre validation.");
     }
     const acceptedProp = await resolveAcceptedArtisan(offerId, uid, offer);
     if (!acceptedProp) throw new Error("Impossible : aucune proposition acceptée pour cette demande.");
 
-    await updateDoc(offerRef, { status: "completed", validatedAt: now, updatedAt: now });
-    try {
-      const artRef = doc(firestore, "artisanProfiles", acceptedProp.artisanId);
-      const artSnap = await getDoc(artRef);
-      if (
-        artSnap.exists() &&
-        (artSnap.data() as { lastCompletedOfferId?: string }).lastCompletedOfferId !== offerId
-      ) {
-        await updateDoc(artRef, {
+    const offerPatch: Record<string, unknown> = {
+      status: "completed",
+      validatedAt: now,
+      updatedAt: now,
+    };
+    if (!offer.acceptedArtisanId) {
+      offerPatch.acceptedArtisanId = acceptedProp.artisanId;
+    }
+    const artRef = doc(firestore, "artisanProfiles", acceptedProp.artisanId);
+    const completedMarkerRef = doc(
+      firestore,
+      "artisanProfiles",
+      acceptedProp.artisanId,
+      "completedOffers",
+      offerId
+    );
+    await runTransaction(firestore, async (tx) => {
+      const [freshOfferSnap, artSnap, markerSnap] = await Promise.all([
+        tx.get(offerRef),
+        tx.get(artRef),
+        tx.get(completedMarkerRef),
+      ]);
+      if (!freshOfferSnap.exists()) throw new Error("Demande introuvable.");
+      if ((freshOfferSnap.data() as RawOffer).status !== "pending_validation") {
+        throw new Error("Cette prestation n'est pas en attente de validation.");
+      }
+      tx.update(offerRef, offerPatch);
+      if (artSnap.exists() && !markerSnap.exists()) {
+        tx.set(completedMarkerRef, {
+          offerId,
+          clientId: uid,
+          artisanId: acceptedProp.artisanId,
+          createdAt: now,
+        });
+        tx.update(artRef, {
           completedJobs: increment(1),
           lastCompletedOfferId: offerId,
         });
       }
-    } catch {
-      // Non bloquant si déjà comptabilisé
-    }
+    });
     await createNotif(
       acceptedProp.artisanId,
       "completed",
       `${me.name} a confirmé la fin de « ${offer.title} » ! Prestation ajoutée à votre historique.`,
-      `/messagerie?with=${encodeURIComponent(uid)}`
+      `/messagerie?with=${encodeURIComponent(uid)}`,
+      uid
     );
     await postLifecycleEvent({
       senderUid: uid,
@@ -863,15 +1140,28 @@ async function updateOffer(offerId: string, body: JsonBody) {
     return { ok: true };
   }
 
-  // ── Annulation : Client uniquement ──
+  // ── Annulation : Client uniquement (avant déclaration de fin par le jobeur) ──
   if (next === "cancelled") {
     if (offer.clientId !== uid) {
       throw new Error("Seul le client peut annuler cette demande.");
     }
-    if (!["open", "in_progress", "pending_validation", "disputed"].includes(offer.status)) {
-      throw new Error("Cette demande ne peut plus être annulée.");
+    if (!["open", "in_progress"].includes(offer.status)) {
+      throw new Error(
+        offer.status === "pending_validation" || offer.status === "disputed"
+          ? "Le jobeur a déjà déclaré le travail terminé : veuillez valider ou signaler un problème."
+          : "Cette demande ne peut plus être annulée."
+      );
     }
     await updateDoc(offerRef, { status: "cancelled", updatedAt: now });
+    if (offer.status === "in_progress" && offer.acceptedArtisanId) {
+      await createNotif(
+        offer.acceptedArtisanId,
+        "offer",
+        `${me.name} a annulé la demande « ${offer.title} ».`,
+        `/messagerie?with=${encodeURIComponent(uid)}`,
+        uid
+      );
+    }
     return { ok: true };
   }
 
@@ -882,31 +1172,51 @@ async function listMyProposals() {
   const { uid, doc: me } = await requireUser();
   if (!me.spaces?.includes("artisan")) return { proposals: [] };
 
-  const [propSnap, offSnap] = await Promise.all([
-    getDocs(query(collection(firestore, "proposals"), where("artisanId", "==", uid))),
-    getDocs(collection(firestore, "offers")),
-  ]);
-  const offerMap = new Map(offSnap.docs.map((d) => [d.id, d.data() as RawOffer]));
+  const propSnap = await getDocs(
+    query(collection(firestore, "proposals"), where("artisanId", "==", uid), limit(200))
+  );
+  const propDocs = propSnap.docs.map((d) => ({ id: d.id, ...(d.data() as RawProposal) }));
+  const uniqueOfferIds = Array.from(new Set(propDocs.map((p) => p.offerId).filter(Boolean)));
+  const offerSnaps = await Promise.all(
+    uniqueOfferIds.map((oid) => getDoc(doc(firestore, "offers", oid)).catch(() => null))
+  );
+  const offerMap = new Map<string, RawOffer>();
+  offerSnaps.forEach((s) => {
+    if (s && s.exists()) offerMap.set(s.id, s.data() as RawOffer);
+  });
 
-  const list = propSnap.docs
-    .map((d) => {
-      const p = d.data() as RawProposal;
+  const clientUidsToResolve = Array.from(
+    new Set(
+      propDocs
+        .filter((p) => !isValidProxyjobId(offerMap.get(p.offerId)?.clientProxyjobId))
+        .map((p) => p.clientId)
+    )
+  );
+  const clientIdMap = await fetchPublicProxyjobIds(clientUidsToResolve);
+
+  const list = propDocs
+    .map((p) => {
       const offer = offerMap.get(p.offerId);
+      const clientProxyjobId = isValidProxyjobId(offer?.clientProxyjobId)
+        ? offer?.clientProxyjobId
+        : clientIdMap.get(p.clientId) || null;
       return {
-        id: d.id,
+        id: p.id,
         offerId: p.offerId,
-        title: offer?.title || "Demande supprimée",
+        title: offer?.title || "Demande clôturée ou archivée",
         category: offer?.category || "",
         urgent: Boolean(offer?.urgent),
-        offerStatus: (offer?.status || "open") as OfferStatus,
+        offerStatus: (offer?.status || (p.status === "declined" ? "in_progress" : "open")) as OfferStatus,
         issueReason: offer?.issueReason || null,
         acceptedArtisanId: offer?.acceptedArtisanId || null,
+        acceptedArtisanProxyjobId: offer?.acceptedArtisanProxyjobId || null,
         budget: offer?.budget ?? null,
         price: p.price ?? null,
         message: p.message || "",
         status: p.status,
         clientId: p.clientId,
         clientName: offer?.clientName || "Client",
+        clientProxyjobId,
         createdAt: p.createdAt,
       };
     })
@@ -919,13 +1229,17 @@ async function getMissionsWithPeer(withId: string) {
   const { uid } = await requireUser();
   if (!withId || withId === uid) return { missions: [] };
 
-  const [myOffersSnap, peerOffersSnap, mySentPropsSnap, peerSentPropsSnap, revSnap] = await Promise.all([
+  const [myOffersSnap, acceptedOffersSnap, mySentPropsSnap, peerSentPropsSnap, revSnap] = await Promise.all([
     getDocs(query(collection(firestore, "offers"), where("clientId", "==", uid))),
-    getDocs(query(collection(firestore, "offers"), where("clientId", "==", withId))),
+    getDocs(query(collection(firestore, "offers"), where("acceptedArtisanId", "==", uid))),
     getDocs(query(collection(firestore, "proposals"), where("artisanId", "==", uid), where("clientId", "==", withId))),
     getDocs(query(collection(firestore, "proposals"), where("artisanId", "==", withId), where("clientId", "==", uid))),
     getDocs(query(collection(firestore, "reviews"), where("clientId", "in", [uid, withId]))),
   ]);
+
+  const peerOffersDocs = acceptedOffersSnap.docs.filter(
+    (d) => (d.data() as RawOffer).clientId === withId
+  );
 
   const acceptedOfferIds = new Set<string>();
   const myPropByOffer = new Map<string, RawProposal>();
@@ -941,7 +1255,9 @@ async function getMissionsWithPeer(withId: string) {
     if (rv.offerId) revByOffer.set(rv.offerId, { rating: rv.rating, comment: rv.comment || "" });
   });
 
-  const allOffers = [...myOffersSnap.docs, ...peerOffersSnap.docs]
+  const peerIdMap = await fetchPublicProxyjobIds([uid, withId]);
+
+  const allOffers = [...myOffersSnap.docs, ...peerOffersDocs]
     .map((d) => ({ id: d.id, ...(d.data() as RawOffer) }))
     .filter((o) => {
       if (o.status === "cancelled") return false;
@@ -953,10 +1269,15 @@ async function getMissionsWithPeer(withId: string) {
     .map((o) => {
       const prop = myPropByOffer.get(o.id);
       const rev = revByOffer.get(o.id) ?? null;
+      const resolvedArtisanId =
+        o.acceptedArtisanId || (prop?.status === "accepted" ? prop.artisanId : null);
       return {
         id: o.id,
         clientId: o.clientId,
         clientName: o.clientName || "Client",
+        clientProxyjobId: isValidProxyjobId(o.clientProxyjobId)
+          ? o.clientProxyjobId
+          : peerIdMap.get(o.clientId) || undefined,
         title: o.title,
         description: o.description,
         category: o.category,
@@ -969,8 +1290,11 @@ async function getMissionsWithPeer(withId: string) {
         imageUrl: o.imageUrl || "",
         distanceKm: null,
         proposalCount: 0,
-        acceptedArtisanId: o.acceptedArtisanId || (prop?.status === "accepted" ? prop.artisanId : null),
+        acceptedArtisanId: resolvedArtisanId,
         acceptedArtisanName: o.acceptedArtisanName || prop?.artisanName || null,
+        acceptedArtisanProxyjobId: isValidProxyjobId(o.acceptedArtisanProxyjobId)
+          ? o.acceptedArtisanProxyjobId
+          : (resolvedArtisanId ? peerIdMap.get(resolvedArtisanId) || null : null),
         acceptedPrice: o.acceptedPrice ?? prop?.price ?? null,
         issueReason: o.issueReason || null,
         artisanCompletedAt: o.artisanCompletedAt || null,
@@ -993,9 +1317,24 @@ async function getMyArtisanProfile() {
     getDocs(query(collection(firestore, "portfolioItems"), where("artisanId", "==", uid))),
   ]);
   const profile = artSnap.exists() ? (artSnap.data() as ArtisanProfileDoc) : null;
-  const portfolio = portSnap.docs
-    .map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }))
-    .sort((a, b) => (String((a as { createdAt?: string }).createdAt ?? "") < String((b as { createdAt?: string }).createdAt ?? "") ? -1 : 1));
+  const portfolio: PortfolioItem[] = portSnap.docs
+    .map((d) => {
+      const raw = d.data() as Record<string, unknown>;
+      const galleryUrls = Array.isArray(raw.galleryUrls)
+        ? raw.galleryUrls.filter((u): u is string => typeof u === "string" && Boolean(u.trim()))
+        : [];
+      return {
+        id: d.id,
+        title: String(raw.title ?? "Réalisation"),
+        kind: raw.kind === "gallery" ? ("gallery" as const) : ("before_after" as const),
+        beforeUrl: String(raw.beforeUrl ?? ""),
+        afterUrl: String(raw.afterUrl ?? ""),
+        galleryUrls,
+        description: raw.description ? String(raw.description) : "",
+        createdAt: String(raw.createdAt ?? ""),
+      };
+    })
+    .sort((a, b) => (String(a.createdAt ?? "") < String(b.createdAt ?? "") ? -1 : 1));
   return { profile, portfolio };
 }
 
@@ -1008,31 +1347,55 @@ async function saveArtisanProfile(body: JsonBody) {
   const snap = await getDoc(artRef);
   const existing = snap.exists() ? (snap.data() as ArtisanProfileDoc) : null;
 
-  const next: ArtisanProfileDoc = {
-    id: uid,
-    userId: uid,
+  const editableFields = {
     name: me.name,
     avatar: me.avatar,
     city: me.city,
-    lat: me.lat,
-    lng: me.lng,
+    lat: typeof me.lat === "number" ? roundPublicCoord(me.lat) : null,
+    lng: typeof me.lng === "number" ? roundPublicCoord(me.lng) : null,
     emailVerified: me.emailVerified,
     activity: sanitizeText(body.activity || "Bricolage", 80) || "Bricolage",
-    entityType: body.entityType === "entreprise" ? "entreprise" : "particulier",
+    entityType: body.entityType === "entreprise" ? ("entreprise" as const) : ("particulier" as const),
     companyName: sanitizeText(body.companyName, 120),
     description: sanitizeText(body.description, 2000),
     skills: Array.isArray(body.skills)
       ? body.skills.filter((s): s is string => typeof s === "string").map((s) => sanitizeText(s, 50)).filter(Boolean).slice(0, 20)
       : [],
-    availability:
-      body.availability && typeof body.availability === "object"
-        ? (body.availability as { days: string[]; hours: string })
-        : { days: [], hours: "9h - 18h" },
-    views: existing?.views ?? 0,
-    completedJobs: existing?.completedJobs ?? 0,
-    createdAt: existing?.createdAt ?? new Date().toISOString(),
+    availability: {
+      days:
+        body.availability &&
+        typeof body.availability === "object" &&
+        Array.isArray((body.availability as { days?: unknown }).days)
+          ? (body.availability as { days: unknown[] }).days
+              .filter((d): d is string => typeof d === "string")
+              .map((d) => sanitizeText(d, 20))
+              .filter(Boolean)
+              .slice(0, 7)
+          : [],
+      hours:
+        body.availability &&
+        typeof body.availability === "object" &&
+        typeof (body.availability as { hours?: unknown }).hours === "string"
+          ? sanitizeText((body.availability as { hours: string }).hours, 80) || "9h - 18h"
+          : "9h - 18h",
+    },
   };
-  await setDoc(artRef, next, { merge: true });
+
+  if (existing) {
+    await updateDoc(artRef, editableFields);
+    return { profile: { ...existing, ...editableFields } };
+  }
+
+  const next: ArtisanProfileDoc = {
+    id: uid,
+    userId: uid,
+    ...(isValidProxyjobId(me.proxyjob_id) ? { proxyjob_id: me.proxyjob_id } : {}),
+    ...editableFields,
+    views: 0,
+    completedJobs: 0,
+    createdAt: new Date().toISOString(),
+  };
+  await setDoc(artRef, next);
   return { profile: next };
 }
 
@@ -1042,16 +1405,62 @@ async function handlePortfolioAction(body: JsonBody) {
 
   if (body.action === "portfolio") {
     const title = sanitizeText(body.title, 120) || "Réalisation";
+    const kind = body.kind === "gallery" ? "gallery" : "before_after";
+
+    if (kind === "gallery") {
+      const rawGallery = Array.isArray(body.galleryUrls) ? body.galleryUrls : [];
+      if (rawGallery.length === 0) {
+        throw new Error("Ajoutez au moins 1 image à votre dossier galerie.");
+      }
+      if (rawGallery.length > 10) {
+        throw new Error("Un dossier galerie peut contenir 10 images au maximum.");
+      }
+      const validUrls: string[] = [];
+      let totalSize = 0;
+      for (const raw of rawGallery) {
+        const check = validateImageUrl(raw);
+        if (!check.ok || !check.value) {
+          throw new Error(check.ok ? "Image invalide dans le dossier." : check.error);
+        }
+        totalSize += check.value.length;
+        validUrls.push(check.value);
+      }
+      if (totalSize > 920_000) {
+        throw new Error("Les images sélectionnées dépassent la capacité d'un dossier. Réduisez légèrement leur nombre.");
+      }
+
+      const payload = {
+        artisanId: uid,
+        title,
+        kind: "gallery" as const,
+        beforeUrl: "",
+        afterUrl: "",
+        galleryUrls: validUrls,
+        description: sanitizeText(body.description, 1000),
+        createdAt: new Date().toISOString(),
+      };
+      if (JSON.stringify(payload).length > 940_000) {
+        throw new Error("Les images sélectionnées dépassent la capacité d'un dossier. Réduisez légèrement leur nombre.");
+      }
+      const ref = await addDoc(collection(firestore, "portfolioItems"), payload);
+      return { item: { id: ref.id, ...payload } };
+    }
+
     const beforeCheck = validateImageUrl(body.beforeUrl);
     if (!beforeCheck.ok) throw new Error(`Photo avant : ${beforeCheck.error}`);
     const afterCheck = validateImageUrl(body.afterUrl);
     if (!afterCheck.ok) throw new Error(`Photo après : ${afterCheck.error}`);
+    if (!beforeCheck.value || !afterCheck.value) {
+      throw new Error("Ajoutez les deux photos (Avant et Après) pour activer le comparateur.");
+    }
 
     const payload = {
       artisanId: uid,
       title,
+      kind: "before_after" as const,
       beforeUrl: beforeCheck.value,
       afterUrl: afterCheck.value,
+      galleryUrls: [],
       description: sanitizeText(body.description, 1000),
       createdAt: new Date().toISOString(),
     };
@@ -1101,34 +1510,51 @@ async function createReview(body: JsonBody) {
   if (completedIds.size === 0) {
     throw new Error("Vous ne pouvez noter un artisan qu'après une prestation terminée ensemble.");
   }
-  const acceptedProps = await getDocs(
-    query(
-      collection(firestore, "proposals"),
-      where("clientId", "==", uid),
-      where("artisanId", "==", artisanId),
-      where("status", "==", "accepted")
-    )
+  const [acceptedProps, existingReviewsSnap] = await Promise.all([
+    getDocs(
+      query(
+        collection(firestore, "proposals"),
+        where("clientId", "==", uid),
+        where("artisanId", "==", artisanId),
+        where("status", "==", "accepted")
+      )
+    ),
+    getDocs(
+      query(
+        collection(firestore, "reviews"),
+        where("clientId", "==", uid),
+        where("artisanId", "==", artisanId)
+      )
+    ),
+  ]);
+  const reviewedOfferIds = new Set(
+    existingReviewsSnap.docs
+      .map((d) => (d.data() as { offerId?: string }).offerId)
+      .filter((x): x is string => Boolean(x))
   );
   const requestedOfferId = typeof body.offerId === "string" ? body.offerId.trim() : "";
   const matchingProp = acceptedProps.docs.find((d) => {
     const oid = (d.data() as RawProposal).offerId;
-    return completedIds.has(oid) && (!requestedOfferId || oid === requestedOfferId);
+    if (!completedIds.has(oid)) return false;
+    if (requestedOfferId) return oid === requestedOfferId;
+    return !reviewedOfferIds.has(oid);
   });
   if (!matchingProp) {
-    throw new Error("Aucune prestation terminée validée avec cet artisan.");
+    throw new Error(
+      requestedOfferId
+        ? "Aucune prestation terminée validée avec cet artisan pour cette demande."
+        : "Toutes vos prestations terminées avec cet artisan ont déjà été évaluées."
+    );
   }
   const offerId = (matchingProp.data() as RawProposal).offerId;
   const matchedOfferDoc = myOffers.docs.find((d) => d.id === offerId)?.data() as RawOffer | undefined;
 
-  const dup = await getDocs(
-    query(
-      collection(firestore, "reviews"),
-      where("clientId", "==", uid),
-      where("artisanId", "==", artisanId),
-      where("offerId", "==", offerId)
-    )
-  );
-  if (!dup.empty) throw new Error("Vous avez déjà déposé un avis pour cette prestation.");
+  const reviewDocId = `${offerId}_${uid}`;
+  const reviewRef = doc(firestore, "reviews", reviewDocId);
+  const existingReviewSnap = await getDoc(reviewRef);
+  if (existingReviewSnap.exists() || reviewedOfferIds.has(offerId)) {
+    throw new Error("Vous avez déjà déposé un avis pour cette prestation.");
+  }
 
   const commentText = sanitizeText(body.comment, 1000);
   const review = {
@@ -1140,8 +1566,14 @@ async function createReview(body: JsonBody) {
     comment: commentText,
     createdAt: new Date().toISOString(),
   };
-  const ref = await addDoc(collection(firestore, "reviews"), review);
-  await createNotif(artisanId, "review", `${me.name} vous a attribué ${rating}/5.`, "/artisan");
+  await runTransaction(firestore, async (tx) => {
+    const snap = await tx.get(reviewRef);
+    if (snap.exists()) {
+      throw new Error("Vous avez déjà déposé un avis pour cette prestation.");
+    }
+    tx.set(reviewRef, review);
+  });
+  await createNotif(artisanId, "review", `${me.name} vous a attribué ${rating}/5.`, "/artisan", uid);
   await postLifecycleEvent({
     senderUid: uid,
     senderName: me.name,
@@ -1152,18 +1584,25 @@ async function createReview(body: JsonBody) {
     offerTitle: matchedOfferDoc?.title || "Prestation",
     lifecycleStatus: "reviewed",
   });
-  return { review: { id: ref.id, ...review } };
+  return { review: { id: reviewDocId, ...review } };
 }
 
 async function createReport(body: JsonBody) {
-  const { uid } = await requireUser();
+  const { uid, doc: me } = await requireUser();
   const reportedId = String(body.reportedId ?? "").trim();
   const reason = sanitizeText(body.reason, 1000);
-  if (!reportedId || reportedId === uid || !reason) throw new Error("Signalement invalide.");
+  if (!reportedId || reportedId === uid) throw new Error("Utilisateur signalé invalide.");
+  if (reason.length < 10) {
+    throw new Error("Décrivez le motif du signalement (10 caractères minimum).");
+  }
+  const idMap = await fetchPublicProxyjobIds([reportedId]);
   await addDoc(collection(firestore, "reports"), {
     reporterId: uid,
+    reporterProxyjobId: isValidProxyjobId(me.proxyjob_id) ? me.proxyjob_id : "",
     reportedId,
+    reportedProxyjobId: idMap.get(reportedId) || "",
     reason,
+    status: "new",
     createdAt: new Date().toISOString(),
   });
   return { ok: true };
@@ -1192,8 +1631,22 @@ async function getMessages(searchParams: URLSearchParams) {
   const withId = searchParams.get("with");
 
   const [sentSnap, recvSnap] = await Promise.all([
-    getDocs(query(collection(firestore, "messages"), where("senderId", "==", uid))),
-    getDocs(query(collection(firestore, "messages"), where("receiverId", "==", uid))),
+    getDocs(
+      query(
+        collection(firestore, "messages"),
+        where("senderId", "==", uid),
+        orderBy("createdAt", "desc"),
+        limit(300)
+      )
+    ),
+    getDocs(
+      query(
+        collection(firestore, "messages"),
+        where("receiverId", "==", uid),
+        orderBy("createdAt", "desc"),
+        limit(300)
+      )
+    ),
   ]);
 
   const all = [...sentSnap.docs, ...recvSnap.docs].map((d) => ({
@@ -1215,30 +1668,25 @@ async function getMessages(searchParams: URLSearchParams) {
       await Promise.all(unread.map((d) => updateDoc(d.ref, { read: true }))).catch(() => {});
     }
 
-    let otherName = "Utilisateur";
-    let otherAvatar = "";
+    const peerMap = await fetchPublicPeersMap([withId]);
+    const peer = peerMap.get(withId);
     const sample = thread[0];
-    if (sample) {
-      if (sample.senderId === withId) {
-        otherName = sample.senderName || otherName;
-        otherAvatar = sample.senderAvatar || "";
-      } else {
-        otherName = sample.receiverName || otherName;
-        otherAvatar = sample.receiverAvatar || "";
-      }
-    } else {
-      const artSnap = await getDoc(doc(firestore, "artisanProfiles", withId));
-      if (artSnap.exists()) {
-        const a = artSnap.data() as ArtisanProfileDoc;
-        otherName = a.name || a.companyName || otherName;
-        otherAvatar = a.avatar || "";
-      } else {
-        const clientOffers = await getDocs(query(collection(firestore, "offers"), where("clientId", "==", withId)));
-        const firstOffer = clientOffers.docs[0]?.data() as RawOffer | undefined;
-        if (firstOffer?.clientName) otherName = firstOffer.clientName;
-      }
-    }
-    return { thread, other: { id: withId, name: otherName, avatar: otherAvatar } };
+    const fallbackName = sample
+      ? (sample.senderId === withId ? sample.senderName : sample.receiverName) || "Utilisateur"
+      : "Utilisateur";
+    const fallbackAvatar = sample
+      ? (sample.senderId === withId ? sample.senderAvatar : sample.receiverAvatar) || ""
+      : "";
+    return {
+      thread,
+      other: {
+        id: withId,
+        proxyjob_id: peer?.proxyjob_id || "",
+        name: peer && peer.name !== "Utilisateur ProxyJob" ? peer.name : fallbackName,
+        avatar: peer?.avatar || fallbackAvatar,
+        isArtisan: Boolean(peer?.isArtisan),
+      },
+    };
   }
 
   const map = new Map<string, Conversation>();
@@ -1246,20 +1694,32 @@ async function getMessages(searchParams: URLSearchParams) {
     .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
     .forEach((m) => {
       const otherId = m.senderId === uid ? m.receiverId : m.senderId;
-      const otherName = m.senderId === uid ? m.receiverName || "Utilisateur" : m.senderName || "Utilisateur";
-      const otherAvatar = m.senderId === uid ? m.receiverAvatar || "" : m.senderAvatar || "";
+      const fallbackName = m.senderId === uid ? m.receiverName || "Utilisateur" : m.senderName || "Utilisateur";
+      const fallbackAvatar = m.senderId === uid ? m.receiverAvatar || "" : m.senderAvatar || "";
       const existing = map.get(otherId);
       map.set(otherId, {
         otherId,
-        otherName,
-        otherAvatar,
+        otherName: fallbackName,
+        otherAvatar: fallbackAvatar,
         lastContent: m.content || (m.imageUrl ? "Photo jointe" : ""),
         lastAt: m.createdAt,
         unread: (existing?.unread ?? 0) + (m.receiverId === uid && !m.read ? 1 : 0),
       });
     });
 
-  const conversations = [...map.values()].sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1));
+  const convIds = [...map.keys()];
+  const convPeersMap = await fetchPublicPeersMap(convIds);
+  const conversations = [...map.values()]
+    .map((c) => {
+      const peer = convPeersMap.get(c.otherId);
+      return {
+        ...c,
+        otherName: peer && peer.name !== "Utilisateur ProxyJob" ? peer.name : c.otherName,
+        otherAvatar: peer?.avatar || c.otherAvatar,
+        otherProxyjobId: peer?.proxyjob_id || undefined,
+      };
+    })
+    .sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1));
   return { conversations };
 }
 
@@ -1273,18 +1733,10 @@ async function sendMessage(body: JsonBody) {
     throw new Error("Message invalide");
   }
 
-  let receiverName = "Utilisateur";
-  let receiverAvatar = "";
-  const artSnap = await getDoc(doc(firestore, "artisanProfiles", to));
-  if (artSnap.exists()) {
-    const a = artSnap.data() as ArtisanProfileDoc;
-    receiverName = a.name || a.companyName || receiverName;
-    receiverAvatar = a.avatar || "";
-  } else {
-    const clientOffers = await getDocs(query(collection(firestore, "offers"), where("clientId", "==", to)));
-    const firstOffer = clientOffers.docs[0]?.data() as RawOffer | undefined;
-    if (firstOffer?.clientName) receiverName = firstOffer.clientName;
-  }
+  const peerMap = await fetchPublicPeersMap([to]);
+  const peer = peerMap.get(to);
+  const receiverName = peer?.name || "Utilisateur";
+  const receiverAvatar = peer?.avatar || "";
 
   const msg: RawMessage = {
     senderId: uid,
@@ -1304,20 +1756,119 @@ async function sendMessage(body: JsonBody) {
 
 async function listNotifications() {
   const { uid } = await requireUser();
-  const snap = await getDocs(query(collection(firestore, "notifications"), where("userId", "==", uid)));
+  const snap = await getDocs(
+    query(collection(firestore, "notifications"), where("userId", "==", uid), limit(100))
+  );
   const notifications = snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as { type: string; content: string; link: string; read: boolean; createdAt: string }) }))
     .sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1));
   return { notifications };
 }
 
-async function markAllNotificationsRead() {
+async function markNotificationsRead(body: JsonBody) {
   const { uid } = await requireUser();
+  if (body.action === "readOne" && typeof body.id === "string" && body.id.trim()) {
+    const notifRef = doc(firestore, "notifications", body.id.trim());
+    const snap = await getDoc(notifRef);
+    if (snap.exists() && (snap.data() as { userId?: string }).userId === uid) {
+      await updateDoc(notifRef, { read: true });
+    }
+    return { ok: true };
+  }
   const snap = await getDocs(
     query(collection(firestore, "notifications"), where("userId", "==", uid), where("read", "==", false))
   );
-  await Promise.all(snap.docs.map((d) => updateDoc(d.ref, { read: true })));
+  if (snap.empty) return { ok: true };
+  // Découpe en tranches de 450 opérations (limite Firestore writeBatch = 500)
+  for (let i = 0; i < snap.docs.length; i += 450) {
+    const chunk = snap.docs.slice(i, i + 450);
+    const batch = writeBatch(firestore);
+    chunk.forEach((d) => batch.update(d.ref, { read: true }));
+    await batch.commit();
+  }
   return { ok: true };
+}
+
+async function getPublicUserProfile(targetId: string) {
+  const { uid } = await requireUser();
+  if (!targetId) throw new Error("Utilisateur introuvable.");
+  const [pubSnap, artSnap, openSnap] = await Promise.all([
+    getDoc(doc(firestore, "publicUsers", targetId)).catch(() => null),
+    getDoc(doc(firestore, "artisanProfiles", targetId)).catch(() => null),
+    getDocs(query(collection(firestore, "offers"), where("status", "==", "open"), limit(300))).catch(() => null),
+  ]);
+  const pubData =
+    pubSnap && pubSnap.exists()
+      ? (pubSnap.data() as {
+          proxyjob_id?: string;
+          name?: string;
+          avatar?: string | null;
+          city?: string | null;
+          visible?: boolean;
+        })
+      : null;
+  if (pubData?.visible === false && targetId !== uid) {
+    throw new Error("Utilisateur introuvable.");
+  }
+
+  if (artSnap && artSnap.exists()) {
+    const a = artSnap.data() as ArtisanProfileDoc;
+    if (a.visible === false && targetId !== uid) {
+      throw new Error("Utilisateur introuvable.");
+    }
+    return {
+      user: {
+        id: targetId,
+        proxyjob_id: isValidProxyjobId(a.proxyjob_id)
+          ? a.proxyjob_id
+          : isValidProxyjobId(pubData?.proxyjob_id)
+            ? pubData.proxyjob_id
+            : "",
+        name: a.name || a.companyName || pubData?.name || "Jobeur",
+        avatar: a.avatar || pubData?.avatar || "",
+        city: a.city || pubData?.city || "",
+        isArtisan: true,
+        activity: a.activity,
+        openOffersCount: 0,
+        completedOffersCount: a.completedJobs ?? 0,
+      },
+    };
+  }
+  const [mySentSnap, myRecvSnap] = await Promise.all([
+    getDocs(query(collection(firestore, "messages"), where("senderId", "==", uid), limit(100))).catch(() => null),
+    getDocs(query(collection(firestore, "messages"), where("receiverId", "==", uid), limit(100))).catch(() => null),
+  ]);
+  const openOffers = (openSnap ? openSnap.docs.map((d) => d.data() as RawOffer) : []).filter(
+    (o) => o.clientId === targetId
+  );
+  const sentToTarget = mySentSnap?.docs
+    .map((d) => d.data() as RawMessage)
+    .find((m) => m.receiverId === targetId);
+  const recvFromTarget = myRecvSnap?.docs
+    .map((d) => d.data() as RawMessage)
+    .find((m) => m.senderId === targetId);
+  const name =
+    pubData?.name ||
+    openOffers.find((o) => o.clientName)?.clientName ||
+    recvFromTarget?.senderName ||
+    sentToTarget?.receiverName ||
+    "Utilisateur ProxyJob";
+  const avatar = pubData?.avatar || recvFromTarget?.senderAvatar || sentToTarget?.receiverAvatar || "";
+  const city = pubData?.city || openOffers.find((o) => o.city)?.city || "";
+
+  return {
+    user: {
+      id: targetId,
+      proxyjob_id: isValidProxyjobId(pubData?.proxyjob_id) ? pubData.proxyjob_id : "",
+      name,
+      avatar,
+      city,
+      isArtisan: false,
+      activity: "",
+      openOffersCount: openOffers.length,
+      completedOffersCount: 0,
+    },
+  };
 }
 
 // ── Routeur Firebase unifié + micro-cache SWR ultra-rapide ────
@@ -1325,6 +1876,13 @@ const READ_CACHE_TTL_MS = 10_000;
 const apiReadCache = new Map<string, { data: unknown; ts: number }>();
 const inFlightReads = new Map<string, Promise<unknown>>();
 let lastCacheUid: string | null = null;
+
+function canonicalizeApiPath(rawPath: string): string {
+  const url = new URL(rawPath, "https://proxijob.local");
+  url.searchParams.sort();
+  const qs = url.searchParams.toString();
+  return qs ? `${url.pathname}?${qs}` : url.pathname;
+}
 
 export function invalidateApiReadCache(): void {
   apiReadCache.clear();
@@ -1334,7 +1892,7 @@ export function invalidateApiReadCache(): void {
 export function peekApiReadCache<T = unknown>(rawPath: string): T | null {
   const uid = auth.currentUser?.uid ?? null;
   if (!uid || (lastCacheUid && lastCacheUid !== uid)) return null;
-  const entry = apiReadCache.get(`${uid}::${rawPath}`);
+  const entry = apiReadCache.get(`${uid}::${canonicalizeApiPath(rawPath)}`);
   if (!entry) return null;
   if (Date.now() - entry.ts > 60_000) return null;
   return entry.data as T;
@@ -1375,7 +1933,7 @@ export async function dispatchFirebaseApi<T = unknown>(
     }
     if (uid) {
       lastCacheUid = uid;
-      const cacheKey = `${uid}::${rawPath}`;
+      const cacheKey = `${uid}::${canonicalizeApiPath(rawPath)}`;
       const isDetailIncrement = pathname.startsWith("/api/artisans/") || pathname === "/api/messages";
       if (!isDetailIncrement) {
         const hit = apiReadCache.get(cacheKey);
@@ -1435,6 +1993,10 @@ export async function dispatchFirebaseApi<T = unknown>(
       const id = safeDecodeSegment(pathname.slice("/api/artisans/".length));
       return await getArtisanDetail(id, url.searchParams);
     }
+    if (pathname.startsWith("/api/users/") && method === "GET") {
+      const id = safeDecodeSegment(pathname.slice("/api/users/".length));
+      return await getPublicUserProfile(id);
+    }
     if (pathname === "/api/favorites") {
       if (method === "GET") return await listFavorites();
       if (method === "POST") return await toggleFavorite(body);
@@ -1472,7 +2034,7 @@ export async function dispatchFirebaseApi<T = unknown>(
     }
     if (pathname === "/api/notifications") {
       if (method === "GET") return await listNotifications();
-      if (method === "POST") return await markAllNotificationsRead();
+      if (method === "POST") return await markNotificationsRead(body);
     }
     if (pathname === "/api/report" && method === "POST") {
       return await createReport(body);
@@ -1481,9 +2043,10 @@ export async function dispatchFirebaseApi<T = unknown>(
     throw new Error(`Endpoint non supporté : ${pathname}`);
   };
 
-  const uid = auth.currentUser?.uid ?? null;
+  const fbUser = await waitForAuthUser();
+  const uid = fbUser?.uid ?? null;
   if (method === "GET" && uid && pathname !== "/api/messages" && !pathname.startsWith("/api/artisans/")) {
-    const cacheKey = `${uid}::${rawPath}`;
+    const cacheKey = `${uid}::${canonicalizeApiPath(rawPath)}`;
     const promise = run()
       .then((res) => {
         apiReadCache.set(cacheKey, { data: res, ts: Date.now() });

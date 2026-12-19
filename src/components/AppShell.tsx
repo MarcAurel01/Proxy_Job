@@ -19,20 +19,28 @@ import {
   getMemoryMe,
   clearCachedMe,
 } from "@/lib/api-client";
+import { doc, getDoc } from "firebase/firestore";
+import { firestore } from "@/lib/firebase";
 import { clearStoredLocation, syncLocationFromUser } from "@/lib/location";
 import { subscribePresenceSession } from "@/lib/firebase-service";
 import type { MeResponse, Space } from "@/lib/types";
-import { Avatar, Spinner } from "@/components/ui";
+import { Avatar, SkeletonAppLayout } from "@/components/ui";
+import { PresenceBadge } from "@/components/PresenceBadge";
 import {
+  AlertTriangle,
   ArrowLeftRight,
   Bell,
   Briefcase,
+  ChevronRight,
   ClipboardList,
   Heart,
   Home,
   IdCard,
+  MapPin,
   MessageCircle,
+  Plus,
   Search,
+  ShieldCheck,
   UserRound,
 } from "lucide-react";
 
@@ -65,6 +73,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const data = await api<MeResponse>("/api/auth/me");
+      if (data.emailVerificationRequired) {
+        clearCachedMe();
+        setMe(data);
+        if (
+          typeof window !== "undefined" &&
+          !["/auth", "/bienvenue", "/securite", "/aide"].includes(window.location.pathname)
+        ) {
+          window.location.replace("/auth?verify=1");
+        }
+        return;
+      }
       setMe(data);
       cacheMe(data);
       syncLocationFromUser(data.user);
@@ -94,21 +113,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh]);
 
-  // Maintien temps réel du statut En ligne / Hors ligne dans Firebase RTDB
-  const uid = me?.user?.id;
+  // Maintien temps réel du statut En ligne / Hors ligne dans Firebase RTDB (uniquement comptes vérifiés)
+  const presenceUid = me && !me.emailVerificationRequired ? me.user?.id : undefined;
   useEffect(() => {
-    if (!uid) return;
-    return subscribePresenceSession(uid);
-  }, [uid]);
+    if (!presenceUid) return;
+    return subscribePresenceSession(presenceUid);
+  }, [presenceUid]);
 
   const logout = useCallback(async () => {
     if (loggingOut) return;
     setLoggingOut(true);
     try {
-      await Promise.race([
-        api("/api/auth/logout", { method: "POST" }).catch(() => {}),
-        new Promise((r) => setTimeout(r, 2500)),
-      ]);
+      await api("/api/auth/logout", { method: "POST" }).catch(() => {});
     } finally {
       clearToken();
       clearCachedMe();
@@ -124,197 +140,594 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function Shell({ space, title, children }: { space: Space; title?: string; children: ReactNode }) {
-  const { me, loading, loggingOut, logout } = useSession();
+type NavDef = {
+  href: string;
+  label: string;
+  shortLabel?: string;
+  icon: typeof Home;
+  badge?: number;
+};
+
+function isNavActive(pathname: string, href: string): boolean {
+  return (
+    pathname === href ||
+    (href !== "/client" &&
+      href !== "/artisan" &&
+      href !== "/profil" &&
+      pathname.startsWith(href))
+  );
+}
+
+function Shell({
+  space,
+  title,
+  allowAnySpace = false,
+  children,
+}: {
+  space: Space;
+  title?: string;
+  allowAnySpace?: boolean;
+  children: ReactNode;
+}) {
+  const { me, loading, logout } = useSession();
   const router = useRouter();
   const pathname = usePathname();
+  const [publicCfg, setPublicCfg] = useState<{
+    maintenanceMode?: boolean;
+    globalAnnouncement?: string;
+  } | null>(null);
+  const [announcementDismissed, setAnnouncementDismissed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getDoc(doc(firestore, "appConfig", "public"))
+      .then((snap) => {
+        if (!active || !snap.exists()) return;
+        const d = snap.data() as Record<string, unknown>;
+        setPublicCfg({
+          maintenanceMode: d.maintenanceMode === true,
+          globalAnnouncement: typeof d.globalAnnouncement === "string" ? d.globalAnnouncement.trim() : "",
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const resolvedSpace: Space =
+    allowAnySpace && me && !me.spaces.includes(space)
+      ? me.spaces.includes("artisan")
+        ? "artisan"
+        : "client"
+      : space;
 
   useEffect(() => {
     if (loading) return;
-    if (!me) {
-      router.replace("/auth");
+    if (!me || me.emailVerificationRequired) {
+      router.replace(me?.emailVerificationRequired ? "/auth?verify=1" : "/auth");
       return;
     }
-    if (!me.spaces.includes(space)) {
-      const fallback = me.spaces.includes("client") ? "/client" : me.spaces.includes("artisan") ? "/artisan" : "/profil";
+    if (!allowAnySpace && !me.spaces.includes(space)) {
+      const fallback = me.spaces.includes("client")
+        ? "/client"
+        : me.spaces.includes("artisan")
+          ? "/artisan"
+          : "/profil";
       router.replace(fallback);
     }
-  }, [loading, me, space, router]);
+  }, [loading, me, space, allowAnySpace, router]);
 
   if (loading) {
+    return <SkeletonAppLayout tone={space} />;
+  }
+  if (!me || me.emailVerificationRequired || (!allowAnySpace && !me.spaces.includes(space))) return null;
+
+  if (publicCfg?.maintenanceMode && !me.isAdmin) {
     return (
-      <div className="mx-auto min-h-dvh max-w-6xl bg-[#F8FAFC] px-4">
-        <Spinner tone={space} />
-      </div>
+      <main id="main-content" className="flex min-h-dvh items-center justify-center bg-[var(--surface-canvas)] p-6">
+        <div className="soft-card max-w-md space-y-4 p-7 text-center">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
+            <AlertTriangle size={24} aria-hidden="true" />
+          </span>
+          <h1 className="font-display text-xl font-extrabold text-slate-900">Maintenance en cours</h1>
+          <p className="text-sm leading-relaxed text-slate-600">
+            ProxyJob effectue actuellement une opération technique pour améliorer le service. Merci de réessayer dans quelques instants.
+          </p>
+          <div className="flex flex-wrap justify-center gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="pj-btn min-h-11 rounded-2xl bg-client-600 px-5 py-2.5 text-sm font-bold text-white"
+            >
+              Réessayer
+            </button>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-700"
+            >
+              Déconnexion
+            </button>
+          </div>
+        </div>
+      </main>
     );
   }
-  if (!me || !me.spaces.includes(space)) return null;
 
-  const isClient = space === "client";
-  const activeNav = isClient
-    ? "bg-client-50 text-client-600 ring-1 ring-client-200/80"
-    : "bg-artisan-100 text-slate-900 ring-1 ring-artisan-300/80";
-  const activeMobile = isClient ? "text-client-600" : "text-amber-700";
-  const fabBg = isClient ? "bg-client-600" : "bg-artisan-500";
-  const fabText = isClient ? "text-white" : "text-slate-950";
+  const isClient = resolvedSpace === "client";
+  const otherSpace = isClient ? "artisan" : "client";
+  const otherLabel = isClient ? "Jobeur" : "Client";
+  const homeHref = isClient ? "/client" : "/artisan";
 
-  const clientDesktopNav = [
+  const activeNavCls = isClient
+    ? "bg-client-50 text-client-700 ring-1 ring-client-200/80 shadow-xs"
+    : "bg-artisan-100/90 text-slate-950 ring-1 ring-artisan-300/80 shadow-xs";
+  const activeBarCls = isClient ? "bg-client-600" : "bg-artisan-500";
+  const activeMobileCls = isClient ? "text-client-600" : "text-amber-700";
+  const fabCls = isClient
+    ? "bg-client-600 text-white shadow-[var(--shadow-float)]"
+    : "bg-artisan-500 text-slate-950 shadow-[var(--shadow-float-artisan)]";
+
+  const clientMainNav: NavDef[] = [
     { href: "/client", label: "Accueil", icon: Home },
-    { href: "/client/recherche", label: "Trouver", icon: Search },
-    { href: "/client/offres", label: "Demandes", icon: ClipboardList },
+    { href: "/client/recherche", label: "Trouver un jobeur", shortLabel: "Recherche", icon: Search },
+    { href: "/client/offres", label: "Mes demandes", shortLabel: "Demandes", icon: ClipboardList },
     { href: "/client/favoris", label: "Favoris", icon: Heart },
   ];
-  const artisanDesktopNav = [
+  const artisanMainNav: NavDef[] = [
     { href: "/artisan", label: "Accueil", icon: Home },
     { href: "/artisan/offres", label: "Missions", icon: Briefcase },
     { href: "/artisan/profil", label: "Profil pro", icon: IdCard },
-    { href: "/profil", label: "Compte", icon: UserRound },
+    { href: "/profil", label: "Mon compte", shortLabel: "Compte", icon: UserRound },
   ];
 
-  const clientMobileNav = [
-    { href: "/client", label: "Accueil", icon: Home },
-    { href: "/messagerie", label: "Messages", icon: MessageCircle },
-    { href: "/client/favoris", label: "Favoris", icon: Heart },
-    { href: "/profil", label: "Profil", icon: UserRound },
+  const mainNav = isClient ? clientMainNav : artisanMainNav;
+  const sidebarExtraNav: NavDef[] = [
+    {
+      href: "/messagerie",
+      label: "Messagerie",
+      icon: MessageCircle,
+      badge: me.counts.messages,
+    },
+    {
+      href: "/notifications",
+      label: "Notifications",
+      icon: Bell,
+      badge: me.counts.notifications,
+    },
   ];
-  const artisanMobileNav = [
+
+  const clientMobileNav: NavDef[] = [
+    { href: "/client", label: "Accueil", icon: Home },
+    { href: "/messagerie", label: "Messages", icon: MessageCircle, badge: me.counts.messages },
+    { href: "/client/favoris", label: "Favoris", icon: Heart },
+    { href: "/profil", label: "Compte", icon: UserRound },
+  ];
+  const artisanMobileNav: NavDef[] = [
     { href: "/artisan", label: "Accueil", icon: Home },
-    { href: "/messagerie", label: "Messages", icon: MessageCircle },
+    { href: "/messagerie", label: "Messages", icon: MessageCircle, badge: me.counts.messages },
     { href: "/artisan/profil", label: "Profil pro", icon: IdCard },
     { href: "/profil", label: "Compte", icon: UserRound },
   ];
 
   const mobileNav = isClient ? clientMobileNav : artisanMobileNav;
-  const desktopNav = isClient ? clientDesktopNav : artisanDesktopNav;
   const fabHref = isClient ? "/client/recherche" : "/artisan/offres";
   const FabIcon = isClient ? Search : Briefcase;
 
-  const otherSpace = isClient ? "artisan" : "client";
-  const otherLabel = isClient ? "Jobeur" : "Client";
-
   return (
-    <div className="min-h-dvh overflow-x-hidden bg-[#F8FAFC]">
-      <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-1.5 px-2.5 py-2.5 sm:px-4 sm:py-3">
-          <div className="flex shrink-0 items-center gap-1.5 lg:gap-4">
-            <Link href={isClient ? "/client" : "/artisan"} className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-              <img
-                src="/images/proxyjob-icon.webp"
-                alt="ProxyJob"
-                width={32}
-                height={32}
-                className="h-8 w-8 shrink-0 object-contain"
-              />
-              <span aria-label="ProxyJob" className="shrink-0 whitespace-nowrap text-[15px] font-extrabold tracking-tight text-slate-900 sm:text-lg">
+    <div className="min-h-dvh overflow-x-hidden bg-[var(--surface-canvas)]">
+      {/* ── Sidebar Desktop Fixe (Clean & Soft UI) ── */}
+      <aside
+        aria-label="Menu latéral principal"
+        className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-slate-200/80 lg:bg-white/95 lg:backdrop-blur-md"
+        style={{ boxShadow: "var(--shadow-soft)" }}
+      >
+        {/* Identité marque & mode actif */}
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
+          <Link href={homeHref} className="group flex items-center gap-2.5">
+            <img
+              src="/images/proxyjob-icon.webp"
+              alt="ProxyJob"
+              width={34}
+              height={34}
+              className="h-8.5 w-8.5 shrink-0 object-contain transition-transform duration-200 ease-in-out group-hover:scale-105"
+            />
+            <div>
+              <span className="font-display block text-lg font-extrabold tracking-tight text-slate-900">
                 Proxy<span className="text-client-600">Job</span>
               </span>
-              {title && (
-                <span className="hidden whitespace-nowrap text-sm font-semibold text-slate-400 lg:inline">
-                  / {title}
-                </span>
-              )}
-            </Link>
-
-            {/* Navigation tablette & desktop */}
-            <nav aria-label="Navigation principale" className="hidden shrink-0 items-center gap-0.5 md:flex lg:gap-1">
-              {desktopNav.map((item) => {
-                const isActive =
-                  pathname === item.href ||
-                  (item.href !== "/client" && item.href !== "/artisan" && item.href !== "/profil" && pathname.startsWith(item.href));
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition-transform duration-150 active:scale-95 lg:gap-2 lg:px-3.5 lg:text-sm ${
-                      isActive ? activeNav : "text-slate-500 hover:bg-slate-100/80 hover:text-slate-900"
-                    }`}
-                  >
-                    <item.icon size={15} className="shrink-0" aria-hidden="true" />
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-            {me.spaces.length > 1 && (
-              <Link
-                href={otherSpace === "client" ? "/client" : "/artisan"}
-                className={`flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-2 text-xs font-extrabold shadow-xs transition-transform duration-150 active:scale-95 lg:gap-1.5 lg:px-3.5 lg:text-sm ${
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
                   isClient
-                    ? "bg-artisan-500 text-slate-950 ring-1 ring-artisan-300 hover:brightness-95"
-                    : "bg-client-600 text-white ring-1 ring-client-500 hover:brightness-110"
+                    ? "bg-client-50 text-client-700"
+                    : "bg-artisan-100 text-amber-900"
                 }`}
-                title={`Basculer en mode ${otherLabel}`}
               >
-                <ArrowLeftRight size={13} strokeWidth={2.5} className="shrink-0" />
-                {otherLabel}
-              </Link>
-            )}
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    isClient ? "bg-client-600" : "bg-artisan-500"
+                  }`}
+                />
+                Espace {isClient ? "Client" : "Jobeur"}
+              </span>
+            </div>
+          </Link>
+        </div>
+
+        {/* Navigation verticale */}
+        <div className="no-scrollbar flex-1 space-y-5 overflow-y-auto px-3.5 py-4">
+          {me.spaces.length > 1 && (
             <Link
-              href="/notifications"
-              aria-label={
-                me.counts.notifications > 0
-                  ? `Notifications (${me.counts.notifications} non lues)`
-                  : "Notifications"
-              }
-              className="relative flex h-11 w-11 items-center justify-center rounded-2xl text-slate-600 transition-transform hover:bg-slate-100 active:scale-95"
+              href={otherSpace === "client" ? "/client" : "/artisan"}
+              className={`pj-interactive group flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs font-extrabold ${
+                isClient
+                  ? "border-artisan-300/90 bg-artisan-50 text-slate-950 hover:bg-artisan-100"
+                  : "border-client-200 bg-client-50 text-client-700 hover:bg-client-100/70"
+              }`}
             >
-              <Bell size={20} aria-hidden="true" />
-              {me.counts.notifications > 0 && (
-                <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
-              )}
+              <span className="flex items-center gap-2">
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded-xl ${
+                    isClient
+                      ? "bg-artisan-500 text-slate-950"
+                      : "bg-client-600 text-white"
+                  }`}
+                >
+                  <ArrowLeftRight
+                    size={14}
+                    strokeWidth={2.5}
+                    className="transition-transform duration-200 group-hover:rotate-180"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span>Passer en {otherLabel}</span>
+              </span>
+              <ChevronRight size={14} className="opacity-60 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
             </Link>
-            <Link
-              href="/messagerie"
-              aria-label={
-                me.counts.messages > 0
-                  ? `Messages (${me.counts.messages} non lus)`
-                  : "Messages"
-              }
-              className="relative flex h-11 w-11 items-center justify-center rounded-2xl text-slate-600 transition-transform hover:bg-slate-100 active:scale-95"
-            >
-              <MessageCircle size={20} aria-hidden="true" />
-              {me.counts.messages > 0 && (
-                <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
-              )}
-            </Link>
-            <Link
-              href="/profil"
-              aria-label="Mon profil"
-              className="flex h-11 w-11 items-center justify-center rounded-full transition-transform hover:bg-slate-100 active:scale-95"
-            >
-              <Avatar name={me.user.name} src={me.user.avatar} size="sm" tone={space} />
-            </Link>
+          )}
+
+          <nav aria-label="Navigation principale" className="space-y-1">
+            <p className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+              Menu principal
+            </p>
+            {mainNav.map((item) => {
+              const active = isNavActive(pathname, item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`group relative flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-bold transition-all duration-200 ease-in-out hover:-translate-y-0.5 active:scale-[0.98] ${
+                    active
+                      ? activeNavCls
+                      : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
+                  }`}
+                >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full ${activeBarCls}`}
+                    />
+                  )}
+                  <item.icon
+                    size={17}
+                    aria-hidden="true"
+                    className={`shrink-0 transition-transform duration-200 group-hover:scale-110 ${
+                      active
+                        ? isClient
+                          ? "text-client-600"
+                          : "text-amber-700"
+                        : "text-slate-500 group-hover:text-slate-700"
+                    }`}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="space-y-1 border-t border-slate-100 pt-3">
+            <p className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+              Communication
+            </p>
+            {sidebarExtraNav.map((item) => {
+              const active = isNavActive(pathname, item.href);
+              const unread = item.badge ?? 0;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  aria-label={unread > 0 ? `${item.label} (${unread} non lus)` : item.label}
+                  className={`group relative flex min-h-11 items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-sm font-bold transition-[transform,color,background-color] duration-200 ease-in-out hover:-translate-y-0.5 active:scale-[0.98] ${
+                    active
+                      ? activeNavCls
+                      : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
+                  }`}
+                >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full ${activeBarCls}`}
+                    />
+                  )}
+                  <span className="flex min-w-0 items-center gap-3">
+                    <item.icon
+                      size={17}
+                      aria-hidden="true"
+                      className={`shrink-0 transition-transform duration-200 group-hover:scale-110 ${
+                        active
+                          ? isClient
+                            ? "text-client-600"
+                            : "text-amber-700"
+                          : "text-slate-500 group-hover:text-slate-700"
+                      }`}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {unread > 0 && (
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-extrabold text-white shadow-2xs">
+                      {unread}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
           </div>
         </div>
-      </header>
 
-      <main id="main-content" className="animate-pj-fade mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 md:pb-12 md:pt-7">
-        {children}
-      </main>
+        {/* Pied de Sidebar : Sécurité & Compte utilisateur */}
+        <div className="space-y-2 border-t border-slate-100 p-3.5">
+          <Link
+            href="/securite"
+            className="flex min-h-11 items-center gap-2.5 rounded-2xl border border-emerald-200/70 bg-emerald-50/70 px-3 py-2 text-xs font-bold text-emerald-800 transition-[transform,background-color] duration-200 ease-in-out hover:-translate-y-0.5 hover:bg-emerald-50 active:scale-[0.98]"
+          >
+            <ShieldCheck size={15} className="shrink-0 text-emerald-600" aria-hidden="true" />
+            <span className="truncate">Sécurité &amp; conseils</span>
+          </Link>
 
+          <Link
+            href="/profil"
+            className="pj-interactive flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-2.5 hover:bg-white"
+          >
+            <Avatar name={me.user.name} src={me.user.avatar} size="sm" tone={space} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-extrabold text-slate-900">{me.user.name}</p>
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <PresenceBadge userId={me.user.id} />
+                {me.user.city && (
+                  <span className="truncate text-[10px] font-semibold text-slate-500">
+                    · {me.user.city}
+                  </span>
+                )}
+              </div>
+            </div>
+            <ChevronRight size={14} className="shrink-0 text-slate-500" aria-hidden="true" />
+          </Link>
+        </div>
+      </aside>
+
+      {/* ── Zone principale (Navbar supérieure + Contenu) ── */}
+      <div className="lg:pl-64">
+        <header className="sticky top-0 z-30 border-b border-slate-200/75 bg-white/85 backdrop-blur-xl">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-1.5 px-3 py-2 sm:px-5 lg:px-6 lg:py-3">
+            {/* Gauche : Marque sur mobile/tablette, Fil d'Ariane sur Desktop */}
+            <div className="flex min-w-0 items-center gap-2 lg:gap-4">
+              <Link href={homeHref} className="flex shrink-0 items-center gap-1.5 lg:hidden">
+                <img
+                  src="/images/proxyjob-icon.webp"
+                  alt="ProxyJob"
+                  width={28}
+                  height={28}
+                  className="h-7 w-7 shrink-0 object-contain sm:h-8 sm:w-8"
+                />
+                <span aria-label="ProxyJob" className="font-display hidden shrink-0 whitespace-nowrap text-sm font-extrabold tracking-tight text-slate-900 min-[360px]:inline sm:text-base">
+                  Proxy<span className="text-client-600">Job</span>
+                </span>
+              </Link>
+
+              {/* Fil d'Ariane Desktop */}
+              <div className="hidden min-w-0 items-center gap-2 lg:flex">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
+                    isClient
+                      ? "bg-client-50 text-client-700 ring-1 ring-client-200/70"
+                      : "bg-artisan-100 text-amber-900 ring-1 ring-artisan-300/80"
+                  }`}
+                >
+                  {isClient ? "Espace Client" : "Espace Jobeur"}
+                </span>
+                {title && (
+                  <>
+                    <span className="text-slate-400" aria-hidden="true">/</span>
+                    <span className="font-display truncate text-base font-extrabold text-slate-900">
+                      {title}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Centre (Mobile & Tablette) : Boutons Client et Jobeur centrés */}
+            <div className="flex shrink-0 items-center lg:hidden">
+              {me.spaces.length > 1 ? (
+                <div
+                  role="group"
+                  aria-label="Basculer entre Client et Jobeur"
+                  className="inline-flex min-h-11 items-center rounded-full border border-slate-200/85 bg-slate-100/90 p-0.5 shadow-2xs"
+                >
+                  <Link
+                    href="/client"
+                    aria-current={isClient ? "page" : undefined}
+                    className={`flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-extrabold transition-[color,background-color,transform] duration-200 ease-in-out active:scale-95 sm:px-3.5 sm:text-xs ${
+                      isClient
+                        ? "bg-client-600 text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Client
+                  </Link>
+                  <Link
+                    href="/artisan"
+                    aria-current={!isClient ? "page" : undefined}
+                    className={`flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-extrabold transition-[color,background-color,transform] duration-200 ease-in-out active:scale-95 sm:px-3.5 sm:text-xs ${
+                      !isClient
+                        ? "bg-artisan-500 text-slate-950 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Jobeur
+                  </Link>
+                </div>
+              ) : (
+                <Link
+                  href={isClient ? "/devenir-artisan" : "/profil"}
+                  title={isClient ? "Activer aussi l'espace Jobeur" : "Espace Jobeur"}
+                  className={`flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-extrabold shadow-2xs transition-all duration-200 active:scale-95 sm:text-xs ${
+                    isClient
+                      ? "bg-client-50 text-client-700 ring-1 ring-client-200/80"
+                      : "bg-artisan-100 text-amber-900 ring-1 ring-artisan-300/80"
+                  }`}
+                >
+                  {isClient ? "Client" : "Jobeur"}
+                </Link>
+              )}
+            </div>
+
+            {/* Droite : Actions rapides, Localisation, Notifications & Profil */}
+            <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+              {/* Pilule localisation (Desktop) */}
+              <Link
+                href="/profil"
+                className="hidden min-h-11 items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50/80 px-3.5 py-2 text-xs font-bold text-slate-600 transition-[transform,border-color,background-color,color] duration-200 ease-in-out hover:-translate-y-0.5 hover:border-client-200 hover:bg-white hover:text-slate-900 xl:inline-flex"
+                title="Gérer ma localisation"
+              >
+                <MapPin
+                  size={13}
+                  aria-hidden="true"
+                  className={isClient ? "text-client-600" : "text-amber-600"}
+                />
+                <span className="max-w-[10rem] truncate xl:max-w-[14rem]">
+                  {me.user.city || "Définir ma zone"}
+                </span>
+              </Link>
+
+              {/* CTA contextuel rapide Desktop */}
+              <Link
+                href={isClient ? "/client/offres?new=1" : "/artisan/offres"}
+                className={`pj-btn hidden rounded-2xl px-3.5 py-2 text-xs font-extrabold lg:inline-flex ${
+                  isClient
+                    ? "bg-client-600 text-white hover:bg-client-700"
+                    : "bg-artisan-500 text-slate-950 hover:brightness-95"
+                }`}
+              >
+                {isClient ? (
+                  <>
+                    <Plus size={14} aria-hidden="true" /> Publier une demande
+                  </>
+                ) : (
+                  <>
+                    <Briefcase size={14} aria-hidden="true" /> Voir les missions
+                  </>
+                )}
+              </Link>
+
+              <Link
+                href="/notifications"
+                aria-label={
+                  me.counts.notifications > 0
+                    ? `Notifications (${me.counts.notifications} non lues)`
+                    : "Notifications"
+                }
+                className="relative flex h-11 w-11 items-center justify-center rounded-2xl text-slate-600 transition-all duration-200 ease-in-out hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-900 active:scale-95"
+              >
+                <Bell size={20} aria-hidden="true" />
+                {me.counts.notifications > 0 && (
+                  <span className="animate-pj-pop absolute right-2 top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-extrabold text-white ring-2 ring-white">
+                    {me.counts.notifications > 9 ? "9+" : me.counts.notifications}
+                  </span>
+                )}
+              </Link>
+
+              <Link
+                href="/profil"
+                aria-label="Mon profil"
+                className="flex h-11 w-11 items-center justify-center rounded-full transition-all duration-200 ease-in-out hover:-translate-y-0.5 hover:bg-slate-100 active:scale-95"
+              >
+                <Avatar name={me.user.name} src={me.user.avatar} size="sm" tone={space} />
+              </Link>
+            </div>
+          </div>
+
+          {/* Barre secondaire Tablette (md..lg) sans collision avec logo/switch/actions */}
+          <nav
+            aria-label="Navigation tablette"
+            className="no-scrollbar hidden items-center justify-center gap-1 overflow-x-auto border-t border-slate-100/90 px-4 py-1.5 md:flex lg:hidden"
+          >
+            {mainNav.map((item) => {
+              const active = isNavActive(pathname, item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition-all duration-200 ease-in-out hover:-translate-y-0.5 active:scale-95 ${
+                    active ? activeNavCls : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
+                  }`}
+                >
+                  <item.icon size={14} className="shrink-0" aria-hidden="true" />
+                  {item.shortLabel ?? item.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </header>
+
+        <main
+          id="main-content"
+          className="animate-pj-fade mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 lg:pb-12 lg:pt-7"
+        >
+          {publicCfg?.globalAnnouncement && !announcementDismissed && (
+            <div
+              role="status"
+              className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-client-200 bg-client-50/90 px-4 py-2.5 text-xs font-semibold text-client-900"
+            >
+              <span>{publicCfg.globalAnnouncement}</span>
+              <button
+                type="button"
+                onClick={() => setAnnouncementDismissed(true)}
+                className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold text-client-700 hover:bg-white"
+              >
+                Fermer
+              </button>
+            </div>
+          )}
+          {children}
+        </main>
+      </div>
+
+      {/* ── Dock Mobile & Tablette Inférieur (Clean & Soft UI) ── */}
       <nav
         aria-label="Navigation mobile"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 backdrop-blur-xl lg:hidden"
+        style={{ boxShadow: "var(--shadow-dock)" }}
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 pb-2 pt-1">
+        <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {mobileNav.slice(0, 2).map((item) => (
-            <NavItem key={item.href} {...item} activeClass={activeMobile} pathname={pathname} />
+            <NavItem key={item.href} {...item} activeClass={activeMobileCls} pathname={pathname} />
           ))}
           <div className="flex justify-center">
             <Link
               href={fabHref}
-              className={`-mt-7 flex h-14 w-14 items-center justify-center rounded-2xl ${fabBg} ${fabText} shadow-lg ring-4 ring-white transition-transform duration-150 active:scale-95`}
+              className={`-mt-7 flex h-14 w-14 items-center justify-center rounded-2xl ${fabCls} ring-4 ring-white transition-all duration-200 ease-in-out hover:-translate-y-0.5 active:scale-95`}
               aria-label={isClient ? "Rechercher un jobeur" : "Voir les demandes"}
             >
-              <FabIcon size={24} strokeWidth={2.4} />
+              <FabIcon size={24} strokeWidth={2.4} aria-hidden="true" />
             </Link>
           </div>
           {mobileNav.slice(2).map((item) => (
-            <NavItem key={item.href} {...item} activeClass={activeMobile} pathname={pathname} />
+            <NavItem key={item.href} {...item} activeClass={activeMobileCls} pathname={pathname} />
           ))}
         </div>
       </nav>
@@ -326,24 +739,34 @@ function NavItem({
   href,
   label,
   icon: Icon,
+  badge,
   activeClass,
   pathname,
 }: {
   href: string;
   label: string;
   icon: typeof Home;
+  badge?: number;
   activeClass: string;
   pathname: string;
 }) {
-  const active = pathname === href || (href !== "/client" && href !== "/artisan" && href !== "/profil" && pathname.startsWith(href));
+  const active = isNavActive(pathname, href);
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className="flex min-h-11 flex-col items-center justify-center gap-0.5 py-1"
+      aria-label={(badge ?? 0) > 0 ? `${label} (${badge} non lus)` : label}
+      className="relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-[transform,color] duration-200 ease-in-out active:scale-90"
     >
-      <Icon size={21} aria-hidden="true" className={active ? activeClass : "text-slate-400"} />
-      <span className={`text-[10px] font-bold ${active ? activeClass : "text-slate-400"}`}>{label}</span>
+      <span className="relative">
+        <Icon size={21} aria-hidden="true" className={active ? activeClass : "text-slate-500"} />
+        {(badge ?? 0) > 0 && (
+          <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-extrabold text-white ring-2 ring-white">
+            {badge! > 9 ? "9+" : badge}
+          </span>
+        )}
+      </span>
+      <span className={`text-[10px] font-bold ${active ? activeClass : "text-slate-500"}`}>{label}</span>
     </Link>
   );
 }
@@ -351,15 +774,17 @@ function NavItem({
 export default function AppShell({
   space,
   title,
+  allowAnySpace = false,
   children,
 }: {
   space: Space;
   title?: string;
+  allowAnySpace?: boolean;
   children: ReactNode;
 }) {
   return (
     <SessionProvider>
-      <Shell space={space} title={title}>
+      <Shell space={space} title={title} allowAnySpace={allowAnySpace}>
         {children}
       </Shell>
     </SessionProvider>

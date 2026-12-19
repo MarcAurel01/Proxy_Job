@@ -4,6 +4,9 @@ import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getSessionUser, publicUser } from "@/lib/auth";
 import { verifyOtp, type OtpChannel } from "@/lib/otp";
+import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+
+const VERIFY_WINDOW_MS = 15 * 60 * 1000;
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +17,12 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Non connecté" }, { status: 401 });
+
+  const ip = getClientIp(req);
+  const ipLimit = checkRateLimit(`verify:ip:${ip}`, 15, VERIFY_WINDOW_MS);
+  if (!ipLimit.allowed) return rateLimitResponse(ipLimit.retryAfterSeconds);
+  const userLimit = checkRateLimit(`verify:user:${user.id}`, 10, VERIFY_WINDOW_MS);
+  if (!userLimit.allowed) return rateLimitResponse(userLimit.retryAfterSeconds);
 
   const body = await req.json().catch(() => ({}));
   const emailCode = typeof body.emailCode === "string" ? body.emailCode.trim() : "";
@@ -40,6 +49,9 @@ export async function POST(req: NextRequest) {
 
   if (errors.length > 0) {
     return Response.json({ error: errors.join(" · ") }, { status: 400 });
+  }
+  if (Object.keys(patch).length === 0) {
+    return Response.json({ user: publicUser(user) });
   }
 
   const [updated] = await db

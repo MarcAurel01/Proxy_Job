@@ -2,10 +2,15 @@ import { cookies, headers } from "next/headers";
 import { db } from "@/db";
 import { sessions, users, type User } from "@/db/schema";
 import { eq, and, gt } from "drizzle-orm";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
+import { normalizeCurrency } from "./currency";
 
 const COOKIE = "proxijob_session";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours
+
+function hashSessionToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
 
 /**
  * Vérifie si une session enregistrée en base est expirée (via `expiresAt` ou `createdAt`).
@@ -27,13 +32,14 @@ export function isSessionExpired(
  */
 export async function createSession(userId: string): Promise<string> {
   const token = `${randomUUID()}${randomUUID()}`.replace(/-/g, "");
+  const tokenHash = hashSessionToken(token);
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await db.insert(sessions).values({ userId, token, expiresAt });
+  await db.insert(sessions).values({ userId, token: tokenHash, expiresAt });
   try {
     const store = await cookies();
     store.set(COOKIE, token, {
       httpOnly: true,
-      sameSite: "lax",
+      sameSite: "strict",
       secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 60 * 60 * 24 * 30,
@@ -44,7 +50,7 @@ export async function createSession(userId: string): Promise<string> {
   return token;
 }
 
-/** Récupère le jeton depuis l'en-tête Authorization puis le cookie en secours. */
+/** Récupère le jeton depuis l'en-tête Authorization puis le cookie Strict en secours. */
 async function getToken(): Promise<string | null> {
   try {
     const h = await headers();
@@ -67,7 +73,7 @@ async function getToken(): Promise<string | null> {
 export async function destroySession(): Promise<void> {
   const token = await getToken();
   if (token) {
-    await db.delete(sessions).where(eq(sessions.token, token)).catch(() => {});
+    await db.delete(sessions).where(eq(sessions.token, hashSessionToken(token))).catch(() => {});
   }
   try {
     const store = await cookies();
@@ -90,7 +96,7 @@ export async function getSessionUser(): Promise<User | null> {
     })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
-    .where(and(eq(sessions.token, token), gt(sessions.expiresAt, now)))
+    .where(and(eq(sessions.token, hashSessionToken(token)), gt(sessions.expiresAt, now)))
     .limit(1);
 
   const row = rows[0];
@@ -106,6 +112,7 @@ export async function getSessionUser(): Promise<User | null> {
 export function publicUser(u: User) {
   return {
     id: u.id,
+    proxyjob_id: u.proxyjobId,
     email: u.email,
     phone: u.phone,
     name: u.name,
@@ -114,6 +121,7 @@ export function publicUser(u: User) {
     city: u.city,
     lat: u.lat,
     lng: u.lng,
+    currency: normalizeCurrency(u.currency),
     emailVerified: u.emailVerified,
     phoneVerified: u.phoneVerified,
     createdAt: u.createdAt,

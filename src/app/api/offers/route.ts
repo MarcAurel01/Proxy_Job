@@ -5,9 +5,10 @@ import { eq, inArray, and } from "drizzle-orm";
 import { getSessionUser } from "@/lib/auth";
 import { hasSpace } from "@/lib/spaces";
 import { haversineKm } from "@/lib/distance";
+import { roundPublicCoord } from "@/lib/geo";
 import { AUTRES, DEFAULT_LOCATION, isStandardCategory } from "@/lib/constants";
 import { notify } from "@/lib/notify";
-import { validateImageUrl } from "@/lib/validation";
+import { sanitizeText, validateImageUrl } from "@/lib/validation";
 import type { OfferItem, ProposalItem } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,12 @@ export async function GET(req: NextRequest) {
     const ids = rows.map((r) => r.id);
     const allProps = ids.length ? await db.select().from(proposals).where(inArray(proposals.offerId, ids)) : [];
     const artisanIds = [...new Set(allProps.map((p) => p.artisanId))];
-    const artisans = artisanIds.length ? await db.select().from(users).where(inArray(users.id, artisanIds)) : [];
+    const artisans = artisanIds.length
+      ? await db
+          .select({ id: users.id, name: users.name, proxyjobId: users.proxyjobId })
+          .from(users)
+          .where(inArray(users.id, artisanIds))
+      : [];
     const aMap = new Map(artisans.map((a) => [a.id, a]));
     const list: OfferItem[] = rows
       .filter((r) => !status || r.status === status)
@@ -41,24 +47,30 @@ export async function GET(req: NextRequest) {
             offerId: p.offerId,
             artisanId: p.artisanId,
             artisanName: aMap.get(p.artisanId)?.name ?? "Artisan",
+            artisanProxyjobId: aMap.get(p.artisanId)?.proxyjobId ?? "",
             activity: "Bricolage",
             message: p.message,
             price: p.price,
             status: p.status,
             createdAt: p.createdAt.toISOString(),
           }));
+        const acceptedProp = props.find((p) => p.status === "accepted");
         return {
           id: r.id,
           clientId: r.clientId,
           clientName: me.name,
+          clientProxyjobId: me.proxyjobId,
+          acceptedArtisanId: acceptedProp?.artisanId ?? null,
+          acceptedArtisanName: acceptedProp?.artisanName ?? null,
+          acceptedArtisanProxyjobId: acceptedProp?.artisanProxyjobId ?? null,
           title: r.title,
           description: r.description,
           category: r.category,
           budget: r.budget,
           urgent: r.urgent,
           status: r.status,
-          lat: r.lat,
-          lng: r.lng,
+          lat: typeof r.lat === "number" ? roundPublicCoord(r.lat) : null,
+          lng: typeof r.lng === "number" ? roundPublicCoord(r.lng) : null,
           imageUrl: r.imageUrl,
           distanceKm: null,
           proposalCount: props.length,
@@ -74,7 +86,12 @@ export async function GET(req: NextRequest) {
   ).filter((r) => r.clientId !== me.id);
 
   const clientIds = [...new Set(rows.map((r) => r.clientId))];
-  const clients = clientIds.length ? await db.select().from(users).where(inArray(users.id, clientIds)) : [];
+  const clients = clientIds.length
+    ? await db
+        .select({ id: users.id, name: users.name, proxyjobId: users.proxyjobId })
+        .from(users)
+        .where(inArray(users.id, clientIds))
+    : [];
   const cMap = new Map(clients.map((c) => [c.id, c]));
 
   const ids = rows.map((r) => r.id);
@@ -91,14 +108,15 @@ export async function GET(req: NextRequest) {
         id: r.id,
         clientId: r.clientId,
         clientName: cMap.get(r.clientId)?.name ?? "Client",
+        clientProxyjobId: cMap.get(r.clientId)?.proxyjobId ?? "",
         title: r.title,
         description: r.description,
         category: r.category,
         budget: r.budget,
         urgent: r.urgent,
         status: r.status,
-        lat: r.lat,
-        lng: r.lng,
+        lat: typeof r.lat === "number" ? roundPublicCoord(r.lat) : null,
+        lng: typeof r.lng === "number" ? roundPublicCoord(r.lng) : null,
         imageUrl: r.imageUrl,
         distanceKm,
         proposalCount: props.length,
@@ -125,9 +143,9 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
-  const description = typeof body.description === "string" ? body.description.trim().slice(0, 2000) : "";
-  const category = typeof body.category === "string" ? body.category.slice(0, 60) : "Bricolage";
+  const title = sanitizeText(body.title, 120);
+  const description = sanitizeText(body.description, 2000);
+  const category = sanitizeText(body.category, 60) || "Bricolage";
 
   if (!title || !description) {
     return Response.json({ error: "Titre et description requis." }, { status: 400 });
@@ -138,6 +156,11 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: imageCheck.error }, { status: 400 });
   }
 
+  const parsedBudget =
+    typeof body.budget === "number" && Number.isFinite(body.budget) && body.budget > 0 && body.budget <= 50_000_000
+      ? Math.round(body.budget)
+      : null;
+
   const [offer] = await db
     .insert(offers)
     .values({
@@ -145,10 +168,10 @@ export async function POST(req: NextRequest) {
       title,
       description,
       category,
-      budget: typeof body.budget === "number" && body.budget > 0 ? Math.round(body.budget) : null,
+      budget: parsedBudget,
       urgent: !!body.urgent,
-      lat: typeof body.lat === "number" ? body.lat : me.lat,
-      lng: typeof body.lng === "number" ? body.lng : me.lng,
+      lat: typeof body.lat === "number" ? roundPublicCoord(body.lat) : typeof me.lat === "number" ? roundPublicCoord(me.lat) : null,
+      lng: typeof body.lng === "number" ? roundPublicCoord(body.lng) : typeof me.lng === "number" ? roundPublicCoord(me.lng) : null,
       imageUrl: imageCheck.value,
     })
     .returning();

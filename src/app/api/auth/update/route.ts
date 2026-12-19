@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getSessionUser, publicUser } from "@/lib/auth";
+import { normalizeCurrency } from "@/lib/currency";
 import { validatePhone, validateImageUrl, sanitizeText } from "@/lib/validation";
 
 /**
@@ -14,6 +15,12 @@ export async function POST(req: NextRequest) {
   if (!user) return Response.json({ error: "Non connecté" }, { status: 401 });
 
   const body = await req.json().catch(() => ({}));
+  if ("proxyjob_id" in body || "proxyjobId" in body) {
+    return Response.json(
+      { error: "L'identifiant permanent ProxyJob (PJ-XXXXXXXX) ne peut jamais être modifié." },
+      { status: 403 }
+    );
+  }
   const patch: Record<string, unknown> = {};
   if (typeof body.name === "string" && body.name.trim()) patch.name = sanitizeText(body.name, 120);
   if (typeof body.phone === "string") {
@@ -23,9 +30,15 @@ export async function POST(req: NextRequest) {
       if (!phoneCheck.ok) {
         return Response.json({ error: phoneCheck.error }, { status: 400 });
       }
-      patch.phone = phoneCheck.value;
+      if (phoneCheck.value !== user.phone) {
+        patch.phone = phoneCheck.value;
+        patch.phoneVerified = false;
+      }
     } else if (user.email) {
-      patch.phone = "";
+      if (user.phone !== "") {
+        patch.phone = "";
+        patch.phoneVerified = false;
+      }
     } else {
       return Response.json(
         { error: "Un numéro de téléphone reste requis si aucune adresse email n'est associée au compte." },
@@ -42,7 +55,13 @@ export async function POST(req: NextRequest) {
     patch.avatar = avatarCheck.value;
   }
   if (typeof body.city === "string") patch.city = sanitizeText(body.city, 100);
+  if (typeof body.currency === "string") {
+    patch.currency = normalizeCurrency(body.currency);
+  }
 
+  if (Object.keys(patch).length === 0) {
+    return Response.json({ user: publicUser(user) });
+  }
   const [updated] = await db.update(users).set(patch).where(eq(users.id, user.id)).returning();
   return Response.json({ user: publicUser(updated) });
 }

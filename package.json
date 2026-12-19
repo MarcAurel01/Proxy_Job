@@ -4,35 +4,44 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:hosting": "node scripts/sync-public.mjs --prebuild && next build && node scripts/sync-public.mjs",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "backup:firestore": "tsx scripts/backup-firestore.ts",
+    "restore:firestore": "tsx scripts/restore-firestore.ts"
   },
   "dependencies": {
-    "@types/bcryptjs": "^2.4.6",
     "bcryptjs": "^3.0.3",
     "dotenv": "17.3.1",
     "drizzle-orm": "0.45.2",
-    "firebase": "^13.2.0",
-    "firebase-admin": "^14.5.0",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^13.10.0",
     "lucide-react": "^1.28.0",
-    "next": "16.2.6",
+    "next": "^16.5.3",
     "pg": "8.20.0",
+    "qrcode": "^1.5.4",
     "react": "19.2.6",
-    "react-dom": "19.2.6",
-    "tsx": "^4.23.12"
+    "react-dom": "19.2.6"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@tailwindcss/postcss": "4.1.17",
+    "@types/bcryptjs": "^2.4.6",
     "@types/node": "22.19.15",
     "@types/pg": "8.18.0",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "drizzle-kit": "0.31.10",
     "eslint": "9.39.4",
-    "eslint-config-next": "16.2.6",
-    "postcss": "8.5.8",
+    "eslint-config-next": "^16.5.3",
+    "postcss": "^8.5.35",
     "tailwindcss": "4.1.17",
+    "tsx": "^4.23.12",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "postcss": "$postcss"
   }
 }

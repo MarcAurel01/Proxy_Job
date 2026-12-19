@@ -4,9 +4,63 @@ import { haversineKm } from "./distance";
 export type GeoPoint = { lat: number; lng: number };
 
 const CITY_ENTRIES: ReadonlyArray<{ city: string; lat: number; lng: number }> = [
+  // Bénin & Afrique de l'Ouest / Afrique francophone en tête
+  { city: "Cotonou", lat: 6.3703, lng: 2.3912 },
+  { city: "Abomey-Calavi", lat: 6.4485, lng: 2.3557 },
+  { city: "Porto-Novo", lat: 6.4969, lng: 2.6289 },
+  { city: "Parakou", lat: 9.3372, lng: 2.6303 },
+  { city: "Ouidah", lat: 6.3631, lng: 2.0851 },
+  { city: "Bohicon", lat: 7.1783, lng: 2.0667 },
+  { city: "Abomey", lat: 7.1853, lng: 1.9912 },
+  { city: "Natitingou", lat: 10.3042, lng: 1.3796 },
+  { city: "Djougou", lat: 9.7085, lng: 1.666 },
+  { city: "Kandi", lat: 11.1342, lng: 2.9386 },
+  { city: "Lokossa", lat: 6.6387, lng: 1.7167 },
+  { city: "Abidjan", lat: 5.36, lng: -4.0083 },
+  { city: "Bouaké", lat: 7.6939, lng: -5.0303 },
+  { city: "Yamoussoukro", lat: 6.8276, lng: -5.2893 },
+  { city: "San-Pédro", lat: 4.7485, lng: -6.6363 },
+  { city: "Korhogo", lat: 9.458, lng: -5.6296 },
+  { city: "Lomé", lat: 6.1319, lng: 1.2228 },
+  { city: "Kara", lat: 9.5511, lng: 1.1861 },
+  { city: "Sokodé", lat: 8.9833, lng: 1.1333 },
+  { city: "Dakar", lat: 14.7167, lng: -17.4677 },
+  { city: "Thiès", lat: 14.7886, lng: -16.926 },
+  { city: "Saint-Louis", lat: 16.0179, lng: -16.4896 },
+  { city: "Douala", lat: 4.0511, lng: 9.7679 },
+  { city: "Yaoundé", lat: 3.848, lng: 11.5021 },
+  { city: "Ouagadougou", lat: 12.3714, lng: -1.5197 },
+  { city: "Bobo-Dioulasso", lat: 11.1771, lng: -4.2979 },
+  { city: "Bamako", lat: 12.6392, lng: -8.0029 },
+  { city: "Niamey", lat: 13.5116, lng: 2.1254 },
+  { city: "Conakry", lat: 9.6412, lng: -13.5784 },
+  { city: "Kinshasa", lat: -4.4419, lng: 15.2663 },
+  { city: "Brazzaville", lat: -4.2634, lng: 15.2429 },
+  { city: "Libreville", lat: 0.4162, lng: 9.4673 },
+  { city: "Accra", lat: 5.6037, lng: -0.187 },
+  { city: "Lagos", lat: 6.5244, lng: 3.3792 },
+  { city: "Nairobi", lat: -1.2921, lng: 36.8219 },
+  { city: "Casablanca", lat: 33.5731, lng: -7.5898 },
+  { city: "Rabat", lat: 34.0209, lng: -6.8416 },
+  { city: "Marrakech", lat: 31.6295, lng: -7.9811 },
+  { city: "Tunis", lat: 36.8065, lng: 10.1815 },
+  { city: "Alger", lat: 36.7538, lng: 3.0588 },
+  // Europe, Amérique & reste du monde (ordre international équilibré)
   { city: "Paris", lat: 48.8566, lng: 2.3522 },
-  { city: "Marseille", lat: 43.2965, lng: 5.3698 },
+  { city: "Bruxelles", lat: 50.8503, lng: 4.3517 },
+  { city: "Genève", lat: 46.2044, lng: 6.1432 },
+  { city: "Montréal", lat: 45.5017, lng: -73.5673 },
+  { city: "Québec", lat: 46.8139, lng: -71.208 },
   { city: "Lyon", lat: 45.764, lng: 4.8357 },
+  { city: "Marseille", lat: 43.2965, lng: 5.3698 },
+  { city: "Londres", lat: 51.5072, lng: -0.1276 },
+  { city: "Madrid", lat: 40.4168, lng: -3.7038 },
+  { city: "Lisbonne", lat: 38.7223, lng: -9.1393 },
+  { city: "Rome", lat: 41.9028, lng: 12.4964 },
+  { city: "Berlin", lat: 52.52, lng: 13.405 },
+  { city: "New York", lat: 40.7128, lng: -74.006 },
+  { city: "Lausanne", lat: 46.5197, lng: 6.6323 },
+  { city: "Liège", lat: 50.6326, lng: 5.5797 },
   { city: "Toulouse", lat: 43.6047, lng: 1.4442 },
   { city: "Nice", lat: 43.7102, lng: 7.262 },
   { city: "Nantes", lat: 47.2184, lng: -1.5536 },
@@ -15,75 +69,8 @@ const CITY_ENTRIES: ReadonlyArray<{ city: string; lat: number; lng: number }> = 
   { city: "Bordeaux", lat: 44.8378, lng: -0.5792 },
   { city: "Lille", lat: 50.6292, lng: 3.0573 },
   { city: "Rennes", lat: 48.1173, lng: -1.6778 },
-  { city: "Reims", lat: 49.2583, lng: 4.0317 },
-  { city: "Toulon", lat: 43.1242, lng: 5.928 },
-  { city: "Saint-Étienne", lat: 45.4397, lng: 4.3872 },
-  { city: "Le Havre", lat: 49.4944, lng: 0.1079 },
   { city: "Grenoble", lat: 45.1885, lng: 5.7245 },
-  { city: "Dijon", lat: 47.322, lng: 5.0415 },
-  { city: "Angers", lat: 47.4784, lng: -0.5632 },
-  { city: "Nîmes", lat: 43.8367, lng: 4.3601 },
-  { city: "Villeurbanne", lat: 45.7676, lng: 4.8798 },
-  { city: "Clermont-Ferrand", lat: 45.7772, lng: 3.087 },
-  { city: "Le Mans", lat: 48.0061, lng: 0.1996 },
-  { city: "Aix-en-Provence", lat: 43.5297, lng: 5.4474 },
-  { city: "Brest", lat: 48.3904, lng: -4.4861 },
-  { city: "Tours", lat: 47.3941, lng: 0.6848 },
-  { city: "Amiens", lat: 49.8941, lng: 2.2958 },
-  { city: "Limoges", lat: 45.8336, lng: 1.2611 },
-  { city: "Annecy", lat: 45.8992, lng: 6.1294 },
-  { city: "Perpignan", lat: 42.6887, lng: 2.8948 },
-  { city: "Boulogne-Billancourt", lat: 48.8397, lng: 2.2399 },
-  { city: "Metz", lat: 49.1193, lng: 6.1757 },
-  { city: "Besançon", lat: 47.2378, lng: 6.0241 },
-  { city: "Orléans", lat: 47.9029, lng: 1.9093 },
-  { city: "Saint-Denis", lat: 48.9362, lng: 2.3574 },
-  { city: "Argenteuil", lat: 48.9472, lng: 2.2467 },
-  { city: "Rouen", lat: 49.4432, lng: 1.0999 },
-  { city: "Mulhouse", lat: 47.7508, lng: 7.3359 },
-  { city: "Montreuil", lat: 48.8638, lng: 2.4485 },
-  { city: "Caen", lat: 49.1829, lng: -0.3707 },
-  { city: "Nancy", lat: 48.6921, lng: 6.1844 },
-  { city: "Roubaix", lat: 50.6927, lng: 3.1778 },
-  { city: "Tourcoing", lat: 50.7239, lng: 3.1612 },
-  { city: "Nanterre", lat: 48.8924, lng: 2.2069 },
-  { city: "Avignon", lat: 43.9493, lng: 4.8055 },
-  { city: "Créteil", lat: 48.7904, lng: 2.4556 },
-  { city: "Dunkerque", lat: 51.0344, lng: 2.3768 },
-  { city: "Poitiers", lat: 46.5802, lng: 0.3404 },
-  { city: "Versailles", lat: 48.8014, lng: 2.1301 },
-  { city: "Courbevoie", lat: 48.8973, lng: 2.2567 },
-  { city: "Vitry-sur-Seine", lat: 48.7875, lng: 2.3928 },
-  { city: "Pau", lat: 43.2951, lng: -0.3708 },
-  { city: "La Rochelle", lat: 46.1603, lng: -1.1511 },
-  { city: "Antibes", lat: 43.5804, lng: 7.1251 },
-  { city: "Cannes", lat: 43.5528, lng: 7.0174 },
-  { city: "Calais", lat: 50.9513, lng: 1.8587 },
-  { city: "Béziers", lat: 43.3442, lng: 3.2158 },
-  { city: "Saint-Nazaire", lat: 47.2735, lng: -2.2138 },
-  { city: "Colmar", lat: 48.0794, lng: 7.3585 },
-  { city: "Bourges", lat: 47.081, lng: 2.3988 },
-  { city: "Ajaccio", lat: 41.9192, lng: 8.7386 },
-  { city: "Bastia", lat: 42.6973, lng: 9.4509 },
-  { city: "Quimper", lat: 47.9975, lng: -4.0979 },
-  { city: "Valenciennes", lat: 50.3571, lng: 3.5183 },
-  { city: "Chambéry", lat: 45.5646, lng: 5.9178 },
-  { city: "Troyes", lat: 48.2973, lng: 4.0744 },
-  { city: "Lorient", lat: 47.7482, lng: -3.3702 },
-  { city: "Niort", lat: 46.3237, lng: -0.4648 },
-  { city: "Bayonne", lat: 43.4929, lng: -1.4748 },
-  { city: "Bruxelles", lat: 50.8503, lng: 4.3517 },
-  { city: "Liège", lat: 50.6326, lng: 5.5797 },
-  { city: "Genève", lat: 46.2044, lng: 6.1432 },
-  { city: "Lausanne", lat: 46.5197, lng: 6.6323 },
   { city: "Monaco", lat: 43.7384, lng: 7.4246 },
-  { city: "Abidjan", lat: 5.36, lng: -4.0083 },
-  { city: "Dakar", lat: 14.7167, lng: -17.4677 },
-  { city: "Casablanca", lat: 33.5731, lng: -7.5898 },
-  { city: "Rabat", lat: 34.0209, lng: -6.8416 },
-  { city: "Tunis", lat: 36.8065, lng: 10.1815 },
-  { city: "Alger", lat: 36.7538, lng: 3.0588 },
-  { city: "Montréal", lat: 45.5017, lng: -73.5673 },
 ];
 
 export const SUGGESTED_CITIES = CITY_ENTRIES.map((c) => c.city);
@@ -268,7 +255,8 @@ async function fetchJsonWithTimeout<T>(url: string, ms = 2800): Promise<T | null
 }
 
 /**
- * Géocode une ville dans le monde (dictionnaire, api-adresse France, puis Nominatim OSM).
+ * Géocode librement n'importe quelle ville dans le monde (Nominatim OSM mondial en priorité,
+ * répertoire international rapide et API adresse en repli).
  */
 export async function geocodeCity(
   city?: string | null
@@ -279,28 +267,7 @@ export async function geocodeCity(
 
   const queryText = city.trim();
 
-  // 1. API officielle française (rapide et précise pour toutes les communes + quartiers en France)
-  const frData = await fetchJsonWithTimeout<{
-    features?: Array<{
-      geometry?: { coordinates?: [number, number] };
-      properties?: { city?: string; municipality?: string; label?: string };
-    }>;
-  }>(
-    `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(queryText)}&type=municipality&limit=1`
-  );
-  const frFirst = frData?.features?.[0];
-  if (frFirst?.geometry?.coordinates && frFirst.geometry.coordinates.length >= 2) {
-    const [lng, lat] = frFirst.geometry.coordinates;
-    if (isValidGeoPoint(lat, lng)) {
-      return {
-        city: frFirst.properties?.city || frFirst.properties?.municipality || frFirst.properties?.label || queryText,
-        lat,
-        lng,
-      };
-    }
-  }
-
-  // 2. Nominatim OpenStreetMap (international : Afrique, Europe, Amérique, etc. + quartiers)
+  // 1. Nominatim OpenStreetMap (recherche mondiale libre sans restriction de pays)
   const osmData = await fetchJsonWithTimeout<
     Array<{
       lat?: string;
@@ -316,7 +283,8 @@ export async function geocodeCity(
       };
     }>
   >(
-    `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(queryText)}&addressdetails=1&limit=1&accept-language=fr`
+    `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(queryText)}&addressdetails=1&limit=1&accept-language=fr`,
+    4500
   );
   const osmFirst = osmData?.[0];
   if (osmFirst?.lat && osmFirst?.lon) {
@@ -329,6 +297,27 @@ export async function geocodeCity(
       const district = addr?.neighbourhood || addr?.suburb || "";
       return {
         city: formatCityDistrict(cityName, district),
+        lat,
+        lng,
+      };
+    }
+  }
+
+  // 2. Repli secondaire si Nominatim n'a rien renvoyé
+  const fallbackData = await fetchJsonWithTimeout<{
+    features?: Array<{
+      geometry?: { coordinates?: [number, number] };
+      properties?: { city?: string; municipality?: string; label?: string };
+    }>;
+  }>(
+    `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(queryText)}&type=municipality&limit=1`
+  );
+  const fallbackFirst = fallbackData?.features?.[0];
+  if (fallbackFirst?.geometry?.coordinates && fallbackFirst.geometry.coordinates.length >= 2) {
+    const [lng, lat] = fallbackFirst.geometry.coordinates;
+    if (isValidGeoPoint(lat, lng)) {
+      return {
+        city: fallbackFirst.properties?.city || fallbackFirst.properties?.municipality || fallbackFirst.properties?.label || queryText,
         lat,
         lng,
       };
@@ -348,6 +337,10 @@ export async function reverseGeocodeCoords(
 ): Promise<{ city: string; district: string; label: string; lat: number; lng: number } | null> {
   if (!isValidGeoPoint(lat, lng)) return null;
 
+  // Masque la précision exacte au niveau quartier (~100 m) avant interrogation des services tiers
+  const approxLat = Math.round(lat * 1000) / 1000;
+  const approxLng = Math.round(lng * 1000) / 1000;
+
   // 1. Nominatim OSM en priorité pour obtenir à la fois Ville ET Quartier/Sous-quartier partout dans le monde
   const osm = await fetchJsonWithTimeout<{
     name?: string;
@@ -365,7 +358,7 @@ export async function reverseGeocodeCoords(
       state?: string;
     };
   }>(
-    `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=16&addressdetails=1&accept-language=fr`
+    `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(approxLat)}&lon=${encodeURIComponent(approxLng)}&zoom=16&addressdetails=1&accept-language=fr`
   );
 
   if (osm?.address) {
@@ -399,7 +392,7 @@ export async function reverseGeocodeCoords(
     }
   }
 
-  // 2. Repli API adresse France (pour les communes/quartiers/lieux-dits français)
+  // 2. Repli API adresse France (coordonnées arrondies pour préserver la vie privée)
   const fr = await fetchJsonWithTimeout<{
     features?: Array<{
       properties?: {
@@ -411,7 +404,7 @@ export async function reverseGeocodeCoords(
       };
     }>;
   }>(
-    `https://api-adresse.data.gouv.fr/reverse/?lon=${encodeURIComponent(lng)}&lat=${encodeURIComponent(lat)}`
+    `https://api-adresse.data.gouv.fr/reverse/?lon=${encodeURIComponent(approxLng)}&lat=${encodeURIComponent(approxLat)}`
   );
   const props = fr?.features?.[0]?.properties;
   if (props) {

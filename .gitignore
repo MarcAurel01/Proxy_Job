@@ -47,3 +47,11 @@ Thumbs.db
 # ─── Divers ───
 coverage/
 .cache/
+
+.vercel
+.env*
+
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+*adminsdk*.json

@@ -1,4 +1,5 @@
 import type { MeResponse } from "@/lib/types";
+import { auth } from "@/lib/firebase";
 import {
   dispatchFirebaseApi,
   invalidateApiReadCache,
@@ -9,8 +10,8 @@ const TOKEN_KEY = "pj_token";
 const ME_KEY = "pj_me";
 
 /**
- * Jeton en mémoire (module) : survit aux navigations internes de l'application
- * même si localStorage est bloqué (iframe d'aperçu, navigation privée…).
+ * Jeton en mémoire (module) : survit aux navigations internes sans stocker
+ * de jeton bearer dans le web storage.
  */
 let memoryToken: string | null = null;
 let memoryMe: MeResponse | null = null;
@@ -20,20 +21,6 @@ function safeGet(key: string): string | null {
     return window.sessionStorage.getItem(key);
   } catch {
     return null;
-  }
-}
-
-function safeSet(key: string, value: string): void {
-  try {
-    window.sessionStorage.setItem(key, value);
-  } catch {
-    // stockage bloqué : on continue en mémoire uniquement
-  }
-  // Nettoyage d'éventuelles anciennes clés dans localStorage (migration sécurité)
-  try {
-    window.localStorage.removeItem(key);
-  } catch {
-    // ignoré
   }
 }
 
@@ -51,16 +38,12 @@ function safeRemove(key: string): void {
 }
 
 export function getToken(): string | null {
-  if (memoryToken) return memoryToken;
-  if (typeof window === "undefined") return null;
-  const stored = safeGet(TOKEN_KEY);
-  if (stored) memoryToken = stored;
   return memoryToken;
 }
 
 export function setToken(token: string): void {
   memoryToken = token;
-  if (typeof window !== "undefined") safeSet(TOKEN_KEY, token);
+  if (typeof window !== "undefined") safeRemove(TOKEN_KEY);
 }
 
 export function clearToken(): void {
@@ -92,7 +75,7 @@ export function captureUrlToken(): string | null {
 
 export function cacheMe(me: MeResponse): void {
   memoryMe = me;
-  if (typeof window !== "undefined") safeSet(ME_KEY, JSON.stringify(me));
+  if (typeof window !== "undefined") safeRemove(ME_KEY);
 }
 
 export function getMemoryMe(): MeResponse | null {
@@ -104,22 +87,16 @@ export function peekApi<T = unknown>(path: string): T | null {
 }
 
 export function getCachedMe(): MeResponse | null {
-  if (memoryMe) return memoryMe;
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = safeGet(ME_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as MeResponse;
-      // Validation : le cache doit contenir les espaces (nouveau format).
-      if (!parsed?.spaces || !Array.isArray(parsed.spaces)) {
-        clearCachedMe();
-        return null;
-      }
-      memoryMe = parsed;
-      return memoryMe;
+  const activeUid = auth.currentUser?.uid;
+  if (memoryMe) {
+    if (activeUid && memoryMe.user?.id !== activeUid) {
+      clearCachedMe();
+      return null;
     }
-  } catch {
-    // cache corrompu : ignoré
+    return memoryMe;
+  }
+  if (typeof window !== "undefined" && safeGet(ME_KEY) !== null) {
+    safeRemove(ME_KEY);
   }
   return null;
 }

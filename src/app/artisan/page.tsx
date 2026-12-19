@@ -6,6 +6,7 @@ import AppShell, { useSession } from "@/components/AppShell";
 import { Badge, CategoryIcon, CategoryTile, SkeletonList, Stars } from "@/components/ui";
 import { LocationBar } from "@/components/LocationBar";
 import { api, peekApi } from "@/lib/api-client";
+import { sanitizeInternalPath } from "@/lib/validation";
 import { getStoredLocation, LOCATION_EVENT } from "@/lib/location";
 import type { OfferItem } from "@/lib/types";
 import { AlertTriangle, Briefcase, CheckCircle2, ChevronRight, Clock, Eye, Inbox, RefreshCw, Star } from "lucide-react";
@@ -50,8 +51,10 @@ function ArtisanDashboard() {
   );
   const [loading, setLoading] = useState(() => !hasWarmCache);
   const [loadError, setLoadError] = useState("");
+  const reqIdRef = useRef(0);
 
   const load = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
     setLoadError("");
     try {
       const pos = getStoredLocation();
@@ -64,14 +67,16 @@ function ArtisanDashboard() {
         api<{ count: number; avg: number }>("/api/reviews"),
         api<{ notifications: { id: string; content: string; link: string; read: boolean }[] }>("/api/notifications"),
       ]);
+      if (reqId !== reqIdRef.current) return;
       setOffers(o.offers);
       setProposals(p.proposals);
       setReviews(r);
       setNotifs(n.notifications.slice(0, 3));
     } catch (e) {
+      if (reqId !== reqIdRef.current) return;
       setLoadError((e as Error).message || "Impossible de charger votre tableau de bord.");
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
   }, []);
 
@@ -80,7 +85,10 @@ function ArtisanDashboard() {
     loadOnMount.current();
     const onLoc = () => loadOnMount.current();
     window.addEventListener(LOCATION_EVENT, onLoc);
-    return () => window.removeEventListener(LOCATION_EVENT, onLoc);
+    return () => {
+      reqIdRef.current += 1;
+      window.removeEventListener(LOCATION_EVENT, onLoc);
+    };
   }, []);
 
   if (!me) return null;
@@ -97,20 +105,30 @@ function ArtisanDashboard() {
   return (
     <div className="space-y-6">
       {loadError && (
-        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
-          {loadError}
+        <div role="alert" className="animate-pj-pop flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              void load();
+            }}
+            className="pj-btn inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-100/60"
+          >
+            <RefreshCw size={13} aria-hidden="true" /> Réessayer
+          </button>
         </div>
       )}
 
       {/* Hero Jobeur (#FBBF24) */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-artisan-300 via-artisan-500 to-amber-400 p-5 text-slate-950 shadow-md sm:p-7">
-        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/30 blur-2xl" />
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-artisan-300 via-artisan-500 to-artisan-400 p-5 text-slate-950 shadow-[var(--shadow-float-artisan)] sm:p-7">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/35 blur-2xl" />
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/10 px-3 py-1 text-xs font-extrabold text-slate-950">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/10 px-3 py-1 text-xs font-extrabold text-slate-950 backdrop-blur-xs">
               Espace Jobeur
             </span>
-            <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            <h1 className="font-display mt-2.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
               Bonjour {me.user.name.split(" ")[0]}
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900/80">
@@ -126,9 +144,9 @@ function ArtisanDashboard() {
           </div>
           <Link
             href="/artisan/offres"
-            className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-2xl bg-slate-950 px-5 py-3 text-sm font-bold text-white shadow-sm transition-transform active:scale-95"
+            className="pj-btn min-h-12 shrink-0 rounded-2xl bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800"
           >
-            <Briefcase size={17} /> Voir les missions
+            <Briefcase size={17} aria-hidden="true" /> Voir les missions
           </Link>
         </div>
       </section>
@@ -136,29 +154,33 @@ function ArtisanDashboard() {
       {!profileComplete && (
         <Link
           href="/artisan/profil"
-          className="flex items-center gap-3 rounded-2xl border border-artisan-300 bg-artisan-50 p-4 shadow-xs transition-transform active:scale-[0.99]"
+          className="soft-card-hover flex items-center gap-3 border-artisan-300 bg-artisan-50/90 p-4"
         >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-artisan-500 text-slate-950">
-            <AlertTriangle size={19} />
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-artisan-500 text-slate-950 shadow-xs">
+            <AlertTriangle size={19} aria-hidden="true" />
           </span>
           <div className="flex-1">
             <p className="text-sm font-extrabold text-slate-900">Profil professionnel à compléter</p>
             <p className="text-xs text-slate-600">Ajoutez une présentation et vos disponibilités pour être mieux mis en avant.</p>
           </div>
-          <ChevronRight size={18} className="text-slate-500" />
+          <ChevronRight size={18} className="text-slate-500" aria-hidden="true" />
         </Link>
       )}
 
       {/* Indicateurs clés */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
-          <div key={s.label} className="soft-card flex items-center gap-3.5 p-4 sm:flex-col sm:text-center">
+          <div key={s.label} className="soft-card-hover flex items-center gap-3.5 p-4 sm:flex-col sm:text-center">
             <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${s.color}`}>
-              <s.icon size={19} />
+              <s.icon size={19} aria-hidden="true" />
             </span>
             <div>
-              <p className="text-lg font-extrabold text-slate-900">{s.value}</p>
-              <p className="text-xs font-semibold text-slate-400">{s.label}</p>
+              {loading ? (
+                <div className="pj-skeleton mb-1 h-6 w-14 rounded-lg sm:mx-auto" />
+              ) : (
+                <p className="font-display text-lg font-extrabold text-slate-900">{s.value}</p>
+              )}
+              <p className="text-xs font-semibold text-slate-600">{s.label}</p>
             </div>
           </div>
         ))}
@@ -180,11 +202,13 @@ function ArtisanDashboard() {
           {loading ? (
             <SkeletonList count={2} />
           ) : !hasZone ? (
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-600">
               Activez votre position GPS ou saisissez votre ville ci-dessus pour afficher les annonces clients de votre secteur.
             </p>
+          ) : loadError && offers.length === 0 ? (
+            <p className="text-sm text-slate-600">Impossible d&apos;actualiser les demandes pour le moment. Appuyez sur Réessayer ci-dessus.</p>
           ) : offers.length === 0 ? (
-            <p className="text-sm text-slate-400">Aucune demande pour le moment dans votre secteur.</p>
+            <p className="text-sm text-slate-600">Aucune demande pour le moment dans votre secteur.</p>
           ) : (
             <div className="space-y-2.5">
               {pending > 0 && (
@@ -199,13 +223,13 @@ function ArtisanDashboard() {
                 <Link
                   key={o.id}
                   href={`/artisan/offres?offerId=${encodeURIComponent(o.id)}`}
-                  className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3.5 py-3 transition-transform active:scale-[0.99] hover:bg-slate-100/80"
+                  className="pj-interactive flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/80 px-3.5 py-3 hover:border-artisan-300 hover:bg-white"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <CategoryTile category={o.category} tone="artisan" size="sm" />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-slate-800">{o.title}</p>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-500">
                         {o.city ? `${o.city} · ` : ""}par {o.clientName}
                       </p>
                     </div>
@@ -220,10 +244,10 @@ function ArtisanDashboard() {
         <div className="space-y-4 lg:col-span-5">
           <section className="soft-card p-5">
             <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-slate-900">
-              <Star size={16} className="fill-artisan-500 text-artisan-500" /> Avis récents
+              <Star size={16} aria-hidden="true" className="fill-artisan-500 text-artisan-600" /> Avis récents
             </h2>
             {reviews.count === 0 ? (
-              <p className="text-sm text-slate-400">Aucun avis pour l&apos;instant.</p>
+              <p className="text-sm text-slate-600">Aucun avis pour l&apos;instant.</p>
             ) : (
               <p className="flex items-center gap-2 text-sm font-medium text-slate-600">
                 <Stars value={reviews.avg} /> {reviews.avg.toFixed(1)}/5 — {reviews.count} avis reçus
@@ -231,28 +255,35 @@ function ArtisanDashboard() {
             )}
             <Link
               href="/artisan/profil"
-              className="mt-4 flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-xs transition-transform active:scale-95"
+              className="pj-btn mt-4 min-h-11 w-full rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 hover:bg-artisan-400"
             >
-              <Briefcase size={16} /> Gérer mon profil & portfolio
+              <Briefcase size={16} aria-hidden="true" /> Gérer mon profil &amp; portfolio
             </Link>
           </section>
 
-          {notifs.length > 0 && (
-            <section className="soft-card p-5">
-              <h2 className="mb-2.5 text-sm font-extrabold text-slate-900">Dernières notifications</h2>
+          <section className="soft-card p-5">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold text-slate-900">Dernières notifications</h2>
+              <Link href="/notifications" className="text-xs font-bold text-client-600 hover:underline">
+                Voir tout
+              </Link>
+            </div>
+            {notifs.length === 0 ? (
+              <p className="text-xs text-slate-600">Aucune notification récente.</p>
+            ) : (
               <div className="space-y-2">
                 {notifs.map((n) => (
                   <Link
                     key={n.id}
-                    href={n.link || "/notifications"}
-                    className="block rounded-2xl bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600 transition hover:bg-slate-100"
+                    href={sanitizeInternalPath(n.link, "/notifications")}
+                    className="pj-interactive block rounded-2xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5 text-sm text-slate-600 hover:bg-white"
                   >
                     {n.content}
                   </Link>
                 ))}
               </div>
-            </section>
-          )}
+            )}
+          </section>
 
           <button
             type="button"
@@ -260,9 +291,9 @@ function ArtisanDashboard() {
               refresh();
               load();
             }}
-            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600 shadow-xs transition-transform active:scale-95"
+            className="pj-btn min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50"
           >
-            <RefreshCw size={15} /> Actualiser
+            <RefreshCw size={15} className={loading ? "animate-spin" : ""} aria-hidden="true" /> Actualiser
           </button>
         </div>
       </div>

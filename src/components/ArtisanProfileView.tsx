@@ -1,24 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSession } from "@/components/AppShell";
-import { Avatar, CategoryIcon, Empty, Spinner, Stars } from "@/components/ui";
+import { BackButton } from "@/components/BackButton";
+import { Avatar, CategoryIcon, Empty, StarRatingInput, Stars } from "@/components/ui";
 import { Lightbox } from "@/components/Lightbox";
+import { PortfolioViewerModal } from "@/components/PortfolioViewerModal";
 import { PresenceBadge } from "@/components/PresenceBadge";
+import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
 import { api } from "@/lib/api-client";
 import { getStoredLocation } from "@/lib/location";
 import { formatKm } from "@/lib/distance";
-import type { ReviewItem } from "@/lib/types";
+import { useBodyScrollLock, useFocusTrap } from "@/lib/use-focus-trap";
+import { safeImageSrc } from "@/lib/validation";
+import type { OfferItem, PortfolioItem, ReviewItem } from "@/lib/types";
 import {
   ArrowLeft,
   Building2,
   CalendarClock,
   CheckCircle2,
   Flag,
+  FolderOpen,
   Heart,
+  Images,
   MapPin,
   MessageCircle,
+  SlidersHorizontal,
   Star,
   UserX,
   X,
@@ -27,6 +35,7 @@ import {
 type Detail = {
   artisan: {
     id: string;
+    proxyjob_id?: string;
     name: string;
     avatar: string | null;
     city: string;
@@ -40,13 +49,31 @@ type Detail = {
     completedJobs: number;
     emailVerified: boolean;
   };
-  portfolio: { id: string; title: string; beforeUrl: string; afterUrl: string; description: string | null }[];
+  portfolio: PortfolioItem[];
   reviews: ReviewItem[];
   rating: number;
   reviewCount: number;
   isFavorite: boolean;
   distanceKm: number | null;
 };
+
+export function ArtisanProfileSkeleton() {
+  return (
+    <div role="status" aria-label="Chargement du profil" className="space-y-4">
+      <div className="pj-skeleton h-9 w-24 rounded-full" />
+      <div className="grid grid-cols-1 gap-5 pb-4 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-5">
+          <div className="pj-skeleton h-64 rounded-3xl" />
+          <div className="pj-skeleton h-28 rounded-3xl" />
+        </div>
+        <div className="space-y-4 lg:col-span-7">
+          <div className="pj-skeleton h-40 rounded-3xl" />
+          <div className="pj-skeleton h-40 rounded-3xl" />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
   const { me, refresh } = useSession();
@@ -56,6 +83,8 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
   const [fav, setFav] = useState(false);
   const [favBusy, setFavBusy] = useState(false);
   const [showReview, setShowReview] = useState(false);
+  const [eligibleOffers, setEligibleOffers] = useState<Array<{ id: string; title: string }>>([]);
+  const [selectedOfferId, setSelectedOfferId] = useState("");
   const [showReport, setShowReport] = useState(false);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
@@ -64,14 +93,24 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
   const [toast, setToast] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [avatarView, setAvatarView] = useState(false);
-  const [portfolioView, setPortfolioView] = useState<number | null>(null);
+  const [portfolioModal, setPortfolioModal] = useState<{ mode?: "compare" | "gallery"; itemId?: string } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const reqIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const notify = (text: string, tone: "ok" | "err" = "ok") => {
     setToast({ text, tone });
-    window.setTimeout(() => setToast(null), 4000);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
   };
 
   const load = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
     if (!id) {
       setLoadError("Identifiant de jobeur manquant.");
       setLoading(false);
@@ -83,12 +122,31 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
       const pos = getStoredLocation();
       const qs = pos ? `?lat=${pos.lat}&lng=${pos.lng}` : "";
       const res = await api<Detail>(`/api/artisans/${encodeURIComponent(id)}${qs}`);
+      if (reqIdRef.current !== reqId) return;
       setData(res);
       setFav(res.isFavorite);
+      if (me?.user?.id && me.user.id !== res.artisan.id && me.spaces?.includes("client")) {
+        api<{ offers: OfferItem[] }>("/api/offers?mine=1&status=completed")
+          .then((offRes) => {
+            if (reqIdRef.current !== reqId) return;
+            const matching = offRes.offers
+              .filter((o) => o.status === "completed" && o.acceptedArtisanId === res.artisan.id && !o.reviewed)
+              .map((o) => ({ id: o.id, title: o.title }));
+            setEligibleOffers(matching);
+            setSelectedOfferId(matching[0]?.id ?? "");
+          })
+          .catch(() => {
+            if (reqIdRef.current === reqId) setEligibleOffers([]);
+          });
+      } else {
+        setEligibleOffers([]);
+        setSelectedOfferId("");
+      }
     } catch (e) {
+      if (reqIdRef.current !== reqId) return;
       setLoadError((e as Error).message || "Profil jobeur introuvable.");
     } finally {
-      setLoading(false);
+      if (reqIdRef.current === reqId) setLoading(false);
     }
   }, [id]);
 
@@ -115,13 +173,18 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
   }
 
   async function submitReview() {
-    if (!id) return;
+    if (!id || busy) return;
+    const targetOfferId = selectedOfferId || eligibleOffers[0]?.id;
+    if (!targetOfferId) {
+      setModalError("Aucune prestation terminée non évaluée avec ce jobeur.");
+      return;
+    }
     setModalError("");
     setBusy(true);
     try {
       await api("/api/reviews", {
         method: "POST",
-        body: JSON.stringify({ artisanId: id, rating, comment }),
+        body: JSON.stringify({ artisanId: id, offerId: targetOfferId, rating, comment }),
       });
       notify("Merci ! Votre avis a été publié.", "ok");
       setShowReview(false);
@@ -135,11 +198,16 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
   }
 
   async function submitReport() {
-    if (!id || !reason.trim()) return;
+    if (!id || busy) return;
+    const cleanReason = reason.trim();
+    if (cleanReason.length < 10) {
+      setModalError("Décrivez le motif du signalement (10 caractères minimum).");
+      return;
+    }
     setModalError("");
     setBusy(true);
     try {
-      await api("/api/report", { method: "POST", body: JSON.stringify({ reportedId: id, reason }) });
+      await api("/api/report", { method: "POST", body: JSON.stringify({ reportedId: id, reason: cleanReason }) });
       notify("Merci, votre signalement a été transmis à notre équipe.", "ok");
       setShowReport(false);
       setReason("");
@@ -150,7 +218,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
     }
   }
 
-  if (loading) return <Spinner />;
+  if (loading) return <ArtisanProfileSkeleton />;
 
   if (loadError || !data) {
     return (
@@ -161,10 +229,19 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
           title="Profil introuvable"
           text={loadError || "Ce jobeur n'est plus disponible."}
         />
-        <div className="flex justify-center">
+        <div className="flex flex-wrap justify-center gap-2.5">
+          {id && (
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 shadow-xs hover:bg-slate-50"
+            >
+              Réessayer
+            </button>
+          )}
           <Link
             href="/client/recherche"
-            className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-client-600 px-5 py-2.5 text-sm font-bold text-white shadow-xs transition-transform active:scale-95"
+            className="pj-btn min-h-11 rounded-2xl bg-client-600 px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-client-700"
           >
             <ArrowLeft size={16} aria-hidden="true" /> Retour à la recherche
           </Link>
@@ -183,35 +260,23 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
       ? formatKm(data.distanceKm)
       : "Ville non renseignée";
 
-  const galleryImages = data.portfolio.flatMap((p) => {
-    const imgs: { src: string; alt: string }[] = [];
-    if (p.beforeUrl) imgs.push({ src: p.beforeUrl, alt: `Avant — ${p.title}` });
-    if (p.afterUrl) imgs.push({ src: p.afterUrl, alt: `Après — ${p.title}` });
-    return imgs;
-  });
-
   return (
     <div className="space-y-4">
       <div>
-        <Link
-          href="/client/recherche"
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-slate-600 hover:bg-slate-100 sm:text-sm"
-        >
-          <ArrowLeft size={15} aria-hidden="true" /> Retour à la recherche
-        </Link>
+        <BackButton fallbackHref="/client/recherche" label="Retour" />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-5 pb-4 lg:grid-cols-12">
         {/* Colonne gauche : Carte identité + Actions */}
         <div className="space-y-4 lg:col-span-5">
-          <div className="rounded-3xl bg-gradient-to-br from-client-600 to-client-700 p-5 text-white shadow-lg sm:p-6">
+          <div className="rounded-3xl bg-gradient-to-br from-client-600 to-client-800 p-5 text-white shadow-[var(--shadow-float)] sm:p-6">
             <div className="flex items-center gap-4">
-              {a.avatar ? (
+              {safeImageSrc(a.avatar) ? (
                 <button
                   type="button"
                   aria-label={`Agrandir la photo de ${a.name}`}
                   onClick={() => setAvatarView(true)}
-                  className="shrink-0 transition-transform active:scale-95"
+                  className="shrink-0 rounded-full transition-transform active:scale-95"
                 >
                   <Avatar name={a.name} src={a.avatar} size="xl" />
                 </button>
@@ -220,7 +285,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="truncate text-xl font-extrabold">{a.name}</h1>
+                  <h1 className="max-w-full truncate text-xl font-extrabold">{a.name}</h1>
                   {a.emailVerified && (
                     <CheckCircle2 size={18} aria-hidden="true" className="shrink-0 text-artisan-400" />
                   )}
@@ -253,43 +318,59 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
             </div>
 
             {!isSelf ? (
-              <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <Link
-                  href={`/messagerie?with=${encodeURIComponent(a.id)}`}
-                  className="flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold text-client-600 shadow-xs transition-transform active:scale-95"
-                >
-                  <MessageCircle size={16} aria-hidden="true" /> Envoyer un message
-                </Link>
-                <button
-                  type="button"
-                  onClick={toggleFav}
-                  disabled={favBusy}
-                  aria-pressed={fav}
-                  className="flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-white/15 px-4 py-3 text-sm font-bold backdrop-blur transition-transform active:scale-95 disabled:opacity-60"
-                >
-                  <Heart size={16} aria-hidden="true" className={fav ? "fill-red-400 text-red-400" : ""} />
-                  {fav ? "Favori" : "Favoris"}
-                </button>
-              </div>
+              <>
+                {a.proxyjob_id && (
+                  <ProxyJobIdBadge
+                    proxyjobId={a.proxyjob_id}
+                    variant="inverted"
+                    className="mt-4 w-full"
+                  />
+                )}
+                <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <Link
+                    href={`/messagerie?with=${encodeURIComponent(a.id)}`}
+                    className="pj-btn min-h-11 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold text-client-600 hover:bg-client-50"
+                  >
+                    <MessageCircle size={16} aria-hidden="true" /> Envoyer un message
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={toggleFav}
+                    disabled={favBusy}
+                    aria-pressed={fav}
+                    className="pj-btn min-h-11 rounded-2xl bg-white/15 px-4 py-3 text-sm font-bold text-white backdrop-blur hover:bg-white/25"
+                  >
+                    <Heart size={16} aria-hidden="true" className={fav ? "fill-red-400 text-red-400" : ""} />
+                    {fav ? "Favori" : "Favoris"}
+                  </button>
+                </div>
+              </>
             ) : (
-              <p className="mt-4 rounded-2xl bg-white/15 px-3.5 py-2 text-xs font-semibold text-white">
-                Aperçu public de votre profil tel qu&apos;il apparaît aux clients.
-              </p>
+              <div className="mt-4 space-y-2.5">
+                {a.proxyjob_id && (
+                  <ProxyJobIdBadge proxyjobId={a.proxyjob_id} variant="inverted" className="w-full" />
+                )}
+                <p className="rounded-2xl bg-white/15 px-3.5 py-2 text-xs font-semibold text-white">
+                  Aperçu public de votre profil tel qu&apos;il apparaît aux clients.
+                </p>
+              </div>
             )}
           </div>
 
           {!isSelf && (
             <>
-              <button
-                type="button"
-                onClick={() => {
-                  setModalError("");
-                  setShowReview(true);
-                }}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-6 py-3.5 text-base font-extrabold text-slate-950 shadow-md transition-transform active:scale-[0.98]"
-              >
-                <Star size={20} aria-hidden="true" className="fill-slate-950 text-slate-950" /> Noter ce jobeur
-              </button>
+              {eligibleOffers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalError("");
+                    setShowReview(true);
+                  }}
+                  className="pj-btn min-h-12 w-full rounded-2xl bg-artisan-500 px-6 py-3.5 text-base font-extrabold text-slate-950 hover:brightness-95"
+                >
+                  <Star size={20} aria-hidden="true" className="fill-slate-950 text-slate-950" /> Noter ce jobeur
+                </button>
+              )}
 
               <button
                 type="button"
@@ -297,7 +378,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                   setModalError("");
                   setShowReport(true);
                 }}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-red-200/80 bg-red-50/80 px-4 py-3 text-sm font-bold text-red-600 transition-transform active:scale-[0.98]"
+                className="pj-btn min-h-11 w-full rounded-2xl border border-red-200/80 bg-red-50/80 px-4 py-3 text-sm font-bold text-red-700 hover:bg-red-100/70"
               >
                 <Flag size={15} aria-hidden="true" /> Signaler cet utilisateur
               </button>
@@ -332,7 +413,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
             </p>
             <div className="flex flex-wrap gap-1.5">
               {(a.availability?.days ?? []).length === 0 ? (
-                <span className="text-sm text-slate-400">À définir</span>
+                <span className="text-sm text-slate-500">À définir</span>
               ) : (
                 (a.availability?.days ?? []).map((d) => (
                   <span key={d} className="rounded-xl bg-artisan-100 px-3 py-1 text-xs font-extrabold text-amber-900">
@@ -351,26 +432,62 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
 
           {data.portfolio.length > 0 && (
             <section className="soft-card p-5">
-              <h2 className="mb-3 text-sm font-extrabold text-slate-900">Portfolio — avant / après</h2>
+              <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                <div>
+                  <h2 className="font-display text-sm font-extrabold text-slate-900">Portfolio &amp; Réalisations</h2>
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Comparatif Avant / Après &amp; Dossiers galerie
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPortfolioModal({})}
+                  className="pj-btn min-h-11 rounded-2xl bg-client-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-client-700"
+                >
+                  <Images size={15} aria-hidden="true" />
+                  Voir Portfolio
+                </button>
+              </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {data.portfolio.map((p) => {
-                  const thumb = p.afterUrl || p.beforeUrl;
-                  const galleryIdx = galleryImages.findIndex((g) => g.src === thumb);
+                  const isGallery = p.kind === "gallery";
+                  const galleryCount = p.galleryUrls?.length ?? 0;
+                  const thumb = safeImageSrc(
+                    isGallery ? (p.galleryUrls?.[0] || p.afterUrl || p.beforeUrl) : (p.afterUrl || p.beforeUrl)
+                  );
                   return (
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() => setPortfolioView(Math.max(0, galleryIdx))}
-                      className="overflow-hidden rounded-2xl border border-slate-200/75 bg-slate-50/50 text-left transition-transform active:scale-[0.98]"
+                      onClick={() =>
+                        setPortfolioModal({
+                          mode: isGallery ? "gallery" : "compare",
+                          itemId: p.id,
+                        })
+                      }
+                      className="soft-card-hover group overflow-hidden rounded-2xl border border-slate-200/75 bg-slate-50/50 text-left"
                     >
                       {thumb && (
-                        <div className="aspect-[16/10] w-full overflow-hidden bg-slate-100">
-                          <img src={thumb} alt={p.title} loading="lazy" className="h-full w-full object-cover" />
+                        <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+                          <img src={thumb} alt={p.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
+                            {isGallery ? (
+                              <>
+                                <FolderOpen size={11} aria-hidden="true" />
+                                {galleryCount} photo{galleryCount > 1 ? "s" : ""}
+                              </>
+                            ) : (
+                              <>
+                                <SlidersHorizontal size={11} aria-hidden="true" />
+                                Avant / Après
+                              </>
+                            )}
+                          </span>
                         </div>
                       )}
                       <div className="p-3">
-                        <p className="text-xs font-extrabold text-slate-800">{p.title}</p>
-                        {p.description && <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">{p.description}</p>}
+                        <p className="break-words text-xs font-extrabold text-slate-800">{p.title}</p>
+                        {p.description && <p className="mt-0.5 line-clamp-2 break-words text-[11px] text-slate-500">{p.description}</p>}
                       </div>
                     </button>
                   );
@@ -382,31 +499,31 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
           <section className="soft-card p-5">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 className="text-sm font-extrabold text-slate-900">Avis ({data.reviewCount})</h2>
-              {!isSelf && (
+              {!isSelf && eligibleOffers.length > 0 && (
                 <button
                   type="button"
                   onClick={() => {
                     setModalError("");
                     setShowReview(true);
                   }}
-                  className="inline-flex min-h-11 items-center px-2 text-xs font-bold text-client-600 underline"
+                  className="pj-interactive inline-flex min-h-11 items-center rounded-xl bg-client-50 px-3 text-xs font-bold text-client-700 hover:bg-client-100/80"
                 >
                   Laisser un avis
                 </button>
               )}
             </div>
             {data.reviews.length === 0 ? (
-              <p className="text-sm text-slate-400">Aucun avis pour le moment.</p>
+              <p className="text-sm text-slate-500">Aucun avis pour le moment.</p>
             ) : (
               <div className="space-y-3">
                 {data.reviews.map((r) => (
                   <div key={r.id} className="rounded-2xl bg-slate-50 p-3.5">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-extrabold text-slate-800">{r.clientName}</p>
+                      <p className="break-words text-xs font-extrabold text-slate-800">{r.clientName}</p>
                       <Stars value={r.rating} size={12} />
                     </div>
-                    {r.comment && <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{r.comment}</p>}
-                    <p className="mt-1.5 text-[10px] text-slate-400">
+                    {r.comment && <p className="mt-1.5 break-words text-xs leading-relaxed text-slate-600">{r.comment}</p>}
+                    <p className="mt-1.5 text-[10px] text-slate-500">
                       {new Date(r.createdAt).toLocaleDateString("fr-FR")}
                     </p>
                   </div>
@@ -418,7 +535,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
       </div>
 
       {toast && (
-        <div role={toast.tone === "err" ? "alert" : "status"} className="animate-pj-slide fixed inset-x-0 bottom-24 z-40 mx-auto max-w-md px-6 md:bottom-8">
+        <div role={toast.tone === "err" ? "alert" : "status"} className="animate-pj-slide fixed inset-x-0 bottom-24 z-40 mx-auto max-w-md px-6 lg:bottom-8">
           <div
             className={`flex items-center justify-between gap-2 rounded-2xl px-4 py-3 text-sm font-semibold text-white shadow-xl ${
               toast.tone === "err" ? "bg-red-600" : "bg-slate-900"
@@ -439,36 +556,41 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
 
       {showReview && (
         <Modal onClose={() => setShowReview(false)} title="Noter ce jobeur">
-          <p className="text-xs text-slate-500">
-            Réservé aux clients ayant validé la fin d&apos;une prestation avec {a.name}.
+          <p className="text-xs text-slate-600">
+            Prestation validée avec {a.name} :
           </p>
-          <div className="flex justify-center gap-1 py-2">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button
-                key={n}
-                type="button"
-                aria-label={`Note ${n} sur 5`}
-                aria-pressed={n <= rating}
-                onClick={() => setRating(n)}
-                className="flex h-11 w-11 items-center justify-center rounded-2xl"
-              >
-                <Star size={28} aria-hidden="true" className={n <= rating ? "fill-artisan-500 text-artisan-500" : "text-slate-300"} />
-              </button>
-            ))}
+          {eligibleOffers.length > 1 && (
+            <select
+              aria-label="Prestation concernée"
+              value={selectedOfferId}
+              onChange={(e) => setSelectedOfferId(e.target.value)}
+              className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-client-500"
+            >
+              {eligibleOffers.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.title}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="flex justify-center py-2">
+            <StarRatingInput value={rating} onChange={setRating} size={28} />
           </div>
           <textarea
-            className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm outline-none focus:border-client-500 focus:bg-white"
+            aria-label="Votre avis sur la prestation"
+            maxLength={1000}
+            className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-base outline-none focus:border-client-500 focus:bg-white focus:ring-2 focus:ring-client-100 sm:text-sm"
             rows={3}
             placeholder="Votre avis sur la prestation…"
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
-          {modalError && <p role="alert" className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">{modalError}</p>}
+          {modalError && <p role="alert" className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{modalError}</p>}
           <button
             type="button"
             onClick={submitReview}
             disabled={busy}
-            className="mt-3 min-h-11 w-full rounded-2xl bg-client-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-60"
+            className="pj-btn mt-3 min-h-11 w-full rounded-2xl bg-client-600 px-4 py-3 text-sm font-bold text-white hover:bg-client-700 disabled:opacity-60"
           >
             {busy ? "Envoi…" : "Publier mon avis"}
           </button>
@@ -477,38 +599,52 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
 
       {showReport && (
         <Modal onClose={() => setShowReport(false)} title="Signaler un utilisateur">
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-600">
             Décrivez le motif du signalement. Notre équipe examinera votre demande.
           </p>
+          {a.proxyjob_id && (
+            <ProxyJobIdBadge
+              proxyjobId={a.proxyjob_id}
+              variant="compact"
+              className="mt-3 w-full justify-between"
+            />
+          )}
           <textarea
-            className="mt-3 w-full rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm outline-none focus:border-red-500 focus:bg-white"
+            aria-label="Motif du signalement"
+            aria-invalid={Boolean(modalError)}
+            minLength={10}
+            maxLength={1000}
+            className="mt-3 w-full rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-base outline-none focus:border-red-500 focus:bg-white focus:ring-2 focus:ring-red-100 sm:text-sm"
             rows={3}
-            placeholder="Motif du signalement…"
+            placeholder="Motif du signalement (10 caractères minimum)…"
             value={reason}
-            onChange={(e) => setReason(e.target.value)}
+            onChange={(e) => {
+              setReason(e.target.value);
+              if (modalError) setModalError("");
+            }}
           />
-          {modalError && <p role="alert" className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">{modalError}</p>}
+          {modalError && <p role="alert" className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{modalError}</p>}
           <button
             type="button"
             onClick={submitReport}
-            disabled={busy || !reason.trim()}
-            className="mt-3 min-h-11 w-full rounded-2xl bg-red-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-60"
+            disabled={busy || reason.trim().length < 10}
+            className="pj-btn mt-3 min-h-11 w-full rounded-2xl bg-red-600 px-4 py-3 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-60"
           >
             {busy ? "Envoi…" : "Envoyer le signalement"}
           </button>
         </Modal>
       )}
 
-      {avatarView && a.avatar && (
-        <Lightbox images={[{ src: a.avatar, alt: a.name }]} onClose={() => setAvatarView(false)} />
+      {avatarView && safeImageSrc(a.avatar) && (
+        <Lightbox images={[{ src: safeImageSrc(a.avatar), alt: a.name }]} onClose={() => setAvatarView(false)} />
       )}
 
-      {portfolioView !== null && galleryImages.length > 0 && (
-        <Lightbox
-          gallery
-          initialIndex={portfolioView}
-          onClose={() => setPortfolioView(null)}
-          images={galleryImages}
+      {portfolioModal !== null && data.portfolio.length > 0 && (
+        <PortfolioViewerModal
+          items={data.portfolio}
+          initialMode={portfolioModal.mode}
+          initialItemId={portfolioModal.itemId}
+          onClose={() => setPortfolioModal(null)}
         />
       )}
     </div>
@@ -517,17 +653,13 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
 
 function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const titleId = useId();
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, true, onClose);
+  useBodyScrollLock(true);
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -536,7 +668,7 @@ function Modal({ title, children, onClose }: { title: string; children: ReactNod
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="animate-pj-slide w-full max-w-md rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-3xl"
+        className="animate-pj-slide max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"
       >
         <div className="mb-2 flex items-center justify-between">
           <h3 id={titleId} className="font-extrabold text-slate-900">
@@ -546,7 +678,7 @@ function Modal({ title, children, onClose }: { title: string; children: ReactNod
             type="button"
             aria-label="Fermer"
             onClick={onClose}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700"
           >
             <X size={18} aria-hidden="true" />
           </button>

@@ -5,7 +5,8 @@ import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { createSession, publicUser } from "@/lib/auth";
 import { activateSpace, activateArtisanSpace } from "@/lib/spaces";
-import { validateEmail, validatePhone } from "@/lib/validation";
+import { insertUserWithUniqueProxyjobId } from "@/lib/proxyjob-id.server";
+import { validateEmail, validatePassword, validatePhone, sanitizeText } from "@/lib/validation";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import type { Space } from "@/lib/types";
 
@@ -40,11 +41,16 @@ export async function POST(req: NextRequest) {
     }
     normalizedPhone = phoneCheck.value;
   }
-  if (String(password).length < 6) {
-    return Response.json({ error: "Le mot de passe doit contenir au moins 6 caractères." }, { status: 400 });
+  const pwdCheck = validatePassword(password);
+  if (!pwdCheck.ok) {
+    return Response.json({ error: pwdCheck.error }, { status: 400 });
   }
   if (!["client", "artisan", "both"].includes(role)) {
     return Response.json({ error: "Choix invalide." }, { status: 400 });
+  }
+  const cleanName = sanitizeText(name, 120);
+  if (cleanName.length < 2) {
+    return Response.json({ error: "Veuillez saisir un nom complet valide (2 caractères min)." }, { status: 400 });
   }
   const normalized = emailCheck.value;
   const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, normalized)).limit(1);
@@ -52,15 +58,12 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: "Un compte existe déjà avec cet email." }, { status: 409 });
   }
   const hash = await bcrypt.hash(String(password), 10);
-  const [user] = await db
-    .insert(users)
-    .values({
-      email: normalized,
-      phone: normalizedPhone,
-      passwordHash: hash,
-      name: String(name).trim(),
-    })
-    .returning();
+  const user = await insertUserWithUniqueProxyjobId({
+    email: normalized,
+    phone: normalizedPhone,
+    passwordHash: hash,
+    name: cleanName,
+  });
 
   // Le choix d'inscription active les espaces correspondants (client et/ou artisan).
   const signupRole = role as SignupRole;

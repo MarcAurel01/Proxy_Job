@@ -1,3 +1,5 @@
+import { looksLikeProxyjobId } from "./proxyjob-id";
+
 /**
  * Utilitaires de validation partagés (frontend & backend).
  */
@@ -36,13 +38,22 @@ export function isSyntheticPhoneEmail(email: string | null | undefined): boolean
 }
 
 /**
+ * Convertit un numéro déjà validé par `validatePhone` en format international E.164
+ * requis par Firebase Phone Auth (ex. 0645789012 -> +33645789012).
+ */
+export function toE164Phone(normalizedPhone: string): string {
+  const cleaned = String(normalizedPhone ?? "").trim().replace(/[\s.\-()]/g, "");
+  if (cleaned.startsWith("00")) return `+${cleaned.slice(2)}`;
+  if (cleaned.startsWith("0")) return `+33${cleaned.slice(1)}`;
+  return cleaned;
+}
+
+/**
  * Convertit un numéro validé en adresse email technique canonique pour Firebase Auth
  * (ex. 0645789012 et +33645789012 donnent exactement la même adresse).
  */
 export function phoneToAuthEmail(normalizedPhone: string): string {
-  const e164 = normalizedPhone.startsWith("0")
-    ? `+33${normalizedPhone.slice(1)}`
-    : normalizedPhone;
+  const e164 = toE164Phone(normalizedPhone);
   const digits = e164.replace(/[^\d]/g, "");
   return `${digits}${SYNTHETIC_PHONE_DOMAIN}`;
 }
@@ -56,13 +67,13 @@ export function validateEmail(raw: string): ValidationResult {
     return { ok: false, error: "L'adresse email est requise." };
   }
   if (value.length > 254 || !EMAIL_RE.test(value) || value.endsWith(SYNTHETIC_PHONE_DOMAIN)) {
-    return { ok: false, error: "Format d'adresse email invalide (ex. nom@domaine.fr)." };
+    return { ok: false, error: "Format d'adresse email invalide (ex. nom@exemple.com)." };
   }
   return { ok: true, value };
 }
 
 /**
- * Valide et normalise un numéro de téléphone (France ou international E.164)
+ * Valide et normalise un numéro de téléphone (international E.164 ou format local 10 chiffres)
  * en rejetant les formats invalides et numéros manifestement factices.
  */
 export function validatePhone(raw: string): ValidationResult {
@@ -84,13 +95,13 @@ export function validatePhone(raw: string): ValidationResult {
     cleaned = `+${cleaned.slice(2)}`;
   }
 
-  // Vérification format français (+33 / 0[1-9]) ou international E.164
+  // Vérification format local 10 chiffres (0…) ou international E.164 (+indicatif…)
   let subscriberDigits = "";
   if (cleaned.startsWith("0")) {
     if (!FR_NATIONAL_RE.test(cleaned)) {
       return {
         ok: false,
-        error: "Numéro français invalide : 10 chiffres requis (ex. 06 45 78 90 12).",
+        error: "Numéro local invalide : 10 chiffres requis (ou format international +indicatif, ex. +229 01 97 00 00 00).",
       };
     }
     subscriberDigits = cleaned.slice(2);
@@ -98,7 +109,7 @@ export function validatePhone(raw: string): ValidationResult {
     if (!FR_INTL_RE.test(cleaned)) {
       return {
         ok: false,
-        error: "Numéro +33 invalide : 9 chiffres après +33 requis (ex. +33 6 45 78 90 12).",
+        error: "Numéro +33 invalide : 9 chiffres après +33 requis.",
       };
     }
     subscriberDigits = cleaned.slice(4);
@@ -106,14 +117,14 @@ export function validatePhone(raw: string): ValidationResult {
     if (!E164_RE.test(cleaned)) {
       return {
         ok: false,
-        error: "Numéro international invalide (format attendu : +indicatif et 8 à 15 chiffres).",
+        error: "Numéro international invalide (format attendu : +indicatif et 8 à 15 chiffres, ex. +229 01 97 00 00 00).",
       };
     }
     subscriberDigits = cleaned.slice(-8);
   } else {
     return {
       ok: false,
-      error: "Numéro invalide : commencez par 0 (France) ou +indicatif (ex. +33).",
+      error: "Numéro invalide : commencez par +indicatif (ex. +229…, +225…, +33…) ou par 0.",
     };
   }
 
@@ -129,12 +140,34 @@ export function validatePhone(raw: string): ValidationResult {
 }
 
 /**
+ * Valide un mot de passe utilisateur (8 à 128 caractères).
+ */
+export function validatePassword(raw: unknown): ValidationResult {
+  const pwd = typeof raw === "string" ? raw : "";
+  if (pwd.length < 8) {
+    return { ok: false, error: "Le mot de passe doit contenir au moins 8 caractères." };
+  }
+  if (pwd.length > 128) {
+    return { ok: false, error: "Le mot de passe ne doit pas dépasser 128 caractères." };
+  }
+  return { ok: true, value: pwd };
+}
+
+/**
  * Valide un champ combiné "Email ou numéro de téléphone".
  */
 export function validateContact(raw: string): ContactValidationResult {
   const input = String(raw ?? "").trim();
   if (!input) {
     return { ok: false, error: "Veuillez saisir votre email ou votre numéro de téléphone." };
+  }
+
+  if (looksLikeProxyjobId(input)) {
+    return {
+      ok: false,
+      error:
+        "L'identifiant public ProxyJob (PJ-XXXXXXXX) sert uniquement à vous identifier et ne permet pas de vous connecter.",
+    };
   }
 
   if (input.includes("@")) {
@@ -147,7 +180,7 @@ export function validateContact(raw: string): ContactValidationResult {
   if (/[a-zA-Z]/.test(input)) {
     return {
       ok: false,
-      error: "Saisissez un email valide (ex. nom@domaine.fr) ou un numéro de téléphone valide (ex. 06 45 78 90 12).",
+      error: "Saisissez un email valide (ex. nom@exemple.com) ou un numéro de téléphone valide (ex. +229 01 97 00 00 00).",
     };
   }
 
@@ -167,25 +200,75 @@ const SAFE_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0
 const MAX_EXTERNAL_URL_LEN = 500;
 const MAX_DATA_URL_LEN = 350_000;
 
+function isBlockedIpv4(ip: string): boolean {
+  const parts = ip.split(".");
+  if (parts.length !== 4) return false;
+  // Rejeter toute représentation octale/non canonique (ex. 0177.0.0.1)
+  if (parts.some((p) => p === "" || !/^\d+$/.test(p) || (p.length > 1 && p.startsWith("0")))) {
+    return true;
+  }
+  const nums = parts.map(Number);
+  if (nums.some((n) => n < 0 || n > 255)) return true;
+  const [a, b] = nums;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  return false;
+}
+
 function isBlockedHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase();
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (
+    !host ||
     host === "localhost" ||
-    host === "[::1]" ||
     host === "0.0.0.0" ||
     host.endsWith(".local") ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".localdomain") ||
     host.endsWith(".internal")
   ) {
     return true;
   }
-  // Bloquer les plages IPv4 privées/loopback/link-local
-  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return true;
-  const match172 = /^172\.(\d+)\./.exec(host);
-  if (match172) {
-    const second = Number(match172[1]);
-    if (second >= 16 && second <= 31) return true;
+  // Bloquer les adresses IP encodées en entier ou hexadécimal (ex. 2130706433, 0x7f000001)
+  if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) return true;
+  // Bloquer les plages IPv4 privées/loopback/link-local/octales
+  if (/^\d+(\.\d+){1,3}$/.test(host)) {
+    if (!host.includes(".") || host.split(".").length !== 4) return true;
+    return isBlockedIpv4(host);
+  }
+  // Bloquer IPv6 loopback, unspecified, link-local (fe80::), ULA (fc00::/7) et IPv4-mapped (::ffff:)
+  if (host.includes(":")) {
+    if (
+      host === "::" ||
+      host === "::1" ||
+      host === "0:0:0:0:0:0:0:0" ||
+      host === "0:0:0:0:0:0:0:1" ||
+      /^fe[89ab][0-9a-f]?:/i.test(host) ||
+      /^f[cd][0-9a-f]{2}:/i.test(host) ||
+      host.startsWith("::ffff:")
+    ) {
+      return true;
+    }
   }
   return false;
+}
+
+/**
+ * Nettoie un chemin de navigation interne (notifications, redirections).
+ * Refuse tout schéma externe (`https:`, `javascript:`, etc.), protocol-relative (`//`)
+ * ou backslash (`/\`), et retourne `fallback` en cas de valeur invalide.
+ */
+export function sanitizeInternalPath(raw: unknown, fallback = "/notifications"): string {
+  if (typeof raw !== "string") return fallback;
+  const cleaned = raw
+    .replace(/[\u0000-\u001F\u007F]/g, "")
+    .trim()
+    .slice(0, 300);
+  if (cleaned === "/") return "/";
+  if (!/^\/[^/\\][^\s]*$/.test(cleaned)) return fallback;
+  return cleaned;
 }
 
 /**
@@ -207,11 +290,25 @@ export function sanitizeText(raw: unknown, maxLen = 1000): string {
     .slice(0, maxLen);
 }
 
+const BLOCKED_TYPES_HINT = new Set([
+  "images.pexels.com",
+  "firebasestorage.googleapis.com",
+  "storage.googleapis.com",
+]);
+
+function isAllowedImageHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  if (BLOCKED_TYPES_HINT.has(host)) return true;
+  if (host.endsWith(".googleusercontent.com")) return true;
+  return false;
+}
+
 /**
  * Valide une URL d'image (avatar, photo de message, offre ou portfolio).
  * Autorise uniquement : chaîne vide, chemin local `/images/...`, URL `https://`
- * publique (<= 500 car.), ou image raster compressée `data:image/(jpeg|png|webp|gif);base64,...`
- * (<= 350 000 car.). Rejette SVG, `javascript:`, `http://` et hôtes internes.
+ * sur les domaines autorisés par la CSP (images.pexels.com, *.googleusercontent.com,
+ * firebasestorage.googleapis.com, storage.googleapis.com), ou image raster
+ * compressée `data:image/(jpeg|png|webp|gif);base64,...` (<= 350 000 car.).
  */
 export function validateImageUrl(raw: unknown): ValidationResult {
   if (raw === undefined || raw === null || raw === "") {
@@ -248,7 +345,7 @@ export function validateImageUrl(raw: unknown): ValidationResult {
     return { ok: true, value };
   }
 
-  // 3. URL HTTPS externe stricte
+  // 3. URL HTTPS externe stricte alignée sur la CSP img-src
   if (value.length > MAX_EXTERNAL_URL_LEN) {
     return {
       ok: false,
@@ -260,11 +357,23 @@ export function validateImageUrl(raw: unknown): ValidationResult {
     if (parsed.protocol !== "https:") {
       return { ok: false, error: "Seules les URL d'image sécurisées en https:// sont autorisées." };
     }
-    if (parsed.username || parsed.password || isBlockedHostname(parsed.hostname)) {
+    if (parsed.username || parsed.password || isBlockedHostname(parsed.hostname) || !isAllowedImageHost(parsed.hostname)) {
       return { ok: false, error: "Hôte d'URL d'image non autorisé." };
     }
     return { ok: true, value };
   } catch {
     return { ok: false, error: "Format d'URL d'image invalide." };
   }
+}
+
+/**
+ * Retourne une URL d'image sûre pour le rendu HTML (`<img>`), ou chaîne vide
+ * si l'URL est absente, malformée ou non autorisée.
+ */
+export function safeImageSrc(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const check = validateImageUrl(trimmed);
+  return check.ok ? check.value : "";
 }

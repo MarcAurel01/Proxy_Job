@@ -5,6 +5,7 @@ import { eq, and, inArray } from "drizzle-orm";
 import { getSessionUser } from "@/lib/auth";
 import { hasSpace } from "@/lib/spaces";
 import { notify } from "@/lib/notify";
+import { isValidUuid, sanitizeText } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -42,20 +43,20 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const artisanId = String(body.artisanId ?? "");
-  const offerId = String(body.offerId ?? "");
+  const artisanId = String(body.artisanId ?? "").trim();
+  const offerId = String(body.offerId ?? "").trim();
   const rating = Number(body.rating);
 
-  if (!artisanId || artisanId === me.id) {
+  if (!isValidUuid(artisanId) || artisanId === me.id) {
     return Response.json({ error: "Artisan invalide." }, { status: 400 });
   }
-  if (!offerId) {
-    return Response.json({ error: "Une demande (offre) est requise pour déposer un avis." }, { status: 400 });
+  if (!isValidUuid(offerId)) {
+    return Response.json({ error: "Une demande (offre) valide est requise pour déposer un avis." }, { status: 400 });
   }
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
     return Response.json({ error: "La note doit être comprise entre 1 et 5." }, { status: 400 });
   }
-  const comment = typeof body.comment === "string" ? body.comment.slice(0, 1000) : "";
+  const comment = sanitizeText(body.comment, 1000);
 
   // 1. L'offre doit exister et appartenir au client.
   const offer = (await db.select().from(offers).where(eq(offers.id, offerId)).limit(1))[0];

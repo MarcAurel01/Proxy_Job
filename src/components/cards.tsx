@@ -4,11 +4,15 @@ import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useSession } from "@/components/AppShell";
 import { api } from "@/lib/api-client";
+import { currencySymbol, formatMoney } from "@/lib/currency";
+import { useCurrency } from "@/lib/use-currency";
 import { formatKm } from "@/lib/distance";
+import { safeImageSrc } from "@/lib/validation";
 import { Avatar, Badge, CategoryIcon, CategoryTile, Stars } from "@/components/ui";
 import { Lightbox } from "@/components/Lightbox";
 import { getLifecycleBadgeMeta, OfferLifecycleStepper } from "@/components/OfferLifecycleStepper";
 import { PresenceBadge } from "@/components/PresenceBadge";
+import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
 import type { ArtisanListItem, OfferItem } from "@/lib/types";
 import {
   Building2,
@@ -79,7 +83,7 @@ export function ArtisanCard({
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   href={`/client/artisan?id=${encodeURIComponent(artisan.id)}`}
-                  className="truncate text-base font-extrabold text-slate-900 after:absolute after:inset-0 focus:outline-none"
+                  className="max-w-full truncate rounded-xl font-display text-base font-extrabold text-slate-900 after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-client-500 focus-visible:ring-offset-2"
                 >
                   {artisan.name}
                 </Link>
@@ -91,7 +95,7 @@ export function ArtisanCard({
                   {artisan.activity}
                 </span>
                 {artisan.entityType === "entreprise" && artisan.companyName && (
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-400">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
                     <Building2 size={12} aria-hidden="true" /> {artisan.companyName}
                   </span>
                 )}
@@ -103,8 +107,8 @@ export function ArtisanCard({
               disabled={favBusy}
               aria-pressed={fav}
               aria-label={fav ? `Retirer ${artisan.name} des favoris` : `Ajouter ${artisan.name} aux favoris`}
-              className={`relative z-10 -mr-1.5 -mt-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-transform duration-150 active:scale-90 disabled:opacity-60 ${
-                fav ? "bg-red-50 text-red-500" : "text-slate-300 hover:bg-slate-50 hover:text-slate-500"
+              className={`pj-interactive relative z-10 -mr-1.5 -mt-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl disabled:opacity-60 ${
+                fav ? "bg-red-50 text-red-500 hover:bg-red-100/80" : "text-slate-500 hover:bg-slate-100 hover:text-slate-700"
               }`}
             >
               <Heart size={20} aria-hidden="true" className={fav ? "fill-red-500 text-red-500" : ""} />
@@ -125,8 +129,11 @@ export function ArtisanCard({
             <span className="inline-flex items-center gap-1">
               <Stars value={artisan.rating} size={13} />
               <b className="text-slate-800">{artisan.rating.toFixed(1)}</b>
-              <span className="text-slate-400">({artisan.reviewCount})</span>
+              <span className="text-slate-500">({artisan.reviewCount})</span>
             </span>
+            {artisan.proxyjob_id && (
+              <ProxyJobIdBadge proxyjobId={artisan.proxyjob_id} variant="compact" />
+            )}
           </div>
 
           {((!compact && (artisan.skills?.length ?? 0) > 0) || artisan.completedJobs > 0) && (
@@ -162,6 +169,8 @@ export function OfferCard({
   onChanged?: () => void;
 }) {
   const { me, refresh } = useSession();
+  const currency = useCurrency();
+  const currSym = currencySymbol(currency);
   const priceId = useId();
   const delayId = useId();
   const [open, setOpen] = useState(defaultOpen);
@@ -173,12 +182,14 @@ export function OfferCard({
   const [photoView, setPhotoView] = useState(false);
 
   const meta = getLifecycleBadgeMeta(offer.status, offer.reviewed);
+  const safeOfferImg = safeImageSrc(offer.imageUrl);
 
   async function apply() {
+    if (busy) return;
     setError("");
     const parsedPrice = price.trim() ? Number(price) : null;
-    if (parsedPrice !== null && (!Number.isFinite(parsedPrice) || parsedPrice <= 0 || parsedPrice >= 1_000_000)) {
-      setError("Saisissez un tarif valide positif.");
+    if (parsedPrice !== null && (!Number.isFinite(parsedPrice) || parsedPrice <= 0 || parsedPrice > 50_000_000)) {
+      setError("Saisissez un tarif valide positif (max 50 000 000).");
       return;
     }
     if (parsedPrice === null && !message.trim()) {
@@ -202,6 +213,7 @@ export function OfferCard({
   }
 
   async function acceptProposal(proposalId: string) {
+    if (busy) return;
     setError("");
     setBusy(true);
     try {
@@ -218,6 +230,7 @@ export function OfferCard({
   }
 
   async function cancelOffer() {
+    if (busy) return;
     setError("");
     setBusy(true);
     try {
@@ -243,31 +256,38 @@ export function OfferCard({
       : "";
 
   return (
-    <div className="soft-card p-4 transition-[box-shadow] duration-200 sm:p-5">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="w-full text-left">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-3">
-            <CategoryTile category={offer.category} tone={artisanView ? "artisan" : "client"} />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="font-extrabold text-slate-900">{offer.title}</p>
-                {offer.urgent && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200/80">
-                    <Zap size={11} aria-hidden="true" /> Urgent
-                  </span>
-                )}
+    <div className="soft-card-hover p-4 sm:p-5">
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          className="w-full rounded-2xl text-left after:absolute after:inset-0"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-3">
+              <CategoryTile category={offer.category} tone={artisanView ? "artisan" : "client"} />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="break-words font-display font-extrabold text-slate-900">{offer.title}</p>
+                  {offer.urgent && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200/80">
+                      <Zap size={11} aria-hidden="true" /> Urgent
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 line-clamp-2 break-words text-sm text-slate-600">{offer.description}</p>
               </div>
-              <p className="mt-1 line-clamp-2 text-sm text-slate-500">{offer.description}</p>
             </div>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-slate-500">
+              <ChevronDown size={18} aria-hidden="true" className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+            </span>
           </div>
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-slate-400">
-            <ChevronDown size={18} aria-hidden="true" className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
-          </span>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        </button>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
           <Badge tone={meta.tone}>{meta.label}</Badge>
           <Badge tone="gray">{offer.category}</Badge>
-          {offer.budget ? <Badge tone="yellow">{offer.budget} €</Badge> : null}
+          {offer.budget ? <Badge tone="yellow">{formatMoney(offer.budget, currency)}</Badge> : null}
           {artisanView ? (
             <>
               {offerLocation && (
@@ -276,7 +296,10 @@ export function OfferCard({
                   {offerLocation}
                 </span>
               )}
-              <span className="text-slate-400">par {offer.clientName}</span>
+              <span className="text-slate-600">par {offer.clientName}</span>
+              {offer.clientProxyjobId && (
+                <ProxyJobIdBadge proxyjobId={offer.clientProxyjobId} variant="inline" />
+              )}
               <PresenceBadge userId={offer.clientId} />
             </>
           ) : (
@@ -286,17 +309,17 @@ export function OfferCard({
                   <MapPin size={13} aria-hidden="true" className="text-client-600" /> {offer.city}
                 </span>
               )}
-              <span className="font-semibold text-slate-500">
+              <span className="font-semibold text-slate-600">
                 {offer.proposalCount} proposition{offer.proposalCount > 1 ? "s" : ""}
               </span>
             </>
           )}
         </div>
-      </button>
+      </div>
 
       {open && (
         <div className="animate-pj-fade mt-4 border-t border-slate-100 pt-4">
-          {offer.imageUrl && (
+          {safeOfferImg && (
             <button
               type="button"
               onClick={() => setPhotoView(true)}
@@ -304,7 +327,7 @@ export function OfferCard({
               className="mb-3.5 block aspect-video w-full overflow-hidden rounded-2xl border border-slate-100 bg-slate-100"
             >
               <img
-                src={offer.imageUrl}
+                src={safeOfferImg}
                 alt={offer.title}
                 loading="lazy"
                 className="h-full w-full object-cover transition-transform duration-200 active:scale-[0.98]"
@@ -333,7 +356,7 @@ export function OfferCard({
                     />
                     <Link
                       href={`/messagerie?with=${encodeURIComponent(offer.clientId)}`}
-                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-xs transition-transform active:scale-[0.98]"
+                      className="pj-btn flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-sm hover:bg-artisan-400"
                     >
                       <MessageCircle size={16} aria-hidden="true" /> Aller à la messagerie client
                     </Link>
@@ -345,15 +368,15 @@ export function OfferCard({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor={priceId} className="mb-1.5 block text-xs font-bold text-slate-600">
-                      Mon prix (€)
+                      Mon prix ({currSym})
                     </label>
                     <input
                       id={priceId}
                       type="number"
                       min={1}
-                      max={999999}
-                      className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm outline-none transition focus:border-artisan-500 focus:bg-white focus:ring-2 focus:ring-artisan-100"
-                      placeholder="ex. 120"
+                      max={50000000}
+                      className="w-full rounded-2xl border border-slate-200/80 bg-slate-50/75 px-3.5 py-2.5 text-base outline-none transition-all duration-200 focus:border-artisan-500 focus:bg-white focus:ring-4 focus:ring-artisan-100/80 sm:text-sm"
+                      placeholder={currency === "XOF" ? "ex. 15000" : "ex. 120"}
                       value={price}
                       onChange={(e) => setPrice(e.target.value)}
                     />
@@ -364,7 +387,7 @@ export function OfferCard({
                     </label>
                     <input
                       id={delayId}
-                      className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm outline-none transition focus:border-artisan-500 focus:bg-white focus:ring-2 focus:ring-artisan-100"
+                      className="w-full rounded-2xl border border-slate-200/80 bg-slate-50/75 px-3.5 py-2.5 text-base outline-none transition-all duration-200 focus:border-artisan-500 focus:bg-white focus:ring-4 focus:ring-artisan-100/80 sm:text-sm"
                       placeholder="ex. dès demain"
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
@@ -376,7 +399,7 @@ export function OfferCard({
                   type="button"
                   onClick={apply}
                   disabled={busy}
-                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-sm transition-transform duration-150 active:scale-[0.98] disabled:opacity-60"
+                  className="pj-btn flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-sm hover:bg-artisan-400 disabled:opacity-60"
                 >
                   <Send size={15} aria-hidden="true" /> {busy ? "Envoi…" : "Postuler à cette demande"}
                 </button>
@@ -385,7 +408,7 @@ export function OfferCard({
           ) : (
             <div className="space-y-3">
               {offer.status === "open" && (offer.proposals?.length ?? 0) === 0 && (
-                <p className="text-sm text-slate-400">Aucune proposition pour le moment.</p>
+                <p className="text-sm text-slate-500">Aucune proposition pour le moment.</p>
               )}
               {offer.proposals?.map((p) => (
                 <div key={p.id} className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5">
@@ -403,11 +426,16 @@ export function OfferCard({
                           </p>
                           <PresenceBadge userId={p.artisanId} />
                         </div>
-                        <p className="text-xs text-slate-500">{p.activity}</p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                          <p className="text-xs text-slate-500">{p.activity}</p>
+                          {p.artisanProxyjobId && (
+                            <ProxyJobIdBadge proxyjobId={p.artisanProxyjobId} variant="inline" />
+                          )}
+                        </div>
                       </div>
                     </Link>
                     <div className="text-right">
-                      {p.price ? <p className="text-sm font-extrabold text-client-600">{p.price} €</p> : null}
+                      {p.price ? <p className="text-sm font-extrabold text-client-600">{formatMoney(p.price, currency)}</p> : null}
                       <Badge tone={p.status === "accepted" ? "green" : p.status === "declined" ? "red" : "yellow"}>
                         {p.status === "accepted" ? "Acceptée" : p.status === "declined" ? "Déclinée" : "En attente"}
                       </Badge>
@@ -420,7 +448,7 @@ export function OfferCard({
                         type="button"
                         onClick={() => acceptProposal(p.id)}
                         disabled={busy}
-                        className="min-h-11 rounded-xl bg-client-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-transform active:scale-95 disabled:opacity-60"
+                        className="pj-btn min-h-11 rounded-xl bg-client-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-client-700 disabled:opacity-60"
                       >
                         {busy ? "Validation…" : "Accepter cette proposition"}
                       </button>
@@ -428,14 +456,14 @@ export function OfferCard({
                     {p.status === "accepted" && (
                       <Link
                         href={`/messagerie?with=${encodeURIComponent(p.artisanId)}`}
-                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-client-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition-transform active:scale-95"
+                        className="pj-btn inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-client-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-client-700"
                       >
                         <MessageCircle size={15} aria-hidden="true" /> Messagerie avec {p.artisanName}
                       </Link>
                     )}
                     <Link
                       href={`/client/artisan?id=${encodeURIComponent(p.artisanId)}`}
-                      className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition-transform hover:bg-slate-50 active:scale-95"
+                      className="pj-interactive inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-xs"
                     >
                       Voir le profil
                     </Link>
@@ -453,10 +481,7 @@ export function OfferCard({
                   }}
                 />
               )}
-              {(offer.status === "open" ||
-                offer.status === "in_progress" ||
-                offer.status === "pending_validation" ||
-                offer.status === "disputed") && (
+              {(offer.status === "open" || offer.status === "in_progress") && (
                 confirmCancel ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50/80 p-3 text-xs">
                     <span className="font-bold text-red-700">Confirmer l&apos;annulation de cette demande ?</span>
@@ -465,14 +490,14 @@ export function OfferCard({
                         type="button"
                         onClick={cancelOffer}
                         disabled={busy}
-                        className="min-h-11 rounded-xl bg-red-600 px-3.5 py-2 font-bold text-white transition-transform active:scale-95 disabled:opacity-60"
+                        className="pj-btn min-h-11 rounded-xl bg-red-600 px-3.5 py-2 font-bold text-white hover:bg-red-700 disabled:opacity-60"
                       >
                         Oui, annuler
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmCancel(false)}
-                        className="min-h-11 rounded-xl bg-white px-3.5 py-2 font-bold text-slate-700 ring-1 ring-slate-200"
+                        className="pj-interactive min-h-11 rounded-xl bg-white px-3.5 py-2 font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
                       >
                         Conserver
                       </button>
@@ -483,7 +508,7 @@ export function OfferCard({
                     type="button"
                     onClick={() => setConfirmCancel(true)}
                     disabled={busy}
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-red-200/80 bg-red-50/60 px-4 py-2.5 text-xs font-bold text-red-600 transition-transform hover:bg-red-50 active:scale-[0.98] disabled:opacity-60"
+                    className="pj-interactive flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-red-200/80 bg-red-50/70 px-4 py-2.5 text-xs font-bold text-red-700 hover:-translate-y-0.5 hover:bg-red-100/70 disabled:opacity-60"
                   >
                     <XCircle size={15} aria-hidden="true" /> Annuler cette demande
                   </button>
@@ -494,8 +519,8 @@ export function OfferCard({
         </div>
       )}
 
-      {photoView && offer.imageUrl && (
-        <Lightbox images={[{ src: offer.imageUrl, alt: offer.title }]} onClose={() => setPhotoView(false)} />
+      {photoView && safeOfferImg && (
+        <Lightbox images={[{ src: safeOfferImg, alt: offer.title }]} onClose={() => setPhotoView(false)} />
       )}
     </div>
   );

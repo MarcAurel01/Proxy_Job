@@ -2,12 +2,12 @@ import type { NextConfig } from "next";
 
 const CSP_VALUE = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://apis.google.com https://www.gstatic.com https://*.firebasedatabase.app https://*.firebaseio.com",
+  "script-src 'self' 'unsafe-inline' https://apis.google.com https://www.gstatic.com https://www.google.com https://www.recaptcha.net https://proxyjob-2137d-default-rtdb.europe-west1.firebasedatabase.app https://*.europe-west1.firebasedatabase.app",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
+  "img-src 'self' data: blob: https://images.pexels.com https://*.googleusercontent.com https://firebasestorage.googleapis.com https://storage.googleapis.com",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api-adresse.data.gouv.fr https://nominatim.openstreetmap.org",
-  "frame-src 'self' https://proxyjob-2137d.firebaseapp.com https://accounts.google.com https://apis.google.com https://*.firebasedatabase.app https://*.firebaseio.com",
+  "connect-src 'self' https://proxyjob.vercel.app https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://proxyjob-2137d-default-rtdb.europe-west1.firebasedatabase.app https://*.europe-west1.firebasedatabase.app wss://*.europe-west1.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api-adresse.data.gouv.fr https://nominatim.openstreetmap.org",
+  "frame-src 'self' https://proxyjob-2137d.firebaseapp.com https://accounts.google.com https://apis.google.com https://www.google.com https://www.recaptcha.net https://recaptcha.google.com https://proxyjob-2137d-default-rtdb.europe-west1.firebasedatabase.app https://*.europe-west1.firebasedatabase.app",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

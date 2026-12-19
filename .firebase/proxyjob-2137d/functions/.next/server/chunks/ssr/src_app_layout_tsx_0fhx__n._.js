@@ -1,3 +1,0 @@
-module.exports=[27572,a=>{"use strict";var b=a.i(7997);a.s(["default",0,function({children:a}){return(0,b.jsx)("html",{lang:"fr",children:(0,b.jsx)("body",{className:"bg-gray-50 text-gray-900 antialiased",children:a})})},"metadata",0,{title:"ProxiJob — Services locaux de confiance",description:"ProxiJob facilite la mise en relation entre prestataires de services et clients locaux : trouvez un artisan près de chez vous, en toute confiance.",icons:{icon:[{url:"/icon.png",sizes:"192x192",type:"image/png"}],apple:[{url:"/images/proxijob-logo-2.png",sizes:"1024x1024"}]}}])},50645,a=>{a.n(a.i(27572))}];
-
-//# sourceMappingURL=src_app_layout_tsx_0fhx__n._.js.map

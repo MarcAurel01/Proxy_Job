@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { firestore } from "@/lib/firebase";
 import { safeImageSrc } from "@/lib/validation";
-import { SessionProvider, useSession } from "@/components/AppShell";
+import AppShell, { useSession } from "@/components/AppShell";
 import { BackButton } from "@/components/BackButton";
 import { OfferLifecycleStepper, getLifecycleBadgeMeta } from "@/components/OfferLifecycleStepper";
 import { PresenceBadge } from "@/components/PresenceBadge";
@@ -70,19 +70,17 @@ function formatConvDate(iso: string): string {
 
 function MessagerieSkeleton() {
   return (
-    <div role="status" aria-label="Chargement de la messagerie" className="min-h-dvh bg-[var(--surface-canvas)]">
-      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6">
-          <div className="pj-skeleton h-9 w-40 rounded-2xl" />
-          <div className="pj-skeleton h-11 w-11 rounded-2xl" />
-        </div>
-      </header>
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 px-3 pt-4 sm:px-6 md:grid-cols-12">
+    <div role="status" aria-label="Chargement de la messagerie" className="space-y-4">
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="pj-skeleton h-9 w-40 rounded-2xl" />
+        <div className="pj-skeleton h-11 w-11 rounded-2xl" />
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
         <div className="md:col-span-4">
           <SkeletonList count={3} />
         </div>
         <div className="hidden md:col-span-8 md:block">
-          <div className="pj-skeleton h-[calc(100dvh-7.5rem)] rounded-3xl" />
+          <div className="pj-skeleton h-[calc(100dvh-19rem)] rounded-3xl lg:h-[calc(100dvh-13.5rem)]" />
         </div>
       </div>
     </div>
@@ -91,11 +89,11 @@ function MessagerieSkeleton() {
 
 export default function MessageriePage() {
   return (
-    <SessionProvider>
+    <AppShell space="client" allowAnySpace title="Messagerie">
       <Suspense fallback={<MessagerieSkeleton />}>
         <Messenger />
       </Suspense>
-    </SessionProvider>
+    </AppShell>
   );
 }
 
@@ -434,98 +432,93 @@ function Messenger() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--surface-canvas)]">
-      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {withId ? (
-              <>
-                <button
-                  type="button"
-                  aria-label="Retour aux conversations"
-                  onClick={() => {
-                    router.push("/messagerie");
-                    void loadConversations();
-                  }}
-                  className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50 md:hidden"
-                >
-                  <ArrowLeft size={19} aria-hidden="true" />
-                </button>
-                <span className="hidden md:inline-flex">
-                  <BackButton fallbackHref={fallbackHome} label="Accueil" />
-                </span>
-                {other ? (
-                  <Link
-                    href={
-                      other.isArtisan
-                        ? `/client/artisan?id=${encodeURIComponent(other.id)}`
-                        : `/utilisateur?id=${encodeURIComponent(other.id)}`
-                    }
-                    title={`Voir le profil de ${other.name}`}
-                    className="pj-interactive group -mx-1.5 flex min-w-0 items-center gap-2.5 rounded-2xl px-2 py-1 hover:bg-slate-100/80"
-                  >
-                    <Avatar name={other.name} src={other.avatar} size="sm" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1">
-                        <h1 className="truncate font-display text-sm font-bold text-slate-900 group-hover:text-client-600 sm:text-base">
-                          {other.name}
-                        </h1>
-                        <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:text-client-600" />
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        <PresenceBadge userId={other.id} showLastSeen />
-                        {other.proxyjob_id && (
-                          <ProxyJobIdBadge proxyjobId={other.proxyjob_id} variant="inline" />
-                        )}
-                      </div>
-                    </div>
-                  </Link>
-                ) : (
-                  <h1 className="font-display text-lg font-bold text-slate-900">Messagerie</h1>
-                )}
-              </>
-            ) : (
-              <>
-                <BackButton fallbackHref={fallbackHome} />
-                <h1 className="font-display text-lg font-bold text-slate-900">
-                  Messages <span className="ml-1 text-sm font-semibold text-slate-500">/ Messagerie</span>
-                </h1>
-              </>
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {withId && activeMission && (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-3xl border border-slate-200/80 bg-white px-3.5 py-2.5 shadow-2xs sm:px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {withId ? (
+            <>
               <button
                 type="button"
-                onClick={() => setMissionPanelOpen((v) => !v)}
-                className="pj-interactive inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:-translate-y-0.5 hover:bg-slate-100"
+                aria-label="Retour aux conversations"
+                onClick={() => {
+                  router.push("/messagerie");
+                  void loadConversations();
+                }}
+                className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50 md:hidden"
               >
-                <Briefcase size={13} className="text-client-600" aria-hidden="true" />
-                <span className="hidden sm:inline">Suivi prestation</span>
-                <ChevronDown
-                  size={14}
-                  aria-hidden="true"
-                  className={`transition-transform duration-200 ${missionPanelOpen ? "rotate-180" : ""}`}
-                />
+                <ArrowLeft size={19} aria-hidden="true" />
               </button>
-            )}
-            <Link
-              href="/securite"
-              title="Conseils de sécurité ProxyJob"
-              aria-label="Conseils de sécurité ProxyJob"
-              className="pj-interactive flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100"
-            >
-              <ShieldCheck size={17} aria-hidden="true" />
-            </Link>
-          </div>
+              <span className="hidden md:inline-flex">
+                <BackButton fallbackHref={fallbackHome} label="Accueil" />
+              </span>
+              {other ? (
+                <Link
+                  href={
+                    other.isArtisan
+                      ? `/client/artisan?id=${encodeURIComponent(other.id)}`
+                      : `/utilisateur?id=${encodeURIComponent(other.id)}`
+                  }
+                  title={`Voir le profil de ${other.name}`}
+                  className="pj-interactive group -mx-1.5 flex min-w-0 items-center gap-2.5 rounded-2xl px-2 py-1 hover:bg-slate-100/80"
+                >
+                  <Avatar name={other.name} src={other.avatar} size="sm" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1">
+                      <h1 className="truncate font-display text-sm font-bold text-slate-900 group-hover:text-client-600 sm:text-base">
+                        {other.name}
+                      </h1>
+                      <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:text-client-600" />
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <PresenceBadge userId={other.id} showLastSeen />
+                      {other.proxyjob_id && (
+                        <ProxyJobIdBadge proxyjobId={other.proxyjob_id} variant="inline" />
+                      )}
+                    </div>
+                  </div>
+                </Link>
+              ) : (
+                <h1 className="font-display text-lg font-bold text-slate-900">Messagerie</h1>
+              )}
+            </>
+          ) : (
+            <>
+              <BackButton fallbackHref={fallbackHome} />
+              <h1 className="font-display text-lg font-bold text-slate-900">
+                Messages <span className="ml-1 font-sans text-sm font-medium text-slate-500">/ Messagerie</span>
+              </h1>
+            </>
+          )}
         </div>
-      </header>
 
-      <main
-        id="main-content"
-        className="animate-pj-fade mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 gap-4 px-3 pb-4 pt-3 sm:px-6 sm:pt-4 md:grid-cols-12"
-      >
+        <div className="flex shrink-0 items-center gap-2">
+          {withId && activeMission && (
+            <button
+              type="button"
+              onClick={() => setMissionPanelOpen((v) => !v)}
+              className="pj-interactive inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:-translate-y-0.5 hover:bg-slate-100"
+            >
+              <Briefcase size={13} className="text-client-600" aria-hidden="true" />
+              <span className="hidden sm:inline">Suivi prestation</span>
+              <ChevronDown
+                size={14}
+                aria-hidden="true"
+                className={`transition-transform duration-200 ${missionPanelOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+          )}
+          <Link
+            href="/securite"
+            title="Conseils de sécurité ProxyJob"
+            aria-label="Conseils de sécurité ProxyJob"
+            className="pj-interactive flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100"
+          >
+            <ShieldCheck size={17} aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
+
+      <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-12">
         {loadError && (
           <div role="alert" className="md:col-span-12 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
             <span>{loadError}</span>
@@ -641,7 +634,7 @@ function Messenger() {
         {/* Colonne droite : Fil de discussion dynamique + Cycle de vie prestation */}
         <section className={`${withId ? "block" : "hidden md:block"} md:col-span-8`}>
           {withId ? (
-            <div className="soft-card relative flex h-[calc(100dvh-5.5rem)] flex-col overflow-hidden p-0 sm:h-[calc(100dvh-6.25rem)]">
+            <div className="soft-card relative flex h-[calc(100dvh-16rem)] min-h-[22rem] flex-col overflow-hidden p-0 md:h-[calc(100dvh-19rem)] lg:h-[calc(100dvh-13.5rem)]">
               {/* Bandeau Suivi Cycle de vie de prestation intégré à la discussion */}
               {activeMission && missionPanelOpen && (
                 <div className="animate-pj-slide border-b border-slate-100 bg-white/95 p-3 sm:p-4">
@@ -860,7 +853,7 @@ function Messenger() {
               )}
 
               {/* Barre de saisie dynamique */}
-              <div className="flex items-end gap-2 border-t border-slate-100 bg-white px-3.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2.5">
+              <div className="flex items-end gap-2 border-t border-slate-100 bg-white px-3.5 py-2.5">
                 <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={attachImage} />
                 <button
                   type="button"
@@ -901,7 +894,7 @@ function Messenger() {
               </div>
             </div>
           ) : conversations.length > 0 ? (
-            <div className="soft-card hidden h-[calc(100dvh-7.2rem)] items-center justify-center p-8 text-center md:flex">
+            <div className="soft-card hidden h-[calc(100dvh-19rem)] items-center justify-center p-8 text-center md:flex lg:h-[calc(100dvh-13.5rem)]">
               <div className="max-w-xs space-y-2.5">
                 <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-client-50 text-client-600">
                   <MessageCircle size={26} aria-hidden="true" />
@@ -914,7 +907,7 @@ function Messenger() {
             </div>
           ) : null}
         </section>
-      </main>
+      </div>
 
       {preview && (
         <Lightbox images={[{ src: preview.src, alt: preview.alt }]} onClose={() => setPreview(null)} />

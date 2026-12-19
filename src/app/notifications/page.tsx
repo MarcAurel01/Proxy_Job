@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { SessionProvider, useSession } from "@/components/AppShell";
+import AppShell, { useSession } from "@/components/AppShell";
 import { BackButton } from "@/components/BackButton";
 import { Empty, SkeletonList } from "@/components/ui";
 import { api, cacheMe, peekApi } from "@/lib/api-client";
@@ -29,9 +29,9 @@ const ICON_MAP: Record<string, { icon: LucideIcon; cls: string }> = {
 
 export default function NotificationsPage() {
   return (
-    <SessionProvider>
+    <AppShell space="client" allowAnySpace title="Notifications">
       <NotificationsView />
-    </SessionProvider>
+    </AppShell>
   );
 }
 
@@ -144,16 +144,12 @@ function NotificationsView() {
 
   if (sessionLoading) {
     return (
-      <div className="min-h-dvh bg-[var(--surface-canvas)]">
-        <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
-          <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
-            <div className="pj-skeleton h-9 w-40 rounded-2xl" />
-            <div className="pj-skeleton h-11 w-24 rounded-2xl" />
-          </div>
-        </header>
-        <main className="mx-auto max-w-3xl px-4 py-5 sm:px-6">
-          <SkeletonList count={4} />
-        </main>
+      <div className="mx-auto max-w-3xl space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="pj-skeleton h-9 w-40 rounded-2xl" />
+          <div className="pj-skeleton h-11 w-24 rounded-2xl" />
+        </div>
+        <SkeletonList count={4} />
       </div>
     );
   }
@@ -162,30 +158,30 @@ function NotificationsView() {
   const unreadCount = notifs.filter((n) => !n.read).length;
 
   return (
-    <div className="min-h-dvh bg-[var(--surface-canvas)]">
-      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <BackButton fallbackHref={me.spaces.includes("client") ? "/client" : "/artisan"} />
-            <div className="min-w-0">
-              <h1 className="font-display truncate text-lg font-bold tracking-tight text-slate-900">Notifications</h1>
-              <p className="text-xs font-semibold text-slate-600">
-                {unreadCount} non lue{unreadCount > 1 ? "s" : ""}
-              </p>
-            </div>
+    <div className="mx-auto max-w-3xl space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <BackButton fallbackHref={me.spaces.includes("client") ? "/client" : "/artisan"} />
+          <div className="min-w-0">
+            <h1 className="font-display truncate text-xl font-bold tracking-tight text-slate-900">
+              Notifications
+            </h1>
+            <p className="text-xs font-semibold text-slate-600">
+              {unreadCount} non lue{unreadCount > 1 ? "s" : ""}
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={readAll}
-            disabled={markingAll || unreadCount === 0}
-            className="pj-btn min-h-11 shrink-0 rounded-2xl bg-client-50 px-3.5 py-2 text-xs font-semibold text-client-700 ring-1 ring-client-200/80 hover:bg-client-100 disabled:opacity-50"
-          >
-            <CheckCheck size={15} aria-hidden="true" />
-            {markingAll ? "En cours…" : "Tout lire"}
-          </button>
         </div>
-      </header>
-      <main id="main-content" className="animate-pj-fade mx-auto max-w-3xl space-y-3 px-4 py-5 pb-16 sm:px-6">
+        <button
+          type="button"
+          onClick={readAll}
+          disabled={markingAll || unreadCount === 0}
+          className="pj-btn min-h-11 shrink-0 rounded-2xl bg-client-50 px-3.5 py-2 text-xs font-semibold text-client-700 ring-1 ring-client-200/80 hover:bg-client-100 disabled:opacity-50"
+        >
+          <CheckCheck size={15} aria-hidden="true" />
+          {markingAll ? "En cours…" : "Tout lire"}
+        </button>
+      </div>
+      <div className="space-y-3">
         {loadError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
             <span>{loadError}</span>
@@ -261,7 +257,7 @@ function NotificationsView() {
             })}
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

@@ -83,7 +83,7 @@ export function AdminDashboardView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-xl font-extrabold text-slate-900">
+          <h1 className="font-display text-xl font-bold text-slate-900">
             Vue d&apos;ensemble de la plateforme
           </h1>
           <p className="text-xs text-slate-500">
@@ -100,7 +100,7 @@ export function AdminDashboardView({
                 type="button"
                 aria-pressed={days === d}
                 onClick={() => setDays(d)}
-                className={`min-h-11 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
+                className={`min-h-11 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
                   days === d ? "bg-client-600 text-white" : "text-slate-600 hover:bg-slate-50"
                 }`}
               >
@@ -113,7 +113,7 @@ export function AdminDashboardView({
             disabled={loading}
             onClick={() => void load(days)}
             aria-label="Actualiser le tableau de bord"
-            className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
+            className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Actualiser
@@ -141,11 +141,11 @@ export function AdminDashboardView({
               onClick={() => onNavigateTab("users")}
               className="soft-card-hover p-4 text-left"
             >
-              <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
                 <span>UTILISATEURS TOTAUX</span>
                 <Users className="h-4 w-4 text-client-600" />
               </div>
-              <p className="mt-2 font-display text-2xl font-extrabold text-slate-900">
+              <p className="mt-2 font-display text-2xl font-bold text-slate-900">
                 {m.totalUsers.toLocaleString("fr-FR")}
               </p>
               <p className="mt-1 text-xs text-slate-600">
@@ -155,11 +155,11 @@ export function AdminDashboardView({
             </button>
 
             <div className="soft-card p-4">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
                 <span>NOUVEAUX INSCRITS</span>
                 <Activity className="h-4 w-4 text-emerald-600" />
               </div>
-              <p className="mt-2 font-display text-2xl font-extrabold text-slate-900">
+              <p className="mt-2 font-display text-2xl font-bold text-slate-900">
                 +{m.newThisMonth} <span className="text-xs font-semibold text-slate-500">/ 30j</span>
               </p>
               <p className="mt-1 text-xs text-slate-600">
@@ -172,11 +172,11 @@ export function AdminDashboardView({
               onClick={() => onNavigateTab("offers")}
               className="soft-card-hover p-4 text-left"
             >
-              <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
                 <span>PRESTATIONS & DEMANDES</span>
                 <Briefcase className="h-4 w-4 text-amber-600" />
               </div>
-              <p className="mt-2 font-display text-2xl font-extrabold text-slate-900">
+              <p className="mt-2 font-display text-2xl font-bold text-slate-900">
                 {m.totalOffers.toLocaleString("fr-FR")}
               </p>
               <p className="mt-1 text-xs text-slate-600">
@@ -190,11 +190,11 @@ export function AdminDashboardView({
               onClick={() => onNavigateTab("reports")}
               className="soft-card-hover p-4 text-left"
             >
-              <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
                 <span>SIGNALEMENTS EN ATTENTE</span>
                 <AlertOctagon className="h-4 w-4 text-rose-600" />
               </div>
-              <p className="mt-2 font-display text-2xl font-extrabold text-rose-700">
+              <p className="mt-2 font-display text-2xl font-bold text-rose-700">
                 {m.pendingReports}
               </p>
               <p className="mt-1 text-xs text-slate-600">
@@ -206,8 +206,8 @@ export function AdminDashboardView({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="soft-card flex items-center justify-between p-4">
               <div>
-                <p className="text-xs font-bold uppercase text-slate-500">Comptes actifs</p>
-                <p className="mt-1 font-display text-xl font-extrabold text-emerald-700">
+                <p className="text-xs font-semibold uppercase text-slate-500">Comptes actifs</p>
+                <p className="mt-1 font-display text-xl font-bold text-emerald-700">
                   {m.activeUsers}
                 </p>
               </div>
@@ -216,8 +216,8 @@ export function AdminDashboardView({
 
             <div className="soft-card flex items-center justify-between p-4">
               <div>
-                <p className="text-xs font-bold uppercase text-slate-500">Suspendus / Bannis</p>
-                <p className="mt-1 font-display text-xl font-extrabold text-rose-700">
+                <p className="text-xs font-semibold uppercase text-slate-500">Suspendus / Bannis</p>
+                <p className="mt-1 font-display text-xl font-bold text-rose-700">
                   {m.suspendedUsers} <span className="text-xs font-semibold text-slate-400">({m.bannedUsers} bannis)</span>
                 </p>
               </div>
@@ -231,8 +231,8 @@ export function AdminDashboardView({
                 className="soft-card-hover flex min-h-11 items-center justify-between p-4 text-left"
               >
                 <div>
-                  <p className="text-xs font-bold uppercase text-slate-500">Revenus plateforme</p>
-                  <p className="mt-1 font-display text-lg font-extrabold text-slate-900">
+                  <p className="text-xs font-semibold uppercase text-slate-500">Revenus plateforme</p>
+                  <p className="mt-1 font-display text-lg font-bold text-slate-900">
                     {m.revenueByCurrency
                       ? formatMoneyAmount(m.revenueByCurrency.XOF ?? 0, "XOF")
                       : "Accès restreint"}
@@ -243,7 +243,7 @@ export function AdminDashboardView({
             ) : (
               <div className="soft-card flex items-center justify-between p-4 text-left">
                 <div>
-                  <p className="text-xs font-bold uppercase text-slate-500">Revenus plateforme</p>
+                  <p className="text-xs font-semibold uppercase text-slate-500">Revenus plateforme</p>
                   <p className="mt-1 font-display text-sm font-bold text-slate-500">
                     Accès réservé Finance
                   </p>

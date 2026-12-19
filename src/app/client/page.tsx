@@ -113,7 +113,7 @@ function ClientDashboard() {
               setLoading(true);
               void load();
             }}
-            className="pj-btn inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-100/60"
+            className="pj-btn inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-100/60"
           >
             <RefreshCw size={13} aria-hidden="true" /> Réessayer
           </button>
@@ -125,10 +125,10 @@ function ClientDashboard() {
         <div className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
         <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-artisan-400/15 blur-2xl" />
         <div className="relative">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white backdrop-blur-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white backdrop-blur-xs">
             Espace Client
           </span>
-          <h1 className="font-display mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+          <h1 className="font-display mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
             Bonjour {me.user.name.split(" ")[0]}
           </h1>
           <p className="mt-1 text-sm text-client-100 sm:text-base">
@@ -155,7 +155,7 @@ function ClientDashboard() {
             <button
               type="submit"
               aria-label="Lancer la recherche"
-              className="pj-btn min-h-11 rounded-xl bg-client-600 px-3.5 py-2 text-sm font-bold text-white hover:bg-client-700 sm:px-5"
+              className="pj-btn min-h-11 rounded-xl bg-client-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-client-700 sm:px-5"
             >
               <Search size={16} aria-hidden="true" className="sm:hidden" />
               <span className="hidden sm:inline">Rechercher</span>
@@ -165,13 +165,13 @@ function ClientDashboard() {
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Link
               href="/client/offres?new=1"
-              className="pj-btn min-h-12 rounded-2xl bg-white px-5 py-3 text-sm font-extrabold text-client-600 hover:bg-client-50"
+              className="pj-btn min-h-12 rounded-2xl bg-white px-5 py-3 text-sm font-semibold text-client-600 hover:bg-client-50"
             >
               <Plus size={18} aria-hidden="true" /> Publier une demande
             </Link>
             <Link
               href="/client/offres?new=1&urgent=1"
-              className="pj-btn min-h-12 rounded-2xl bg-artisan-500 px-5 py-3 text-sm font-extrabold text-slate-950 hover:brightness-95"
+              className="pj-btn min-h-12 rounded-2xl bg-artisan-500 px-5 py-3 text-sm font-semibold text-slate-950 hover:brightness-95"
             >
               <Zap size={18} aria-hidden="true" /> Mode urgence
             </Link>
@@ -189,7 +189,7 @@ function ClientDashboard() {
             {loading ? (
               <div className="pj-skeleton mb-1 h-6 w-10 rounded-lg" />
             ) : (
-              <p className="font-display text-lg font-extrabold text-slate-900">{active.length}</p>
+              <p className="font-display text-lg font-bold text-slate-900">{active.length}</p>
             )}
             <p className="text-[11px] font-semibold leading-tight text-slate-600 sm:text-xs">Demandes actives</p>
           </div>
@@ -202,7 +202,7 @@ function ClientDashboard() {
             {loading ? (
               <div className="pj-skeleton mb-1 h-6 w-10 rounded-lg" />
             ) : (
-              <p className="font-display text-lg font-extrabold text-slate-900">{nearbyTotal}</p>
+              <p className="font-display text-lg font-bold text-slate-900">{nearbyTotal}</p>
             )}
             <p className="text-[11px] font-semibold leading-tight text-slate-600 sm:text-xs">Jobeurs proches</p>
           </div>
@@ -212,7 +212,7 @@ function ClientDashboard() {
             <Heart size={18} aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="font-display text-lg font-extrabold text-slate-900">{me.counts.favorites}</p>
+            <p className="font-display text-lg font-bold text-slate-900">{me.counts.favorites}</p>
             <p className="text-[11px] font-semibold leading-tight text-slate-600 sm:text-xs">Favoris enregistrés</p>
           </div>
         </Link>
@@ -222,7 +222,7 @@ function ClientDashboard() {
       <section>
         <SectionTitle
           right={
-            <Link href="/client/recherche" className="text-xs font-bold text-client-600 hover:underline sm:text-sm">
+            <Link href="/client/recherche" className="text-xs font-semibold text-client-600 hover:underline sm:text-sm">
               Toutes les catégories
             </Link>
           }
@@ -234,7 +234,7 @@ function ClientDashboard() {
             <Link
               key={c.name}
               href={`/client/recherche?category=${encodeURIComponent(c.name)}`}
-              className="pj-interactive flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:border-client-200 hover:text-client-700"
+              className="pj-interactive flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:border-client-200 hover:text-client-700"
             >
               <CategoryIcon category={c.name} size={15} className="text-client-600" />
               {c.name}
@@ -245,7 +245,7 @@ function ClientDashboard() {
 
       <Link
         href="/securite"
-        className="pj-interactive group flex items-center gap-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/85 px-4 py-3 text-xs font-bold text-emerald-800 sm:text-sm"
+        className="pj-interactive group flex items-center gap-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/85 px-4 py-3 text-xs font-semibold text-emerald-800 sm:text-sm"
       >
         <ShieldCheck size={18} className="shrink-0 text-emerald-600" aria-hidden="true" />
         <span className="flex-1">Consultez nos recommandations de sécurité avant toute prestation</span>
@@ -256,7 +256,7 @@ function ClientDashboard() {
       <section className="space-y-3">
         <SectionTitle
           right={
-            <Link href="/client/recherche" className="inline-flex min-h-11 items-center text-xs font-bold text-client-600 hover:underline sm:text-sm">
+            <Link href="/client/recherche" className="inline-flex min-h-11 items-center text-xs font-semibold text-client-600 hover:underline sm:text-sm">
               Voir tout
             </Link>
           }
@@ -302,7 +302,7 @@ function ClientDashboard() {
       <section>
         <SectionTitle
           right={
-            <Link href="/client/offres" className="inline-flex min-h-11 items-center text-xs font-bold text-client-600 hover:underline sm:text-sm">
+            <Link href="/client/offres" className="inline-flex min-h-11 items-center text-xs font-semibold text-client-600 hover:underline sm:text-sm">
               Gérer
             </Link>
           }
@@ -339,7 +339,7 @@ function ClientDashboard() {
         <SectionTitle
           right={
             completed.length > 0 ? (
-              <Link href="/client/offres?tab=done" className="inline-flex min-h-11 items-center text-xs font-bold text-client-600 hover:underline sm:text-sm">
+              <Link href="/client/offres?tab=done" className="inline-flex min-h-11 items-center text-xs font-semibold text-client-600 hover:underline sm:text-sm">
                 Historique ({completed.length})
               </Link>
             ) : undefined
@@ -383,7 +383,7 @@ function ClientDashboard() {
                 <div className="flex min-w-0 items-center gap-3">
                   <CategoryTile category={o.category} tone="neutral" size="sm" />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-slate-900">{o.title}</p>
+                    <p className="truncate text-sm font-semibold text-slate-900">{o.title}</p>
                     <p className="text-xs text-slate-500">
                       {new Date(o.createdAt).toLocaleDateString("fr-FR")} · {o.category}
                     </p>

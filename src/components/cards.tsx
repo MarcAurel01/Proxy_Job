@@ -83,14 +83,14 @@ export function ArtisanCard({
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   href={`/client/artisan?id=${encodeURIComponent(artisan.id)}`}
-                  className="max-w-full truncate rounded-xl font-display text-base font-extrabold text-slate-900 after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-client-500 focus-visible:ring-offset-2"
+                  className="max-w-full truncate rounded-xl font-display text-base font-bold text-slate-900 after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-client-500 focus-visible:ring-offset-2"
                 >
                   {artisan.name}
                 </Link>
                 <PresenceBadge userId={artisan.id} />
               </div>
               <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-                <span className="inline-flex items-center gap-1 rounded-lg bg-client-50 px-2 py-0.5 text-xs font-bold text-client-600">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-client-50 px-2 py-0.5 text-xs font-semibold text-client-600">
                   <CategoryIcon category={artisan.activity} size={13} />
                   {artisan.activity}
                 </span>
@@ -269,7 +269,7 @@ export function OfferCard({
               <CategoryTile category={offer.category} tone={artisanView ? "artisan" : "client"} />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="break-words font-display font-extrabold text-slate-900">{offer.title}</p>
+                  <p className="break-words font-display font-bold text-slate-900">{offer.title}</p>
                   {offer.urgent && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200/80">
                       <Zap size={11} aria-hidden="true" /> Urgent
@@ -356,7 +356,7 @@ export function OfferCard({
                     />
                     <Link
                       href={`/messagerie?with=${encodeURIComponent(offer.clientId)}`}
-                      className="pj-btn flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-sm hover:bg-artisan-400"
+                      className="pj-btn flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-semibold text-slate-950 shadow-sm hover:bg-artisan-400"
                     >
                       <MessageCircle size={16} aria-hidden="true" /> Aller à la messagerie client
                     </Link>
@@ -367,7 +367,7 @@ export function OfferCard({
               <div className="space-y-3">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor={priceId} className="mb-1.5 block text-xs font-bold text-slate-600">
+                    <label htmlFor={priceId} className="mb-1.5 block text-xs font-semibold text-slate-600">
                       Mon prix ({currSym})
                     </label>
                     <input
@@ -382,7 +382,7 @@ export function OfferCard({
                     />
                   </div>
                   <div>
-                    <label htmlFor={delayId} className="mb-1.5 block text-xs font-bold text-slate-600">
+                    <label htmlFor={delayId} className="mb-1.5 block text-xs font-semibold text-slate-600">
                       Délai proposé
                     </label>
                     <input
@@ -399,7 +399,7 @@ export function OfferCard({
                   type="button"
                   onClick={apply}
                   disabled={busy}
-                  className="pj-btn flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-sm hover:bg-artisan-400 disabled:opacity-60"
+                  className="pj-btn flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-semibold text-slate-950 shadow-sm hover:bg-artisan-400 disabled:opacity-60"
                 >
                   <Send size={15} aria-hidden="true" /> {busy ? "Envoi…" : "Postuler à cette demande"}
                 </button>
@@ -421,7 +421,7 @@ export function OfferCard({
                       <Avatar name={p.artisanName} size="sm" tone="artisan" />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate text-sm font-bold text-slate-900 underline decoration-slate-300 underline-offset-2">
+                          <p className="truncate text-sm font-semibold text-slate-900 underline decoration-slate-300 underline-offset-2">
                             {p.artisanName}
                           </p>
                           <PresenceBadge userId={p.artisanId} />
@@ -435,7 +435,7 @@ export function OfferCard({
                       </div>
                     </Link>
                     <div className="text-right">
-                      {p.price ? <p className="text-sm font-extrabold text-client-600">{formatMoney(p.price, currency)}</p> : null}
+                      {p.price ? <p className="text-sm font-semibold text-client-600">{formatMoney(p.price, currency)}</p> : null}
                       <Badge tone={p.status === "accepted" ? "green" : p.status === "declined" ? "red" : "yellow"}>
                         {p.status === "accepted" ? "Acceptée" : p.status === "declined" ? "Déclinée" : "En attente"}
                       </Badge>
@@ -448,7 +448,7 @@ export function OfferCard({
                         type="button"
                         onClick={() => acceptProposal(p.id)}
                         disabled={busy}
-                        className="pj-btn min-h-11 rounded-xl bg-client-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-client-700 disabled:opacity-60"
+                        className="pj-btn min-h-11 rounded-xl bg-client-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-client-700 disabled:opacity-60"
                       >
                         {busy ? "Validation…" : "Accepter cette proposition"}
                       </button>
@@ -456,14 +456,14 @@ export function OfferCard({
                     {p.status === "accepted" && (
                       <Link
                         href={`/messagerie?with=${encodeURIComponent(p.artisanId)}`}
-                        className="pj-btn inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-client-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-client-700"
+                        className="pj-btn inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-client-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-client-700"
                       >
                         <MessageCircle size={15} aria-hidden="true" /> Messagerie avec {p.artisanName}
                       </Link>
                     )}
                     <Link
                       href={`/client/artisan?id=${encodeURIComponent(p.artisanId)}`}
-                      className="pj-interactive inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-xs"
+                      className="pj-interactive inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-xs"
                     >
                       Voir le profil
                     </Link>
@@ -484,20 +484,20 @@ export function OfferCard({
               {(offer.status === "open" || offer.status === "in_progress") && (
                 confirmCancel ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50/80 p-3 text-xs">
-                    <span className="font-bold text-red-700">Confirmer l&apos;annulation de cette demande ?</span>
+                    <span className="font-semibold text-red-700">Confirmer l&apos;annulation de cette demande ?</span>
                     <div className="flex gap-2">
                       <button
                         type="button"
                         onClick={cancelOffer}
                         disabled={busy}
-                        className="pj-btn min-h-11 rounded-xl bg-red-600 px-3.5 py-2 font-bold text-white hover:bg-red-700 disabled:opacity-60"
+                        className="pj-btn min-h-11 rounded-xl bg-red-600 px-3.5 py-2 font-semibold text-white hover:bg-red-700 disabled:opacity-60"
                       >
                         Oui, annuler
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmCancel(false)}
-                        className="pj-interactive min-h-11 rounded-xl bg-white px-3.5 py-2 font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                        className="pj-interactive min-h-11 rounded-xl bg-white px-3.5 py-2 font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
                       >
                         Conserver
                       </button>
@@ -508,7 +508,7 @@ export function OfferCard({
                     type="button"
                     onClick={() => setConfirmCancel(true)}
                     disabled={busy}
-                    className="pj-interactive flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-red-200/80 bg-red-50/70 px-4 py-2.5 text-xs font-bold text-red-700 hover:-translate-y-0.5 hover:bg-red-100/70 disabled:opacity-60"
+                    className="pj-interactive flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-red-200/80 bg-red-50/70 px-4 py-2.5 text-xs font-semibold text-red-700 hover:-translate-y-0.5 hover:bg-red-100/70 disabled:opacity-60"
                   >
                     <XCircle size={15} aria-hidden="true" /> Annuler cette demande
                   </button>

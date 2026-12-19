@@ -137,7 +137,7 @@ function SearchView() {
 
   return (
     <div className="space-y-5">
-      <h1 className="font-display text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">Rechercher un jobeur</h1>
+      <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">Rechercher un jobeur</h1>
       <div className="soft-card p-4 sm:p-5">
         <div className="relative">
           <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
@@ -171,7 +171,7 @@ function SearchView() {
                 type="button"
                 aria-pressed={category === c}
                 onClick={() => setCategory(c)}
-                className={`pj-interactive inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-bold ${
+                className={`pj-interactive inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold ${
                   category === c
                     ? "bg-client-600 text-white shadow-sm"
                     : "border border-slate-200/80 bg-white text-slate-600 hover:border-client-200 hover:bg-slate-50"
@@ -201,7 +201,7 @@ function SearchView() {
                 type="button"
                 aria-pressed={sort === val}
                 onClick={() => setSort(val)}
-                className={`pj-interactive min-h-11 rounded-full px-4 py-2 text-xs font-bold ${
+                className={`pj-interactive min-h-11 rounded-full px-4 py-2 text-xs font-semibold ${
                   sort === val ? "bg-slate-900 text-white shadow-xs" : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
                 }`}
               >
@@ -222,14 +222,14 @@ function SearchView() {
           <button
             type="button"
             onClick={() => void load()}
-            className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
+            className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
           >
             Réessayer
           </button>
         </div>
       )}
 
-      <p className="text-xs font-bold text-slate-600 sm:text-sm">
+      <p className="text-xs font-semibold text-slate-600 sm:text-sm">
         {loading
           ? "Recherche en cours…"
           : loadError && artisans.length === 0

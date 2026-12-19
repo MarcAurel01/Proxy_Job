@@ -113,7 +113,7 @@ function ArtisanDashboard() {
               setLoading(true);
               void load();
             }}
-            className="pj-btn inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-100/60"
+            className="pj-btn inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-100/60"
           >
             <RefreshCw size={13} aria-hidden="true" /> Réessayer
           </button>
@@ -125,10 +125,10 @@ function ArtisanDashboard() {
         <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/35 blur-2xl" />
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/10 px-3 py-1 text-xs font-extrabold text-slate-950 backdrop-blur-xs">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/10 px-3 py-1 text-xs font-semibold text-slate-950 backdrop-blur-xs">
               Espace Jobeur
             </span>
-            <h1 className="font-display mt-2.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            <h1 className="font-display mt-2.5 text-2xl font-bold tracking-tight sm:text-3xl">
               Bonjour {me.user.name.split(" ")[0]}
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900/80">
@@ -144,7 +144,7 @@ function ArtisanDashboard() {
           </div>
           <Link
             href="/artisan/offres"
-            className="pj-btn min-h-12 shrink-0 rounded-2xl bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800"
+            className="pj-btn min-h-12 shrink-0 rounded-2xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800"
           >
             <Briefcase size={17} aria-hidden="true" /> Voir les missions
           </Link>
@@ -160,7 +160,7 @@ function ArtisanDashboard() {
             <AlertTriangle size={19} aria-hidden="true" />
           </span>
           <div className="flex-1">
-            <p className="text-sm font-extrabold text-slate-900">Profil professionnel à compléter</p>
+            <p className="text-sm font-semibold text-slate-900">Profil professionnel à compléter</p>
             <p className="text-xs text-slate-600">Ajoutez une présentation et vos disponibilités pour être mieux mis en avant.</p>
           </div>
           <ChevronRight size={18} className="text-slate-500" aria-hidden="true" />
@@ -178,7 +178,7 @@ function ArtisanDashboard() {
               {loading ? (
                 <div className="pj-skeleton mb-1 h-6 w-14 rounded-lg sm:mx-auto" />
               ) : (
-                <p className="font-display text-lg font-extrabold text-slate-900">{s.value}</p>
+                <p className="font-display text-lg font-bold text-slate-900">{s.value}</p>
               )}
               <p className="text-xs font-semibold text-slate-600">{s.label}</p>
             </div>
@@ -189,10 +189,10 @@ function ArtisanDashboard() {
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         <section className="soft-card p-5 lg:col-span-7">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <Clock size={16} className="text-amber-700" /> Demandes à proximité
             </h2>
-            <Link href="/artisan/offres" className="text-xs font-bold text-client-600 hover:underline">
+            <Link href="/artisan/offres" className="text-xs font-semibold text-client-600 hover:underline">
               Voir tout
             </Link>
           </div>
@@ -213,7 +213,7 @@ function ArtisanDashboard() {
             <div className="space-y-2.5">
               {pending > 0 && (
                 <div className="rounded-2xl border border-client-100 bg-client-50/70 p-3.5">
-                  <p className="text-sm font-extrabold text-client-700">
+                  <p className="text-sm font-semibold text-client-700">
                     {pending} candidature{pending > 1 ? "s" : ""} en attente de réponse
                   </p>
                   <p className="text-xs text-client-600">Continuez à postuler pour maximiser vos missions.</p>
@@ -228,7 +228,7 @@ function ArtisanDashboard() {
                   <div className="flex min-w-0 items-center gap-3">
                     <CategoryTile category={o.category} tone="artisan" size="sm" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-slate-800">{o.title}</p>
+                      <p className="truncate text-sm font-semibold text-slate-800">{o.title}</p>
                       <p className="text-xs text-slate-500">
                         {o.city ? `${o.city} · ` : ""}par {o.clientName}
                       </p>
@@ -243,7 +243,7 @@ function ArtisanDashboard() {
 
         <div className="space-y-4 lg:col-span-5">
           <section className="soft-card p-5">
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-slate-900">
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
               <Star size={16} aria-hidden="true" className="fill-artisan-500 text-artisan-600" /> Avis récents
             </h2>
             {reviews.count === 0 ? (
@@ -255,7 +255,7 @@ function ArtisanDashboard() {
             )}
             <Link
               href="/artisan/profil"
-              className="pj-btn mt-4 min-h-11 w-full rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-extrabold text-slate-950 hover:bg-artisan-400"
+              className="pj-btn mt-4 min-h-11 w-full rounded-2xl bg-artisan-500 px-4 py-3 text-sm font-semibold text-slate-950 hover:bg-artisan-400"
             >
               <Briefcase size={16} aria-hidden="true" /> Gérer mon profil &amp; portfolio
             </Link>
@@ -263,7 +263,7 @@ function ArtisanDashboard() {
 
           <section className="soft-card p-5">
             <div className="mb-2.5 flex items-center justify-between gap-2">
-              <h2 className="text-sm font-extrabold text-slate-900">Dernières notifications</h2>
+              <h2 className="text-sm font-bold text-slate-900">Dernières notifications</h2>
               <Link href="/notifications" className="text-xs font-bold text-client-600 hover:underline">
                 Voir tout
               </Link>
@@ -291,7 +291,7 @@ function ArtisanDashboard() {
               refresh();
               load();
             }}
-            className="pj-btn min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50"
+            className="pj-btn min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
           >
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} aria-hidden="true" /> Actualiser
           </button>

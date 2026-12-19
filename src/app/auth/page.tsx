@@ -531,7 +531,7 @@ function AuthView() {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <BackButton fallbackHref="/bienvenue" />
-            <h1 className="font-display text-lg font-extrabold text-slate-900">
+            <h1 className="font-display text-lg font-bold text-slate-900">
               {mode === "login" ? "Connexion" : "Inscription"}
             </h1>
           </div>
@@ -549,7 +549,7 @@ function AuthView() {
               <img src="/images/proxyjob-square.webp" alt="ProxyJob" width={56} height={56} className="h-full w-full object-contain" />
             </div>
             <div>
-              <p className="font-display text-xl font-extrabold text-slate-900">
+              <p className="font-display text-xl font-bold text-slate-900">
                 Proxy<span className="text-client-600">Job</span>
               </p>
               <p className="text-xs font-semibold text-slate-500">Services locaux de confiance</p>
@@ -565,7 +565,7 @@ function AuthView() {
                 <Home size={18} />
               </span>
               <div>
-                <p className="text-sm font-extrabold text-slate-900">Espace Client (Bleu)</p>
+                <p className="text-sm font-semibold text-slate-900">Espace Client (Bleu)</p>
                 <p className="text-xs text-slate-600">Recherchez, comparez et publiez vos besoins</p>
               </div>
             </div>
@@ -574,7 +574,7 @@ function AuthView() {
                 <Wrench size={18} />
               </span>
               <div>
-                <p className="text-sm font-extrabold text-slate-900">Espace Jobeur (Jaune)</p>
+                <p className="text-sm font-semibold text-slate-900">Espace Jobeur (Jaune)</p>
                 <p className="text-xs text-slate-600">Trouvez des missions proches et développez votre activité</p>
               </div>
             </div>
@@ -631,7 +631,7 @@ function AuthView() {
                       });
                     }
                   }}
-                  className={`min-h-11 rounded-xl py-2.5 text-sm font-bold transition ${
+                  className={`min-h-11 rounded-xl py-2.5 text-sm font-semibold transition ${
                     mode === m ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
@@ -655,15 +655,15 @@ function AuthView() {
                   className="animate-pj-fade space-y-4"
                 >
                   <div className="rounded-2xl border border-client-100 bg-client-50/70 p-3.5 text-xs text-slate-700">
-                    <p className="font-extrabold text-slate-900">Connexion rapide par SMS (OTP Firebase)</p>
+                    <p className="font-semibold text-slate-900">Connexion rapide par SMS (OTP Firebase)</p>
                     <p className="mt-1">
                       Recevez un code à 6 chiffres par SMS. Pour valider un numéro sur un compte existant créé par mot de passe, utilisez plutôt{" "}
-                      <span className="font-bold">Mon compte &gt; Paramètres</span>.
+                      <span className="font-semibold">Mon compte &gt; Paramètres</span>.
                     </p>
                   </div>
 
                   <div>
-                    <label htmlFor="login-sms-phone" className="mb-1.5 block text-sm font-bold text-slate-700">
+                    <label htmlFor="login-sms-phone" className="mb-1.5 block text-sm font-semibold text-slate-700">
                       Numéro de téléphone (format international)
                     </label>
                     <input
@@ -684,7 +684,7 @@ function AuthView() {
 
                   {smsConfirmation && (
                     <div>
-                      <label htmlFor="login-sms-code" className="mb-1.5 block text-sm font-bold text-slate-700">
+                      <label htmlFor="login-sms-code" className="mb-1.5 block text-sm font-semibold text-slate-700">
                         Code à 6 chiffres envoyé à {smsSentTo}
                       </label>
                       <input
@@ -694,7 +694,7 @@ function AuthView() {
                         autoComplete="one-time-code"
                         maxLength={6}
                         placeholder="123456"
-                        className={`${inputCls} font-mono text-center text-lg tracking-[0.35em]`}
+                        className={`${inputCls} font-sans tabular-nums text-center text-lg tracking-[0.35em]`}
                         value={smsCode}
                         onChange={(e) => {
                           setSmsCode(e.target.value.replace(/\D/g, "").slice(0, 6));
@@ -715,7 +715,7 @@ function AuthView() {
                   <button
                     type="submit"
                     disabled={smsBusy || (smsConfirmation ? smsCode.length !== 6 : !smsPhone.trim())}
-                    className="pj-btn min-h-12 w-full rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white hover:bg-client-700 disabled:opacity-60"
+                    className="pj-btn min-h-12 w-full rounded-2xl bg-client-600 px-6 py-3.5 font-semibold text-white hover:bg-client-700 disabled:opacity-60"
                   >
                     {smsBusy
                       ? smsConfirmation
@@ -727,7 +727,7 @@ function AuthView() {
                   </button>
 
                   {smsConfirmation && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                       <button
                         type="button"
                         disabled={smsBusy}
@@ -759,7 +759,7 @@ function AuthView() {
                       setSmsCode("");
                       setError("");
                     }}
-                    className="pj-btn min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                    className="pj-btn min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     Revenir au mot de passe
                   </button>
@@ -783,7 +783,7 @@ function AuthView() {
                   </div>
                 )}
                 <div>
-                  <label htmlFor="login-contact" className="mb-1.5 block text-sm font-bold text-slate-700">
+                  <label htmlFor="login-contact" className="mb-1.5 block text-sm font-semibold text-slate-700">
                     Email ou numéro de téléphone
                   </label>
                   <input
@@ -802,7 +802,7 @@ function AuthView() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="login-password" className="mb-1.5 block text-sm font-bold text-slate-700">
+                  <label htmlFor="login-password" className="mb-1.5 block text-sm font-semibold text-slate-700">
                     Mot de passe
                   </label>
                   <div className="relative">
@@ -833,7 +833,7 @@ function AuthView() {
                   type="button"
                   onClick={submitForgotPassword}
                   disabled={resetLoading || loading}
-                  className="inline-flex min-h-11 items-center text-sm font-bold text-client-600 hover:underline disabled:opacity-60"
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-client-600 hover:underline disabled:opacity-60"
                 >
                   {resetLoading ? "Envoi du lien…" : "Mot de passe oublié ?"}
                 </button>
@@ -845,14 +845,14 @@ function AuthView() {
                 <button
                   type="submit"
                   disabled={loading || googleLoading}
-                  className="pj-btn min-h-12 w-full rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white hover:bg-client-700"
+                  className="pj-btn min-h-12 w-full rounded-2xl bg-client-600 px-6 py-3.5 font-semibold text-white hover:bg-client-700"
                 >
                   {loading ? "Connexion…" : "Me connecter"} <ArrowRight size={18} />
                 </button>
 
                 <div className="my-4 flex items-center gap-3">
                   <span className="h-px flex-1 bg-slate-200" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">ou</span>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">ou</span>
                   <span className="h-px flex-1 bg-slate-200" />
                 </div>
 
@@ -860,7 +860,7 @@ function AuthView() {
                   type="button"
                   onClick={submitGoogle}
                   disabled={loading || googleLoading}
-                  className="pj-btn min-h-12 w-full rounded-2xl border border-slate-200 bg-white px-6 py-3.5 font-bold text-slate-700 hover:bg-slate-50"
+                  className="pj-btn min-h-12 w-full rounded-2xl border border-slate-200 bg-white px-6 py-3.5 font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   {googleLoading ? (
                     <span className="flex items-center gap-2 text-sm text-slate-600">
@@ -883,7 +883,7 @@ function AuthView() {
                     setForgotMessage("");
                   }}
                   disabled={loading || googleLoading}
-                  className="pj-btn min-h-12 w-full rounded-2xl border border-client-200 bg-client-50/70 px-6 py-3 text-sm font-bold text-client-800 hover:bg-client-100/80"
+                  className="pj-btn min-h-12 w-full rounded-2xl border border-client-200 bg-client-50/70 px-6 py-3 text-sm font-semibold text-client-800 hover:bg-client-100/80"
                 >
                   <Smartphone size={17} aria-hidden="true" />
                   <span>Connexion par code SMS (OTP)</span>
@@ -901,7 +901,7 @@ function AuthView() {
                       />
                     ))}
                   </div>
-                  <p className="text-xs font-bold text-slate-500">
+                  <p className="text-xs font-semibold text-slate-500">
                     Étape {step} sur 3 · {step === 1 ? "Rôle" : step === 2 ? "Coordonnées" : "Finalisation"}
                   </p>
                 </div>
@@ -914,7 +914,7 @@ function AuthView() {
                           type="button"
                           onClick={submitGoogle}
                           disabled={loading || googleLoading}
-                          className="pj-btn min-h-12 w-full rounded-2xl border border-slate-200 bg-white px-6 py-3.5 font-bold text-slate-700 hover:bg-slate-50"
+                          className="pj-btn min-h-12 w-full rounded-2xl border border-slate-200 bg-white px-6 py-3.5 font-semibold text-slate-700 hover:bg-slate-50"
                         >
                           {googleLoading ? (
                             <span className="flex items-center gap-2 text-sm text-slate-600">
@@ -931,7 +931,7 @@ function AuthView() {
 
                         <div className="flex items-center gap-3">
                           <span className="h-px flex-1 bg-slate-200" />
-                          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">ou avec email / téléphone</span>
+                          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">ou avec email / téléphone</span>
                           <span className="h-px flex-1 bg-slate-200" />
                         </div>
                       </>
@@ -957,7 +957,7 @@ function AuthView() {
                     )}
 
                     <div className="space-y-3">
-                      <p className="text-sm font-bold text-slate-700">Comment souhaitez-vous utiliser ProxyJob ?</p>
+                      <p className="text-sm font-semibold text-slate-700">Comment souhaitez-vous utiliser ProxyJob ?</p>
                       {ROLE_CARDS.map((c) => (
                         <button
                           key={c.role}
@@ -974,7 +974,7 @@ function AuthView() {
                             <c.icon size={22} />
                           </span>
                           <span>
-                            <span className="block font-extrabold text-slate-900">{c.title}</span>
+                            <span className="block font-semibold text-slate-900">{c.title}</span>
                             <span className="block text-xs text-slate-500">{c.desc}</span>
                           </span>
                         </button>
@@ -985,7 +985,7 @@ function AuthView() {
                           setError("");
                           setStep(2);
                         }}
-                        className="pj-btn mt-2 min-h-12 w-full rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white hover:bg-client-700"
+                        className="pj-btn mt-2 min-h-12 w-full rounded-2xl bg-client-600 px-6 py-3.5 font-semibold text-white hover:bg-client-700"
                       >
                         Continuer <ArrowRight size={18} />
                       </button>
@@ -1007,7 +1007,7 @@ function AuthView() {
                       <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
                         <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" />
                         <div>
-                          <p className="text-xs font-extrabold text-emerald-900">
+                          <p className="text-xs font-semibold text-emerald-900">
                             {externalAuthKind === "phone" ? "Vérification SMS réussie" : "Authentification Google réussie"}
                           </p>
                           <p className="mt-1 text-xs text-emerald-700">
@@ -1020,7 +1020,7 @@ function AuthView() {
                     )}
 
                     <div>
-                      <label htmlFor="signup-name" className="mb-1.5 block text-sm font-bold text-slate-700">
+                      <label htmlFor="signup-name" className="mb-1.5 block text-sm font-semibold text-slate-700">
                         Nom complet
                       </label>
                       <input
@@ -1038,17 +1038,17 @@ function AuthView() {
                     </div>
                     {externalAuthKind === "phone" ? (
                       <div>
-                        <span className="mb-1.5 block text-sm font-bold text-slate-700">Numéro vérifié par SMS</span>
-                        <div className="flex min-h-11 items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-sm font-bold text-emerald-900">
+                        <span className="mb-1.5 block text-sm font-semibold text-slate-700">Numéro vérifié par SMS</span>
+                        <div className="flex min-h-11 items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-sm font-semibold text-emerald-900">
                           <span>{form.contact || googleEmail}</span>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700 ring-1 ring-emerald-200">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
                             <CheckCircle2 size={12} aria-hidden="true" /> Vérifié
                           </span>
                         </div>
                       </div>
                     ) : (
                       <div>
-                        <label htmlFor="signup-contact" className="mb-1.5 block text-sm font-bold text-slate-700">
+                        <label htmlFor="signup-contact" className="mb-1.5 block text-sm font-semibold text-slate-700">
                           {isGoogleCompletion
                             ? "Numéro de téléphone (facultatif)"
                             : "Email ou numéro de téléphone"}
@@ -1078,7 +1078,7 @@ function AuthView() {
 
                     {!isGoogleCompletion && (
                       <div>
-                        <label htmlFor="signup-password" className="mb-1.5 block text-sm font-bold text-slate-700">
+                        <label htmlFor="signup-password" className="mb-1.5 block text-sm font-semibold text-slate-700">
                           Mot de passe
                         </label>
                         <div className="relative">
@@ -1110,7 +1110,7 @@ function AuthView() {
                     {role !== "client" && (
                       <>
                         <div>
-                          <label htmlFor="signup-activity" className="mb-1.5 block text-sm font-bold text-slate-700">
+                          <label htmlFor="signup-activity" className="mb-1.5 block text-sm font-semibold text-slate-700">
                             Votre activité
                           </label>
                           <select
@@ -1144,7 +1144,7 @@ function AuthView() {
                           )}
                         </div>
                         <div>
-                          <span className="mb-1.5 block text-sm font-bold text-slate-700">Vous êtes…</span>
+                          <span className="mb-1.5 block text-sm font-semibold text-slate-700">Vous êtes…</span>
                           <div className="grid grid-cols-2 gap-2">
                             {(
                               [
@@ -1157,7 +1157,7 @@ function AuthView() {
                                 type="button"
                                 aria-pressed={form.entityType === val}
                                 onClick={() => setForm({ ...form, entityType: val })}
-                                className={`min-h-11 rounded-2xl border-2 px-4 py-2.5 text-sm font-bold transition ${
+                                className={`min-h-11 rounded-2xl border-2 px-4 py-2.5 text-sm font-semibold transition ${
                                   form.entityType === val
                                     ? "border-artisan-500 bg-artisan-50 text-slate-900"
                                     : "border-slate-100 bg-slate-50/70 text-slate-600 hover:bg-white"
@@ -1170,7 +1170,7 @@ function AuthView() {
                         </div>
                         {form.entityType === "entreprise" && (
                           <div>
-                            <label htmlFor="signup-company" className="mb-1.5 block text-sm font-bold text-slate-700">
+                            <label htmlFor="signup-company" className="mb-1.5 block text-sm font-semibold text-slate-700">
                               Raison sociale
                             </label>
                             <input
@@ -1201,14 +1201,14 @@ function AuthView() {
                           setError("");
                           setStep(1);
                         }}
-                        className="pj-btn min-h-12 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 font-bold text-slate-600 hover:bg-slate-50"
+                        className="pj-btn min-h-12 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 font-semibold text-slate-600 hover:bg-slate-50"
                       >
                         Retour
                       </button>
                       <button
                         type="submit"
                         disabled={loading}
-                        className="pj-btn min-h-12 flex-1 rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white hover:bg-client-700"
+                        className="pj-btn min-h-12 flex-1 rounded-2xl bg-client-600 px-6 py-3.5 font-semibold text-white hover:bg-client-700"
                       >
                         {loading
                           ? isGoogleCompletion
@@ -1242,7 +1242,7 @@ function AuthView() {
                         <CheckCircle2 size={38} className="mx-auto text-emerald-600" />
                       )}
                       <p
-                        className={`mt-2 text-base font-extrabold ${
+                        className={`mt-2 text-base font-semibold ${
                           !isGoogleCompletion &&
                           ((requiresEmailCheck && !emailConfirmed) ||
                             (createdContact?.kind === "phone" && !step3PhoneVerified && !emailConfirmed))
@@ -1284,14 +1284,14 @@ function AuthView() {
                           <p className="text-xs text-slate-600">
                             Numéro enregistré : <strong>{createdContact.value}</strong>
                             {step3PhoneVerified && (
-                              <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                              <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
                                 <CheckCircle2 size={11} aria-hidden="true" /> Vérifié par SMS
                               </span>
                             )}
                           </p>
                           {!step3PhoneVerified && (
                             <div className="rounded-xl border border-amber-200 bg-white/95 p-3 text-left">
-                              <p className="text-xs font-bold text-slate-900">
+                              <p className="text-xs font-semibold text-slate-900">
                                 Vérification SMS requise pour activer l&apos;accès :
                               </p>
                               <p className="mt-0.5 text-[11px] text-slate-600">
@@ -1319,7 +1319,7 @@ function AuthView() {
                                       setStep3SmsBusy(false);
                                     }
                                   }}
-                                  className="pj-btn mt-2 min-h-11 w-full rounded-xl border border-client-200 bg-client-50 px-3.5 py-2 text-xs font-bold text-client-800 hover:bg-client-100 disabled:opacity-60"
+                                  className="pj-btn mt-2 min-h-11 w-full rounded-xl border border-client-200 bg-client-50 px-3.5 py-2 text-xs font-semibold text-client-800 hover:bg-client-100 disabled:opacity-60"
                                 >
                                   <Smartphone size={14} aria-hidden="true" />
                                   {step3SmsBusy ? "Envoi du code SMS…" : "Vérifier par code SMS (OTP)"}
@@ -1333,7 +1333,7 @@ function AuthView() {
                                     autoComplete="one-time-code"
                                     maxLength={6}
                                     placeholder="Code à 6 chiffres"
-                                    className={`${inputCls} font-mono text-center text-base tracking-[0.3em]`}
+                                    className={`${inputCls} font-sans tabular-nums text-center text-base tracking-[0.3em]`}
                                     value={step3SmsCode}
                                     onChange={(e) => {
                                       setStep3SmsCode(e.target.value.replace(/\D/g, "").slice(0, 6));
@@ -1368,7 +1368,7 @@ function AuthView() {
                                         setStep3SmsBusy(false);
                                       }
                                     }}
-                                    className="pj-btn min-h-11 w-full rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                                    className="pj-btn min-h-11 w-full rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
                                   >
                                     {step3SmsBusy ? "Validation…" : "Confirmer le code SMS"}
                                   </button>
@@ -1388,7 +1388,7 @@ function AuthView() {
                                     setStep(2);
                                     router.replace("/auth?mode=signup");
                                   }}
-                                  className="pj-interactive min-h-11 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                                  className="pj-interactive min-h-11 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                                 >
                                   Utiliser plutôt un email
                                 </button>
@@ -1404,7 +1404,7 @@ function AuthView() {
                             type="button"
                             onClick={() => checkEmailConfirmed(false)}
                             disabled={verifyBusy}
-                            className="pj-btn min-h-11 w-full rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800"
+                            className="pj-btn min-h-11 w-full rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-800"
                           >
                             {verifyBusy ? "Vérification…" : "J'ai confirmé mon email"}
                           </button>
@@ -1425,7 +1425,7 @@ function AuthView() {
                                 }
                               }}
                               disabled={resendBusy}
-                              className="pj-interactive min-h-11 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                              className="pj-interactive min-h-11 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                             >
                               {resendBusy ? "Envoi…" : "Renvoyer l'email"}
                             </button>
@@ -1440,7 +1440,7 @@ function AuthView() {
                                 setStep(2);
                                 router.replace("/auth?mode=signup");
                               }}
-                              className="pj-interactive min-h-11 rounded-xl px-3 py-2 text-xs font-bold text-slate-600 hover:bg-white/70 hover:text-slate-900"
+                              className="pj-interactive min-h-11 rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-white/70 hover:text-slate-900"
                             >
                               Changer d&apos;adresse
                             </button>
@@ -1461,7 +1461,7 @@ function AuthView() {
                                 setMode("login");
                                 router.replace("/auth?mode=login");
                               }}
-                              className="pj-interactive min-h-11 rounded-xl px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-100/70"
+                              className="pj-interactive min-h-11 rounded-xl px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100/70"
                             >
                               Déconnexion
                             </button>
@@ -1485,7 +1485,7 @@ function AuthView() {
                       <div className="flex items-start gap-3">
                         <ShieldCheck size={22} className="mt-0.5 shrink-0 text-emerald-600" />
                         <div className="text-sm leading-relaxed text-slate-600">
-                          <p className="font-extrabold text-slate-900">Un dernier point : votre sécurité</p>
+                          <p className="font-semibold text-slate-900">Un dernier point : votre sécurité</p>
                           <p className="mt-1">
                             Consultez toujours les profils et les avis, échangez sur la messagerie ProxyJob et signalez
                             tout comportement abusif.
@@ -1494,7 +1494,7 @@ function AuthView() {
                             href="/securite"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="mt-1.5 inline-block font-bold text-client-600 underline"
+                            className="mt-1.5 inline-block font-semibold text-client-600 underline"
                           >
                             Lire la mise en garde complète
                           </Link>
@@ -1534,7 +1534,7 @@ function AuthView() {
                         if (fresh) cacheMe(fresh);
                         goHome(fresh?.spaces ?? registeredSpaces);
                       }}
-                      className="pj-btn min-h-12 w-full rounded-2xl bg-client-600 px-6 py-3.5 font-bold text-white hover:bg-client-700 disabled:opacity-40"
+                      className="pj-btn min-h-12 w-full rounded-2xl bg-client-600 px-6 py-3.5 font-semibold text-white hover:bg-client-700 disabled:opacity-40"
                     >
                       Accéder à mon espace <ArrowRight size={18} />
                     </button>

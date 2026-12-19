@@ -146,7 +146,7 @@ export function AdminConfirmDialog({
 
         {requireReason && (
           <div className="space-y-1.5">
-            <label htmlFor={`${titleId}-reason`} className="block text-xs font-bold uppercase tracking-wide text-slate-600">
+            <label htmlFor={`${titleId}-reason`} className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
               {reasonLabel}
             </label>
             <textarea
@@ -164,9 +164,9 @@ export function AdminConfirmDialog({
 
         {expectedPhrase && (
           <div className="space-y-1.5 rounded-2xl border border-rose-200 bg-rose-50/70 p-3.5">
-            <label htmlFor={`${titleId}-phrase`} className="block text-xs font-bold text-rose-800">
+            <label htmlFor={`${titleId}-phrase`} className="block text-xs font-semibold text-rose-800">
               Confirmation renforcée — recopiez exactement :{" "}
-              <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-rose-700 ring-1 ring-rose-200">
+              <code className="rounded bg-white px-1.5 py-0.5 font-sans tabular-nums text-[11px] text-rose-700 ring-1 ring-rose-200">
                 {expectedPhrase}
               </code>
             </label>
@@ -178,7 +178,7 @@ export function AdminConfirmDialog({
               value={phrase}
               onChange={(e) => setPhrase(e.target.value)}
               placeholder={expectedPhrase}
-              className="w-full rounded-xl border border-rose-200 bg-white px-3 py-2 font-mono text-xs text-slate-900"
+              className="w-full rounded-xl border border-rose-200 bg-white px-3 py-2 font-sans tabular-nums text-xs text-slate-900"
             />
           </div>
         )}
@@ -205,7 +205,7 @@ export function AdminConfirmDialog({
           <button
             type="submit"
             disabled={submitting}
-            className={`pj-btn rounded-2xl px-4 py-2.5 text-sm font-bold ${confirmBtnStyles}`}
+            className={`pj-btn rounded-2xl px-4 py-2.5 text-sm font-semibold ${confirmBtnStyles}`}
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
             {confirmLabel}

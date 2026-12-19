@@ -234,14 +234,14 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
             <button
               type="button"
               onClick={() => void load()}
-              className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 shadow-xs hover:bg-slate-50"
+              className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
             >
               Réessayer
             </button>
           )}
           <Link
             href="/client/recherche"
-            className="pj-btn min-h-11 rounded-2xl bg-client-600 px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-client-700"
+            className="pj-btn min-h-11 rounded-2xl bg-client-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-client-700"
           >
             <ArrowLeft size={16} aria-hidden="true" /> Retour à la recherche
           </Link>
@@ -285,7 +285,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="max-w-full truncate text-xl font-extrabold">{a.name}</h1>
+                  <h1 className="max-w-full truncate text-xl font-bold">{a.name}</h1>
                   {a.emailVerified && (
                     <CheckCircle2 size={18} aria-hidden="true" className="shrink-0 text-artisan-400" />
                   )}
@@ -329,7 +329,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                 <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <Link
                     href={`/messagerie?with=${encodeURIComponent(a.id)}`}
-                    className="pj-btn min-h-11 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold text-client-600 hover:bg-client-50"
+                    className="pj-btn min-h-11 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-client-600 hover:bg-client-50"
                   >
                     <MessageCircle size={16} aria-hidden="true" /> Envoyer un message
                   </Link>
@@ -338,7 +338,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                     onClick={toggleFav}
                     disabled={favBusy}
                     aria-pressed={fav}
-                    className="pj-btn min-h-11 rounded-2xl bg-white/15 px-4 py-3 text-sm font-bold text-white backdrop-blur hover:bg-white/25"
+                    className="pj-btn min-h-11 rounded-2xl bg-white/15 px-4 py-3 text-sm font-semibold text-white backdrop-blur hover:bg-white/25"
                   >
                     <Heart size={16} aria-hidden="true" className={fav ? "fill-red-400 text-red-400" : ""} />
                     {fav ? "Favori" : "Favoris"}
@@ -366,7 +366,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                     setModalError("");
                     setShowReview(true);
                   }}
-                  className="pj-btn min-h-12 w-full rounded-2xl bg-artisan-500 px-6 py-3.5 text-base font-extrabold text-slate-950 hover:brightness-95"
+                  className="pj-btn min-h-12 w-full rounded-2xl bg-artisan-500 px-6 py-3.5 text-base font-semibold text-slate-950 hover:brightness-95"
                 >
                   <Star size={20} aria-hidden="true" className="fill-slate-950 text-slate-950" /> Noter ce jobeur
                 </button>
@@ -378,7 +378,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                   setModalError("");
                   setShowReport(true);
                 }}
-                className="pj-btn min-h-11 w-full rounded-2xl border border-red-200/80 bg-red-50/80 px-4 py-3 text-sm font-bold text-red-700 hover:bg-red-100/70"
+                className="pj-btn min-h-11 w-full rounded-2xl border border-red-200/80 bg-red-50/80 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-100/70"
               >
                 <Flag size={15} aria-hidden="true" /> Signaler cet utilisateur
               </button>
@@ -389,14 +389,14 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
         {/* Colonne droite : Bio, Disponibilité, Portfolio, Avis */}
         <div className="space-y-4 lg:col-span-7">
           <section className="soft-card p-5">
-            <h2 className="mb-2 text-sm font-extrabold text-slate-900">À propos</h2>
+            <h2 className="mb-2 text-sm font-bold text-slate-900">À propos</h2>
             <p className="text-sm leading-relaxed text-slate-600">
               {a.description || "Ce jobeur n'a pas encore ajouté de présentation détaillée."}
             </p>
             {(a.skills ?? []).length > 0 && (
               <div className="mt-3.5 flex flex-wrap gap-1.5">
                 {a.skills.map((s) => (
-                  <span key={s} className="rounded-full bg-client-50 px-3 py-1 text-xs font-bold text-client-700">
+                  <span key={s} className="rounded-full bg-client-50 px-3 py-1 text-xs font-semibold text-client-700">
                     {s}
                   </span>
                 ))}
@@ -405,7 +405,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
           </section>
 
           <section className="soft-card p-5">
-            <h2 className="mb-2.5 flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
+            <h2 className="mb-2.5 flex items-center gap-1.5 text-sm font-bold text-slate-900">
               <CalendarClock size={16} aria-hidden="true" className="text-client-600" /> Disponibilité &amp; zone
             </h2>
             <p className="mb-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
@@ -416,7 +416,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                 <span className="text-sm text-slate-500">À définir</span>
               ) : (
                 (a.availability?.days ?? []).map((d) => (
-                  <span key={d} className="rounded-xl bg-artisan-100 px-3 py-1 text-xs font-extrabold text-amber-900">
+                  <span key={d} className="rounded-xl bg-artisan-100 px-3 py-1 text-xs font-semibold text-amber-900">
                     {d}
                   </span>
                 ))
@@ -424,7 +424,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
             </div>
             {a.availability?.hours && <p className="mt-2.5 text-sm font-medium text-slate-600">{a.availability.hours}</p>}
             {a.completedJobs > 0 && (
-              <p className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+              <p className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
                 <CheckCircle2 size={14} aria-hidden="true" /> {a.completedJobs} prestations réalisées
               </p>
             )}
@@ -434,7 +434,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
             <section className="soft-card p-5">
               <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
                 <div>
-                  <h2 className="font-display text-sm font-extrabold text-slate-900">Portfolio &amp; Réalisations</h2>
+                  <h2 className="font-display text-sm font-bold text-slate-900">Portfolio &amp; Réalisations</h2>
                   <p className="text-[11px] font-semibold text-slate-500">
                     Comparatif Avant / Après &amp; Dossiers galerie
                   </p>
@@ -442,7 +442,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                 <button
                   type="button"
                   onClick={() => setPortfolioModal({})}
-                  className="pj-btn min-h-11 rounded-2xl bg-client-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-client-700"
+                  className="pj-btn min-h-11 rounded-2xl bg-client-600 px-4 py-2 text-xs font-semibold text-white hover:bg-client-700"
                 >
                   <Images size={15} aria-hidden="true" />
                   Voir Portfolio
@@ -470,7 +470,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                       {thumb && (
                         <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
                           <img src={thumb} alt={p.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
-                          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
+                          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-xs">
                             {isGallery ? (
                               <>
                                 <FolderOpen size={11} aria-hidden="true" />
@@ -486,7 +486,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                         </div>
                       )}
                       <div className="p-3">
-                        <p className="break-words text-xs font-extrabold text-slate-800">{p.title}</p>
+                        <p className="break-words text-xs font-semibold text-slate-800">{p.title}</p>
                         {p.description && <p className="mt-0.5 line-clamp-2 break-words text-[11px] text-slate-500">{p.description}</p>}
                       </div>
                     </button>
@@ -498,7 +498,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
 
           <section className="soft-card p-5">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="text-sm font-extrabold text-slate-900">Avis ({data.reviewCount})</h2>
+              <h2 className="text-sm font-bold text-slate-900">Avis ({data.reviewCount})</h2>
               {!isSelf && eligibleOffers.length > 0 && (
                 <button
                   type="button"
@@ -506,7 +506,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                     setModalError("");
                     setShowReview(true);
                   }}
-                  className="pj-interactive inline-flex min-h-11 items-center rounded-xl bg-client-50 px-3 text-xs font-bold text-client-700 hover:bg-client-100/80"
+                  className="pj-interactive inline-flex min-h-11 items-center rounded-xl bg-client-50 px-3 text-xs font-semibold text-client-700 hover:bg-client-100/80"
                 >
                   Laisser un avis
                 </button>
@@ -519,7 +519,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                 {data.reviews.map((r) => (
                   <div key={r.id} className="rounded-2xl bg-slate-50 p-3.5">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="break-words text-xs font-extrabold text-slate-800">{r.clientName}</p>
+                      <p className="break-words text-xs font-semibold text-slate-800">{r.clientName}</p>
                       <Stars value={r.rating} size={12} />
                     </div>
                     {r.comment && <p className="mt-1.5 break-words text-xs leading-relaxed text-slate-600">{r.comment}</p>}
@@ -564,7 +564,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
               aria-label="Prestation concernée"
               value={selectedOfferId}
               onChange={(e) => setSelectedOfferId(e.target.value)}
-              className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-client-500"
+              className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-client-500"
             >
               {eligibleOffers.map((o) => (
                 <option key={o.id} value={o.id}>
@@ -590,7 +590,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
             type="button"
             onClick={submitReview}
             disabled={busy}
-            className="pj-btn mt-3 min-h-11 w-full rounded-2xl bg-client-600 px-4 py-3 text-sm font-bold text-white hover:bg-client-700 disabled:opacity-60"
+            className="pj-btn mt-3 min-h-11 w-full rounded-2xl bg-client-600 px-4 py-3 text-sm font-semibold text-white hover:bg-client-700 disabled:opacity-60"
           >
             {busy ? "Envoi…" : "Publier mon avis"}
           </button>
@@ -628,7 +628,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
             type="button"
             onClick={submitReport}
             disabled={busy || reason.trim().length < 10}
-            className="pj-btn mt-3 min-h-11 w-full rounded-2xl bg-red-600 px-4 py-3 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-60"
+            className="pj-btn mt-3 min-h-11 w-full rounded-2xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
           >
             {busy ? "Envoi…" : "Envoyer le signalement"}
           </button>
@@ -671,7 +671,7 @@ function Modal({ title, children, onClose }: { title: string; children: ReactNod
         className="animate-pj-slide max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"
       >
         <div className="mb-2 flex items-center justify-between">
-          <h3 id={titleId} className="font-extrabold text-slate-900">
+          <h3 id={titleId} className="font-bold text-slate-900">
             {title}
           </h3>
           <button

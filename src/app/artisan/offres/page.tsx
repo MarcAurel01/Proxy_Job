@@ -174,7 +174,7 @@ function OffresView() {
 
   return (
     <div className="space-y-5">
-      <h1 className="font-display text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">Missions et candidatures</h1>
+      <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">Missions et candidatures</h1>
       <div role="tablist" aria-label="Missions et candidatures" className="soft-card mx-auto grid max-w-xl grid-cols-2 bg-slate-100/90 p-1.5">
         {(
           [
@@ -188,7 +188,7 @@ function OffresView() {
             type="button"
             aria-selected={tab === val}
             onClick={() => setTab(val)}
-            className={`min-h-11 rounded-2xl px-2 py-2.5 text-xs font-bold transition-[color,background-color,box-shadow] duration-200 ease-in-out active:scale-95 sm:text-sm ${
+            className={`min-h-11 rounded-2xl px-2 py-2.5 text-xs font-semibold transition-[color,background-color,box-shadow] duration-200 ease-in-out active:scale-95 sm:text-sm ${
               tab === val ? "bg-white text-slate-900 shadow-sm ring-1 ring-artisan-300/80" : "text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -213,7 +213,7 @@ function OffresView() {
                 }).finally(() => setLoading(false));
               }
             }}
-            className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
+            className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
           >
             Réessayer
           </button>
@@ -231,7 +231,7 @@ function OffresView() {
                 aria-label="Filtrer par catégorie"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-base font-bold text-slate-700 outline-none focus:border-artisan-500 focus:ring-2 focus:ring-artisan-100 sm:text-xs"
+                className="min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-base font-semibold text-slate-700 outline-none focus:border-artisan-500 focus:ring-2 focus:ring-artisan-100 sm:text-xs"
               >
                 <option value="Tous">Toutes catégories</option>
                 {CATEGORIES.map((c) => (
@@ -312,9 +312,9 @@ function OffresView() {
                   <CategoryTile category={p.category} tone="artisan" size="sm" />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-extrabold text-slate-900">{p.title}</p>
+                      <p className="font-semibold text-slate-900">{p.title}</p>
                       {p.urgent && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200/80">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200/80">
                           <Zap size={11} aria-hidden="true" /> Urgent
                         </span>
                       )}
@@ -363,7 +363,7 @@ function OffresView() {
                   />
                   <Link
                     href={`/messagerie?with=${encodeURIComponent(p.clientId)}`}
-                    className="pj-btn min-h-11 w-full rounded-2xl bg-artisan-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-xs hover:bg-artisan-400"
+                    className="pj-btn min-h-11 w-full rounded-2xl bg-artisan-500 px-4 py-2.5 text-xs font-semibold text-slate-950 shadow-xs hover:bg-artisan-400"
                   >
                     <MessageCircle size={15} aria-hidden="true" /> Discuter avec {p.clientName}
                   </Link>

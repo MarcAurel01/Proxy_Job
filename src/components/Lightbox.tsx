@@ -74,7 +74,7 @@ export function Lightbox({
       onClick={onClose}
     >
       <div className="flex items-center justify-between p-4 pt-[max(1rem,env(safe-area-inset-top))]">
-        <span className="text-sm font-bold text-white/80">
+        <span className="text-sm font-semibold text-white/80">
           {gallery && images.length > 1 ? `${index + 1} / ${images.length}` : ""}
         </span>
         <button

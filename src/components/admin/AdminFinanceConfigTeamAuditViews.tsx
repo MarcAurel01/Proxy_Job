@@ -139,7 +139,7 @@ export function AdminFinanceView({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-xl font-extrabold text-slate-900">
+          <h1 className="font-display text-xl font-bold text-slate-900">
             Gestion financière et crédits
           </h1>
           <p className="text-xs text-slate-500">
@@ -166,7 +166,7 @@ export function AdminFinanceView({
                   ])
                 )
               }
-              className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
+              className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
             >
               <Download className="h-3.5 w-3.5" />
               Export CSV
@@ -175,7 +175,7 @@ export function AdminFinanceView({
           <button
             type="button"
             onClick={() => void load()}
-            className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
+            className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Actualiser
@@ -195,8 +195,8 @@ export function AdminFinanceView({
       ) : data ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="soft-card p-4">
-            <p className="text-[11px] font-bold uppercase text-slate-500">Revenus multidevises</p>
-            <p className="mt-1 font-display text-xl font-extrabold text-slate-900">
+            <p className="text-[11px] font-semibold uppercase text-slate-500">Revenus multidevises</p>
+            <p className="mt-1 font-display text-xl font-bold text-slate-900">
               {formatMoneyAmount(data.summary.revenueByCurrency.XOF ?? 0, "XOF")}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500">
@@ -205,15 +205,15 @@ export function AdminFinanceView({
             </p>
           </div>
           <div className="soft-card p-4">
-            <p className="text-[11px] font-bold uppercase text-slate-500">Crédits disponibles</p>
-            <p className="mt-1 font-display text-xl font-extrabold text-client-700">
+            <p className="text-[11px] font-semibold uppercase text-slate-500">Crédits disponibles</p>
+            <p className="mt-1 font-display text-xl font-bold text-client-700">
               {data.summary.totalAvailableCredits}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500">{data.summary.walletsCount} portefeuille(s)</p>
           </div>
           <div className="soft-card p-4">
-            <p className="text-[11px] font-bold uppercase text-slate-500">Crédits dépensés / Boosts</p>
-            <p className="mt-1 font-display text-xl font-extrabold text-slate-900">
+            <p className="text-[11px] font-semibold uppercase text-slate-500">Crédits dépensés / Boosts</p>
+            <p className="mt-1 font-display text-xl font-bold text-slate-900">
               {data.summary.totalSpentCredits}{" "}
               <span className="text-xs font-semibold text-slate-500">
                 ({data.summary.boostOrdersCount} boosts)
@@ -221,8 +221,8 @@ export function AdminFinanceView({
             </p>
           </div>
           <div className="soft-card p-4">
-            <p className="text-[11px] font-bold uppercase text-slate-500">Remboursés / Retraits</p>
-            <p className="mt-1 font-display text-xl font-extrabold text-amber-700">
+            <p className="text-[11px] font-semibold uppercase text-slate-500">Remboursés / Retraits</p>
+            <p className="mt-1 font-display text-xl font-bold text-amber-700">
               {data.summary.totalRefundedCredits} cr.
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500">{data.summary.payoutRequestsCount} demande(s)</p>
@@ -251,7 +251,7 @@ export function AdminFinanceView({
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <label className="block text-xs font-bold text-slate-600">UID utilisateur cible</label>
+              <label className="block text-xs font-semibold text-slate-600">UID utilisateur cible</label>
               <input
                 type="text"
                 required
@@ -262,7 +262,7 @@ export function AdminFinanceView({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600">Type d&apos;opération</label>
+              <label className="block text-xs font-semibold text-slate-600">Type d&apos;opération</label>
               <select
                 value={operationType}
                 onChange={(e) => setOperationType(e.target.value as typeof operationType)}
@@ -276,7 +276,7 @@ export function AdminFinanceView({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600">Crédits</label>
+              <label className="block text-xs font-semibold text-slate-600">Crédits</label>
               <input
                 type="number"
                 min={0}
@@ -288,7 +288,7 @@ export function AdminFinanceView({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600">Montant monétaire</label>
+              <label className="block text-xs font-semibold text-slate-600">Montant monétaire</label>
               <input
                 type="number"
                 min={0}
@@ -299,7 +299,7 @@ export function AdminFinanceView({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600">Devise</label>
+              <label className="block text-xs font-semibold text-slate-600">Devise</label>
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as typeof currency)}
@@ -312,7 +312,7 @@ export function AdminFinanceView({
             </div>
             {operationType === "refund_credit" && (
               <div>
-                <label className="block text-xs font-bold text-slate-600">ID transaction d&apos;origine</label>
+                <label className="block text-xs font-semibold text-slate-600">ID transaction d&apos;origine</label>
                 <input
                   type="text"
                   required
@@ -325,7 +325,7 @@ export function AdminFinanceView({
           </div>
           <button
             type="submit"
-            className="pj-btn rounded-2xl bg-client-600 px-4 py-2.5 text-xs font-bold text-white"
+            className="pj-btn rounded-2xl bg-client-600 px-4 py-2.5 text-xs font-semibold text-white"
           >
             Exécuter l&apos;opération (audit + réauthentification)
           </button>
@@ -347,7 +347,7 @@ export function AdminFinanceView({
             type="button"
             aria-selected={activeListTab === id}
             onClick={() => setActiveListTab(id)}
-            className={`min-h-11 rounded-2xl px-4 py-2 text-xs font-bold transition-colors ${
+            className={`min-h-11 rounded-2xl px-4 py-2 text-xs font-semibold transition-colors ${
               activeListTab === id
                 ? "bg-client-600 text-white shadow-xs"
                 : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -363,7 +363,7 @@ export function AdminFinanceView({
         <div tabIndex={0} role="region" aria-label="Transactions financières" className="admin-table-region">
           <table className="admin-responsive-table w-full border-collapse text-left text-xs">
             <caption className="sr-only">Journal des transactions financières ProxyJob</caption>
-            <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+            <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
               <tr>
                 <th className="border-b border-slate-200 px-4 py-3">Date</th>
                 <th className="border-b border-slate-200 px-4 py-3">Type</th>
@@ -379,13 +379,13 @@ export function AdminFinanceView({
                     <td data-label="Date" className="px-4 py-2.5 text-slate-500">
                       {t.createdAtIso ? new Date(t.createdAtIso).toLocaleString("fr-FR") : "—"}
                     </td>
-                    <td data-label="Type" className="px-4 py-2.5 font-bold text-slate-900">
+                    <td data-label="Type" className="px-4 py-2.5 font-semibold text-slate-900">
                       {t.type}
                     </td>
-                    <td data-label="UID" className="px-4 py-2.5 font-mono text-[11px] text-slate-600">
+                    <td data-label="UID" className="px-4 py-2.5 font-sans tabular-nums text-[11px] text-slate-600">
                       {t.userId}
                     </td>
-                    <td data-label="Montant" className="px-4 py-2.5 font-bold">
+                    <td data-label="Montant" className="px-4 py-2.5 font-semibold">
                       {t.creditsDelta >= 0 ? `+${t.creditsDelta}` : t.creditsDelta} cr. •{" "}
                       {formatMoneyAmount(t.monetaryAmount, t.currency)}
                     </td>
@@ -412,7 +412,7 @@ export function AdminFinanceView({
           {data?.wallets?.length ? (
             data.wallets.map((w) => (
               <div key={w.uid} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-4 py-3 text-xs">
-                <span className="font-mono font-bold text-slate-800">{w.uid}</span>
+                <span className="font-sans tabular-nums font-semibold text-slate-800">{w.uid}</span>
                 <div className="flex flex-wrap gap-3 text-slate-600">
                   <span>Solde : <strong className="text-client-700">{w.balance} cr.</strong></span>
                   <span>Achetés : <strong>{w.lifetimePurchased} cr.</strong></span>
@@ -432,10 +432,10 @@ export function AdminFinanceView({
             data.boostOrders.map((b) => (
               <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-4 py-3 text-xs">
                 <div>
-                  <p className="font-mono font-bold text-slate-900">{b.id}</p>
+                  <p className="font-sans tabular-nums font-semibold text-slate-900">{b.id}</p>
                   <p className="text-slate-500">UID : {String(b.userId ?? "—")}</p>
                 </div>
-                <span className="rounded-full bg-client-50 px-2.5 py-1 font-bold text-client-700">
+                <span className="rounded-full bg-client-50 px-2.5 py-1 font-semibold text-client-700">
                   {String(b.status ?? "active")}
                 </span>
               </div>
@@ -455,7 +455,7 @@ export function AdminFinanceView({
               return (
                 <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-4 py-3 text-xs">
                   <div>
-                    <p className="font-mono font-bold text-slate-900">{p.id}</p>
+                    <p className="font-sans tabular-nums font-semibold text-slate-900">{p.id}</p>
                     <p className="text-slate-600">
                       UID : {pUid || "—"} • Statut : <strong>{pStatus}</strong>
                     </p>
@@ -465,14 +465,14 @@ export function AdminFinanceView({
                       <button
                         type="button"
                         onClick={() => setPendingPayoutAction({ payoutId: p.id, targetUid: pUid, action: "payout_settle" })}
-                        className="pj-btn min-h-11 rounded-xl bg-emerald-600 px-3 py-1.5 font-bold text-white"
+                        className="pj-btn min-h-11 rounded-xl bg-emerald-600 px-3 py-1.5 font-semibold text-white"
                       >
                         Marquer payé
                       </button>
                       <button
                         type="button"
                         onClick={() => setPendingPayoutAction({ payoutId: p.id, targetUid: pUid, action: "payout_reject" })}
-                        className="pj-btn min-h-11 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 font-bold text-rose-700"
+                        className="pj-btn min-h-11 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 font-semibold text-rose-700"
                       >
                         Rejeter
                       </button>
@@ -634,7 +634,7 @@ export function AdminConfigView({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-xl font-extrabold text-slate-900">
+          <h1 className="font-display text-xl font-bold text-slate-900">
             Configuration de l&apos;application <span className="text-xs text-slate-500">(v{version})</span>
           </h1>
           <p className="text-xs text-slate-500">
@@ -644,7 +644,7 @@ export function AdminConfigView({
         <button
           type="button"
           onClick={() => void load()}
-          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
+          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Actualiser
@@ -667,7 +667,7 @@ export function AdminConfigView({
             Paramètres généraux
           </h3>
           <div>
-            <label className="block text-xs font-bold text-slate-600">Annonce générale</label>
+            <label className="block text-xs font-semibold text-slate-600">Annonce générale</label>
             <input
               type="text"
               value={announcement}
@@ -677,7 +677,7 @@ export function AdminConfigView({
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-600">Catégories (séparées par virgules)</label>
+            <label className="block text-xs font-semibold text-slate-600">Catégories (séparées par virgules)</label>
             <input
               type="text"
               value={categoriesText}
@@ -687,7 +687,7 @@ export function AdminConfigView({
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-600">Zones géographiques actives</label>
+            <label className="block text-xs font-semibold text-slate-600">Zones géographiques actives</label>
             <input
               type="text"
               value={serviceZones}
@@ -700,7 +700,7 @@ export function AdminConfigView({
             <button
               type="button"
               onClick={() => setConfirmKind("standard")}
-              className="pj-btn rounded-2xl bg-client-600 px-4 py-2.5 text-xs font-bold text-white"
+              className="pj-btn rounded-2xl bg-client-600 px-4 py-2.5 text-xs font-semibold text-white"
             >
               Enregistrer paramètres généraux
             </button>
@@ -713,7 +713,7 @@ export function AdminConfigView({
             Paramètres critiques (Super Admin)
           </h3>
           <div>
-            <label className="block text-xs font-bold text-slate-600">Tarif Boost 24h (XOF)</label>
+            <label className="block text-xs font-semibold text-slate-600">Tarif Boost 24h (XOF)</label>
             <input
               type="number"
               min={0}
@@ -724,7 +724,7 @@ export function AdminConfigView({
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-bold text-slate-600">Commission plateforme (%)</label>
+              <label className="block text-xs font-semibold text-slate-600">Commission plateforme (%)</label>
               <input
                 type="number"
                 min={0}
@@ -736,7 +736,7 @@ export function AdminConfigView({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600">Seuil min. retrait (XOF)</label>
+              <label className="block text-xs font-semibold text-slate-600">Seuil min. retrait (XOF)</label>
               <input
                 type="number"
                 min={0}
@@ -747,7 +747,7 @@ export function AdminConfigView({
               />
             </div>
           </div>
-          <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900">
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
             <input
               type="checkbox"
               checked={maintenanceMode}
@@ -759,7 +759,7 @@ export function AdminConfigView({
             <button
               type="button"
               onClick={() => setConfirmKind("critical")}
-              className="pj-btn rounded-2xl bg-amber-600 px-4 py-2.5 text-xs font-bold text-white"
+              className="pj-btn rounded-2xl bg-amber-600 px-4 py-2.5 text-xs font-semibold text-white"
             >
               Appliquer paramètres critiques
             </button>
@@ -903,7 +903,7 @@ export function AdminTeamView({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-xl font-extrabold text-slate-900">
+          <h1 className="font-display text-xl font-bold text-slate-900">
             Gestion des administrateurs
           </h1>
           <p className="text-xs text-slate-500">
@@ -913,7 +913,7 @@ export function AdminTeamView({
         <button
           type="button"
           onClick={() => void load()}
-          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
+          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Actualiser
@@ -956,7 +956,7 @@ export function AdminTeamView({
                 </option>
               ))}
             </select>
-            <button type="submit" className="pj-btn rounded-2xl bg-client-600 px-4 py-2 text-xs font-bold text-white">
+            <button type="submit" className="pj-btn rounded-2xl bg-client-600 px-4 py-2 text-xs font-semibold text-white">
               Attribuer le rôle
             </button>
           </div>
@@ -977,11 +977,11 @@ export function AdminTeamView({
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <strong className="text-sm text-slate-900">{m.email}</strong>
-                <span className="rounded-full bg-client-50 px-2.5 py-0.5 text-[11px] font-bold text-client-700 ring-1 ring-client-200">
+                <span className="rounded-full bg-client-50 px-2.5 py-0.5 text-[11px] font-semibold text-client-700 ring-1 ring-client-200">
                   {m.role}
                 </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                     m.status === "active"
                       ? "bg-emerald-50 text-emerald-700"
                       : "bg-rose-50 text-rose-700"
@@ -990,7 +990,7 @@ export function AdminTeamView({
                   {m.status}
                 </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                     m.mfaEnrolled ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"
                   }`}
                 >
@@ -998,7 +998,7 @@ export function AdminTeamView({
                 </span>
                 {m.proxyjobId && <ProxyJobIdBadge proxyjobId={m.proxyjobId} variant="inline" />}
               </div>
-              <p className="font-mono text-[11px] text-slate-500">
+              <p className="font-sans tabular-nums text-[11px] text-slate-500">
                 UID : {m.uid} • Claims v{m.claimsVersion}
               </p>
             </div>
@@ -1008,7 +1008,7 @@ export function AdminTeamView({
                   <button
                     type="button"
                     onClick={() => setPendingAction({ mode: "suspend", uid: m.uid, email: m.email })}
-                    className="min-h-11 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"
+                    className="min-h-11 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800"
                   >
                     Suspendre
                   </button>
@@ -1017,7 +1017,7 @@ export function AdminTeamView({
                   <button
                     type="button"
                     onClick={() => setPendingAction({ mode: "reactivate", uid: m.uid, role: m.role, email: m.email })}
-                    className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700"
+                    className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700"
                   >
                     Réactiver
                   </button>
@@ -1026,7 +1026,7 @@ export function AdminTeamView({
                   <button
                     type="button"
                     onClick={() => setPendingAction({ mode: "reset_mfa", uid: m.uid, email: m.email })}
-                    className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     Réinitialiser MFA
                   </button>
@@ -1035,7 +1035,7 @@ export function AdminTeamView({
                   <button
                     type="button"
                     onClick={() => setPendingAction({ mode: "revoke", uid: m.uid, email: m.email })}
-                    className="min-h-11 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white"
+                    className="min-h-11 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white"
                   >
                     Révoquer
                   </button>
@@ -1169,7 +1169,7 @@ export function AdminAuditView() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-xl font-extrabold text-slate-900">
+          <h1 className="font-display text-xl font-bold text-slate-900">
             Journal d&apos;activité &amp; d&apos;audit
           </h1>
           <p className="text-xs text-slate-500">
@@ -1196,7 +1196,7 @@ export function AdminAuditView() {
                   ])
                 )
               }
-              className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
+              className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
             >
               <Download className="h-3.5 w-3.5" />
               Export CSV
@@ -1205,7 +1205,7 @@ export function AdminAuditView() {
           <button
             type="button"
             onClick={() => void load()}
-            className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
+            className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Actualiser
@@ -1251,7 +1251,7 @@ export function AdminAuditView() {
         <div tabIndex={0} role="region" aria-label="Journal d'audit" className="admin-table-region">
           <table className="admin-responsive-table w-full border-collapse text-left text-xs">
             <caption className="sr-only">Entrées du journal d&apos;audit administratif</caption>
-            <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+            <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
               <tr>
                 <th className="border-b border-slate-200 px-4 py-3">Date</th>
                 <th className="border-b border-slate-200 px-4 py-3">Acteur</th>
@@ -1276,12 +1276,12 @@ export function AdminAuditView() {
                       {l.occurredAtIso ? new Date(l.occurredAtIso).toLocaleString("fr-FR") : "—"}
                     </td>
                     <td data-label="Acteur" className="px-4 py-2.5">
-                      <div className="font-bold text-slate-900">{l.adminRole}</div>
+                      <div className="font-semibold text-slate-900">{l.adminRole}</div>
                       <div className="text-[11px] text-slate-500">{l.adminEmail || "Système"}</div>
                     </td>
                     <td data-label="Action" className="px-4 py-2.5">
                       <span
-                        className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold ${
+                        className={`rounded-md px-1.5 py-0.5 font-sans tabular-nums text-[11px] font-semibold ${
                           l.outcome === "denied"
                             ? "bg-rose-50 text-rose-700"
                             : "bg-slate-100 text-slate-800"
@@ -1289,7 +1289,7 @@ export function AdminAuditView() {
                       >
                         {l.action}
                       </span>
-                      <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                      <div className="mt-0.5 font-sans tabular-nums text-[10px] text-slate-500">
                         {l.targetType} : {l.targetId}
                       </div>
                     </td>
@@ -1298,11 +1298,11 @@ export function AdminAuditView() {
                     </td>
                     <td data-label="Intégrité" className="px-4 py-2.5">
                       {l.integrityValid ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                           <CheckCircle2 className="h-3 w-3" /> Intègre
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-800">
                           <AlertTriangle className="h-3 w-3" /> Altéré
                         </span>
                       )}
@@ -1343,7 +1343,7 @@ export function AdminSecurityView({
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="font-display text-xl font-extrabold text-slate-900">
+        <h1 className="font-display text-xl font-bold text-slate-900">
           Paramètres de sécurité
         </h1>
         <p className="text-xs text-slate-500">
@@ -1362,23 +1362,23 @@ export function AdminSecurityView({
           <dl className="space-y-1.5 text-xs text-slate-600">
             <div className="flex justify-between">
               <dt>Compte :</dt>
-              <dd className="font-bold text-slate-900">{profile.email}</dd>
+              <dd className="font-semibold text-slate-900">{profile.email}</dd>
             </div>
             <div className="flex justify-between">
               <dt>Rôle RBAC :</dt>
-              <dd className="font-bold text-client-700">{profile.role}</dd>
+              <dd className="font-semibold text-client-700">{profile.role}</dd>
             </div>
             <div className="flex justify-between">
               <dt>Facteur MFA :</dt>
-              <dd className="font-bold text-emerald-700">{profile.mfaFactor ?? "—"}</dd>
+              <dd className="font-semibold text-emerald-700">{profile.mfaFactor ?? "—"}</dd>
             </div>
             <div className="flex justify-between">
               <dt>App Check vérifié :</dt>
-              <dd className="font-bold">{profile.appCheckVerified ? "Oui" : "Progressif"}</dd>
+              <dd className="font-semibold">{profile.appCheckVerified ? "Oui" : "Progressif"}</dd>
             </div>
             <div className="flex justify-between">
               <dt>Expiration session :</dt>
-              <dd className="font-bold">
+              <dd className="font-semibold">
                 {new Date(profile.sessionExpiresAtSec * 1000).toLocaleString("fr-FR")}
               </dd>
             </div>
@@ -1387,14 +1387,14 @@ export function AdminSecurityView({
             <button
               type="button"
               onClick={() => void onRequireReauth()}
-              className="pj-btn rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
+              className="pj-btn rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
             >
               <KeyRound className="h-3.5 w-3.5" /> Réauthentification forte
             </button>
             <button
               type="button"
               onClick={() => void onLogout()}
-              className="pj-btn rounded-2xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white"
+              className="pj-btn rounded-2xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white"
             >
               <Lock className="h-3.5 w-3.5" /> Révoquer ma session
             </button>
@@ -1413,7 +1413,7 @@ export function AdminSecurityView({
             <button
               type="button"
               onClick={() => setLockdownOpen(true)}
-              className="pj-btn rounded-2xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-700"
+              className="pj-btn rounded-2xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-rose-700"
             >
               Déclencher le verrouillage d&apos;urgence
             </button>

@@ -166,7 +166,7 @@ function OffresView() {
 
   return (
     <div className="space-y-5">
-      <h1 className="font-display text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">Mes demandes</h1>
+      <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">Mes demandes</h1>
       <div role="tablist" aria-label="Filtrer mes demandes" className="soft-card mx-auto grid max-w-xl grid-cols-3 bg-slate-100/90 p-1.5">
         {(
           [
@@ -181,7 +181,7 @@ function OffresView() {
             type="button"
             aria-selected={tab === val}
             onClick={() => setTab(val)}
-            className={`min-h-11 rounded-2xl px-1.5 py-2.5 text-xs font-bold transition-[color,background-color,box-shadow] duration-200 ease-in-out active:scale-95 sm:px-3 sm:text-sm ${
+            className={`min-h-11 rounded-2xl px-1.5 py-2.5 text-xs font-semibold transition-[color,background-color,box-shadow] duration-200 ease-in-out active:scale-95 sm:px-3 sm:text-sm ${
               tab === val ? "bg-white text-client-700 shadow-sm ring-1 ring-slate-200/70" : "text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -196,7 +196,7 @@ function OffresView() {
           <button
             type="button"
             onClick={() => void load()}
-            className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
+            className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
           >
             Réessayer
           </button>
@@ -204,7 +204,7 @@ function OffresView() {
       )}
 
       {saved && (
-        <div role="status" className="animate-pj-slide mx-auto flex max-w-2xl items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
+        <div role="status" className="animate-pj-slide mx-auto flex max-w-2xl items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
           <CheckCircle2 size={17} aria-hidden="true" /> Demande publiée ! Les jobeurs proches peuvent maintenant la consulter.
         </div>
       )}
@@ -219,7 +219,7 @@ function OffresView() {
           className="soft-card animate-pj-fade mx-auto max-w-2xl space-y-4 p-5 sm:p-7"
         >
           <div>
-            <label htmlFor="offer-title" className="mb-1.5 block text-sm font-bold text-slate-700">
+            <label htmlFor="offer-title" className="mb-1.5 block text-sm font-semibold text-slate-700">
               Titre de la demande *
             </label>
             <input
@@ -237,7 +237,7 @@ function OffresView() {
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="offer-category" className="mb-1.5 block text-sm font-bold text-slate-700">
+              <label htmlFor="offer-category" className="mb-1.5 block text-sm font-semibold text-slate-700">
                 Catégorie
               </label>
               <select
@@ -270,7 +270,7 @@ function OffresView() {
               )}
             </div>
             <div>
-              <label htmlFor="offer-budget" className="mb-1.5 block text-sm font-bold text-slate-700">
+              <label htmlFor="offer-budget" className="mb-1.5 block text-sm font-semibold text-slate-700">
                 Budget estimé ({currSym})
               </label>
               <input
@@ -289,7 +289,7 @@ function OffresView() {
             </div>
           </div>
           <div>
-            <label htmlFor="offer-desc" className="mb-1.5 block text-sm font-bold text-slate-700">
+            <label htmlFor="offer-desc" className="mb-1.5 block text-sm font-semibold text-slate-700">
               Description détaillée *
             </label>
             <textarea
@@ -308,7 +308,7 @@ function OffresView() {
             <p className="mt-1 text-xs text-slate-500">Une description précise attire de meilleures propositions.</p>
           </div>
           <div>
-            <span className="mb-1.5 block text-sm font-bold text-slate-700">Photo du besoin (optionnel)</span>
+            <span className="mb-1.5 block text-sm font-semibold text-slate-700">Photo du besoin (optionnel)</span>
             <PhotoPicker
               value={form.imageUrl}
               onChange={(v) => {
@@ -319,7 +319,7 @@ function OffresView() {
             />
           </div>
           <label className="pj-interactive flex min-h-12 cursor-pointer items-center justify-between rounded-2xl border border-red-200/80 bg-red-50/80 px-4 py-3">
-            <span className="flex items-center gap-2 text-sm font-bold text-red-700">
+            <span className="flex items-center gap-2 text-sm font-semibold text-red-700">
               <Zap size={16} aria-hidden="true" /> Mode urgence
             </span>
             <input
@@ -336,7 +336,7 @@ function OffresView() {
           <button
             type="submit"
             disabled={busy}
-            className={`pj-btn min-h-12 w-full rounded-2xl px-6 py-3.5 font-bold ${
+            className={`pj-btn min-h-12 w-full rounded-2xl px-6 py-3.5 font-semibold ${
               form.urgent ? "bg-red-600 text-white hover:bg-red-700" : "bg-client-600 text-white hover:bg-client-700"
             }`}
           >

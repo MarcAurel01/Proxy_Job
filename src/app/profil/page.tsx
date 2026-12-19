@@ -456,7 +456,7 @@ function ProfilView() {
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <BackButton fallbackHref={fallbackHref} />
-            <h1 className="font-display text-lg font-extrabold tracking-tight text-slate-900">Mon compte</h1>
+            <h1 className="font-display text-lg font-bold tracking-tight text-slate-900">Mon compte</h1>
           </div>
           <Link href={fallbackHref} className="pj-interactive flex shrink-0 items-center gap-2 rounded-xl p-1">
             <img src="/images/proxyjob-icon.webp" alt="ProxyJob" width={28} height={28} className="h-7 w-7 object-contain" />
@@ -481,7 +481,7 @@ function ProfilView() {
               <Avatar name={me.user.name} size="xl" />
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-lg font-extrabold sm:text-xl">{me.user.name}</p>
+              <p className="truncate text-lg font-semibold sm:text-xl">{me.user.name}</p>
               <p className="truncate text-sm text-client-100">
                 {me.user.email || me.user.phone || "Coordonnées non renseignées"}
               </p>
@@ -514,7 +514,7 @@ function ProfilView() {
 
         {/* Espaces activés */}
         <section className="soft-card p-5">
-          <h2 className="mb-3 text-sm font-extrabold text-slate-900">Mes espaces activés</h2>
+          <h2 className="mb-3 text-sm font-bold text-slate-900">Mes espaces activés</h2>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div
               className={`flex items-center gap-2.5 rounded-2xl border-2 px-3.5 py-3 ${
@@ -525,7 +525,7 @@ function ProfilView() {
                 <Home size={17} />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-extrabold text-slate-900">Client</p>
+                <p className="text-sm font-semibold text-slate-900">Client</p>
                 <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
                   {hasClient ? (
                     <>
@@ -546,7 +546,7 @@ function ProfilView() {
                 <Wrench size={17} />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-extrabold text-slate-900">Jobeur</p>
+                <p className="text-sm font-semibold text-slate-900">Jobeur</p>
                 <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
                   {hasArtisan ? (
                     <>
@@ -577,7 +577,7 @@ function ProfilView() {
                   <Wrench size={18} />
                 </span>
                 <div className="flex-1">
-                  <p className="text-sm font-extrabold text-slate-900">Devenir Jobeur</p>
+                  <p className="text-sm font-semibold text-slate-900">Devenir Jobeur</p>
                   <p className="text-xs text-slate-600">
                     Proposez vos services à proximité avec le même compte.
                   </p>
@@ -585,7 +585,7 @@ function ProfilView() {
               </div>
               <Link
                 href="/devenir-artisan"
-                className="pj-btn mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow-sm hover:bg-artisan-400"
+                className="pj-btn mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-artisan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-sm hover:bg-artisan-400"
               >
                 Configurer mon profil Jobeur <ArrowRight size={15} />
               </Link>
@@ -599,7 +599,7 @@ function ProfilView() {
                   <Home size={18} />
                 </span>
                 <div className="flex-1">
-                  <p className="text-sm font-extrabold text-slate-900">Activer l&apos;espace Client</p>
+                  <p className="text-sm font-semibold text-slate-900">Activer l&apos;espace Client</p>
                   <p className="text-xs text-slate-600">
                     Trouvez des jobeurs près de chez vous avec le même compte.
                   </p>
@@ -609,7 +609,7 @@ function ProfilView() {
                 type="button"
                 onClick={activateClientSpace}
                 disabled={activating === "client"}
-                className="pj-btn mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-client-700 disabled:opacity-60"
+                className="pj-btn mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-client-700 disabled:opacity-60"
               >
                 <KeyRound size={15} /> {activating === "client" ? "Activation…" : "Activer mon espace Client"}
               </button>
@@ -619,7 +619,7 @@ function ProfilView() {
           {hasArtisan && (
             <Link
               href="/artisan/profil"
-              className="pj-interactive mt-3.5 flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-2.5 text-sm font-extrabold text-slate-800 hover:-translate-y-0.5 hover:bg-slate-100 hover:shadow-xs"
+              className="pj-interactive mt-3.5 flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:-translate-y-0.5 hover:bg-slate-100 hover:shadow-xs"
             >
               <Wrench size={16} className="text-amber-700" /> Gérer mon profil professionnel
             </Link>
@@ -640,7 +640,7 @@ function ProfilView() {
                 <Settings size={19} aria-hidden="true" />
               </span>
               <div>
-                <p className="font-display text-base font-extrabold text-slate-900">Paramètres</p>
+                <p className="font-display text-base font-bold text-slate-900">Paramètres</p>
                 <p className="text-xs text-slate-600">
                   Modifications de profil, devise, téléphone, adresse email et mot de passe oublié
                 </p>
@@ -669,7 +669,7 @@ function ProfilView() {
                   type="button"
                   onClick={() => openSection("profile")}
                   aria-expanded={activeSection === "profile"}
-                  className={`pj-interactive flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-bold ${
+                  className={`pj-interactive flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold ${
                     activeSection === "profile"
                       ? "border-client-500 bg-client-50 text-client-700 shadow-xs"
                       : "border-slate-200/80 bg-white text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-xs"
@@ -686,7 +686,7 @@ function ProfilView() {
                   type="button"
                   onClick={() => openSection("currency")}
                   aria-expanded={activeSection === "currency"}
-                  className={`pj-interactive flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-bold ${
+                  className={`pj-interactive flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold ${
                     activeSection === "currency"
                       ? "border-client-500 bg-client-50 text-client-700 shadow-xs"
                       : "border-slate-200/80 bg-white text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-xs"
@@ -703,7 +703,7 @@ function ProfilView() {
                   type="button"
                   onClick={() => openSection("phone")}
                   aria-expanded={activeSection === "phone"}
-                  className={`pj-interactive flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-bold ${
+                  className={`pj-interactive flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold ${
                     activeSection === "phone"
                       ? "border-client-500 bg-client-50 text-client-700 shadow-xs"
                       : "border-slate-200/80 bg-white text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-xs"
@@ -720,7 +720,7 @@ function ProfilView() {
                   type="button"
                   onClick={() => openSection("email")}
                   aria-expanded={activeSection === "email"}
-                  className={`pj-interactive flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-bold ${
+                  className={`pj-interactive flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold ${
                     activeSection === "email"
                       ? "border-client-500 bg-client-50 text-client-700 shadow-xs"
                       : "border-slate-200/80 bg-white text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-xs"
@@ -737,7 +737,7 @@ function ProfilView() {
                   type="button"
                   onClick={() => openSection("password")}
                   aria-expanded={activeSection === "password"}
-                  className={`pj-interactive flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-bold ${
+                  className={`pj-interactive flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold ${
                     activeSection === "password"
                       ? "border-client-500 bg-client-50 text-client-700 shadow-xs"
                       : "border-slate-200/80 bg-white text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-xs"
@@ -755,7 +755,7 @@ function ProfilView() {
               {activeSection === "profile" && (
                 <div className="animate-pj-fade space-y-5 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 sm:p-5">
                   <div>
-                    <h2 className="mb-2.5 text-sm font-extrabold text-slate-900">Photo de profil</h2>
+                    <h2 className="mb-2.5 text-sm font-bold text-slate-900">Photo de profil</h2>
                     <PhotoPicker
                       value={form.avatar}
                       onChange={(v) => {
@@ -780,10 +780,10 @@ function ProfilView() {
                     }}
                     className="space-y-4 border-t border-slate-200/70 pt-4"
                   >
-                    <h2 className="text-sm font-extrabold text-slate-900">Informations personnelles</h2>
+                    <h2 className="text-sm font-bold text-slate-900">Informations personnelles</h2>
 
                     <div>
-                      <label htmlFor="profil-name" className="mb-1.5 block text-sm font-bold text-slate-700">
+                      <label htmlFor="profil-name" className="mb-1.5 block text-sm font-semibold text-slate-700">
                         Nom complet
                       </label>
                       <input
@@ -800,14 +800,14 @@ function ProfilView() {
 
                     <div>
                       <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <label htmlFor="profil-city" className="block text-sm font-bold text-slate-700">
+                        <label htmlFor="profil-city" className="block text-sm font-semibold text-slate-700">
                           Ville
                         </label>
                         <button
                           type="button"
                           onClick={locateMe}
                           disabled={locating}
-                          className="pj-interactive inline-flex min-h-11 items-center gap-1 rounded-full bg-client-50 px-3 py-1.5 text-xs font-bold text-client-700 ring-1 ring-client-200/80 hover:-translate-y-0.5 hover:bg-client-100 disabled:opacity-60"
+                          className="pj-interactive inline-flex min-h-11 items-center gap-1 rounded-full bg-client-50 px-3 py-1.5 text-xs font-semibold text-client-700 ring-1 ring-client-200/80 hover:-translate-y-0.5 hover:bg-client-100 disabled:opacity-60"
                         >
                           <LocateFixed size={13} aria-hidden="true" className={locating ? "animate-spin" : ""} />
                           {locating ? "GPS…" : "Ma position"}
@@ -843,7 +843,7 @@ function ProfilView() {
                     </div>
 
                     <div>
-                      <label htmlFor="profil-bio" className="mb-1.5 block text-sm font-bold text-slate-700">
+                      <label htmlFor="profil-bio" className="mb-1.5 block text-sm font-semibold text-slate-700">
                         Bio
                       </label>
                       <textarea
@@ -865,7 +865,7 @@ function ProfilView() {
                       </p>
                     )}
                     {saved && (
-                      <p role="status" className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-bold text-emerald-700">
+                      <p role="status" className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-700">
                         <CheckCircle2 size={16} /> Profil enregistré
                       </p>
                     )}
@@ -873,7 +873,7 @@ function ProfilView() {
                     <button
                       type="submit"
                       disabled={busy}
-                      className="pj-btn min-h-12 w-full rounded-2xl bg-client-600 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-client-700 disabled:opacity-60"
+                      className="pj-btn min-h-12 w-full rounded-2xl bg-client-600 px-5 py-3 text-sm font-semibold text-white shadow-md hover:bg-client-700 disabled:opacity-60"
                     >
                       {busy ? "Enregistrement…" : "Enregistrer"}
                     </button>
@@ -885,7 +885,7 @@ function ProfilView() {
               {activeSection === "currency" && (
                 <div className="animate-pj-fade space-y-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 sm:p-5">
                   <div>
-                    <h2 className="text-sm font-extrabold text-slate-900">Devise d&apos;affichage</h2>
+                    <h2 className="text-sm font-bold text-slate-900">Devise d&apos;affichage</h2>
                     <p className="mt-0.5 text-xs text-slate-500">
                       Le Franc CFA (FCFA) est sélectionné par défaut. Choisissez la devise affichée pour vos budgets et tarifs :
                     </p>
@@ -908,16 +908,16 @@ function ProfilView() {
                           }`}
                         >
                           <div className="flex w-full items-center justify-between gap-2">
-                            <span className="font-display text-base font-extrabold">{opt.symbol}</span>
+                            <span className="font-display text-base font-bold">{opt.symbol}</span>
                             {selected ? (
                               <CheckCircle2 size={16} aria-hidden="true" className="text-client-600" />
                             ) : opt.code === "XOF" ? (
-                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
                                 Par défaut
                               </span>
                             ) : null}
                           </div>
-                          <span className="text-xs font-bold">{opt.shortLabel}</span>
+                          <span className="text-xs font-semibold">{opt.shortLabel}</span>
                         </button>
                       );
                     })}
@@ -929,7 +929,7 @@ function ProfilView() {
                     </p>
                   )}
                   {currencySaved && (
-                    <p role="status" className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-bold text-emerald-700">
+                    <p role="status" className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-700">
                       <CheckCircle2 size={16} /> {currencySaved}
                     </p>
                   )}
@@ -948,14 +948,14 @@ function ProfilView() {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h2 className="text-sm font-extrabold text-slate-900">Numéro de téléphone &amp; SMS OTP</h2>
+                      <h2 className="text-sm font-bold text-slate-900">Numéro de téléphone &amp; SMS OTP</h2>
                       <p className="mt-0.5 text-xs text-slate-600">
                         Numéro actuel : {me.user.phone || "Aucun numéro enregistré"}
                       </p>
                     </div>
                     {me.user.phone && (
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                           me.user.phoneVerified
                             ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
                             : "bg-artisan-100 text-amber-900 ring-1 ring-artisan-300"
@@ -967,7 +967,7 @@ function ProfilView() {
                     )}
                   </div>
                   <div>
-                    <label htmlFor="param-phone" className="mb-1.5 block text-sm font-bold text-slate-700">
+                    <label htmlFor="param-phone" className="mb-1.5 block text-sm font-semibold text-slate-700">
                       Numéro au format international {me.user.email ? "(facultatif)" : ""}
                     </label>
                     <input
@@ -988,7 +988,7 @@ function ProfilView() {
 
                   {phoneOtpStep && (
                     <div className="animate-pj-fade space-y-2.5 rounded-2xl border border-client-200 bg-white p-3.5">
-                      <label htmlFor="param-phone-otp" className="block text-xs font-extrabold text-slate-800">
+                      <label htmlFor="param-phone-otp" className="block text-xs font-semibold text-slate-800">
                         Code SMS à 6 chiffres envoyé à {phoneOtpStep.e164}
                       </label>
                       <input
@@ -998,7 +998,7 @@ function ProfilView() {
                         autoComplete="one-time-code"
                         maxLength={6}
                         placeholder="123456"
-                        className={`${inputCls} font-mono text-center text-lg tracking-[0.35em]`}
+                        className={`${inputCls} font-sans tabular-nums text-center text-lg tracking-[0.35em]`}
                         value={phoneOtpCode}
                         onChange={(e) => {
                           setPhoneOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6));
@@ -1009,7 +1009,7 @@ function ProfilView() {
                         <button
                           type="submit"
                           disabled={phoneOtpBusy || phoneOtpCode.length !== 6}
-                          className="pj-btn min-h-11 flex-1 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                          className="pj-btn min-h-11 flex-1 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
                         >
                           {phoneOtpBusy ? "Validation…" : "Confirmer le code SMS"}
                         </button>
@@ -1020,7 +1020,7 @@ function ProfilView() {
                             setPhoneOtpStep(null);
                             setPhoneOtpCode("");
                           }}
-                          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                         >
                           Annuler
                         </button>
@@ -1034,7 +1034,7 @@ function ProfilView() {
                     </p>
                   )}
                   {phoneSaved && (
-                    <p role="status" className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-bold text-emerald-700">
+                    <p role="status" className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-700">
                       <CheckCircle2 size={16} /> {phoneSaved}
                     </p>
                   )}
@@ -1044,7 +1044,7 @@ function ProfilView() {
                       type="button"
                       onClick={() => void sendPhoneOtp()}
                       disabled={phoneOtpBusy || phoneBusy || !(phoneInput || me.user.phone || "").trim()}
-                      className="pj-btn min-h-11 rounded-2xl border border-client-300 bg-client-50 px-4 py-3 text-sm font-bold text-client-800 hover:bg-client-100 disabled:opacity-60"
+                      className="pj-btn min-h-11 rounded-2xl border border-client-300 bg-client-50 px-4 py-3 text-sm font-semibold text-client-800 hover:bg-client-100 disabled:opacity-60"
                     >
                       <MessageSquareCode size={16} aria-hidden="true" />
                       {phoneOtpBusy ? "Envoi SMS…" : phoneOtpStep ? "Renvoyer le code SMS" : "Vérifier par SMS (OTP)"}
@@ -1053,7 +1053,7 @@ function ProfilView() {
                       type="button"
                       onClick={() => void savePhone()}
                       disabled={phoneBusy || phoneOtpBusy}
-                      className="pj-btn min-h-11 rounded-2xl bg-client-600 px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-client-700 disabled:opacity-60"
+                      className="pj-btn min-h-11 rounded-2xl bg-client-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-client-700 disabled:opacity-60"
                     >
                       {phoneBusy ? "Enregistrement…" : "Enregistrer le numéro"}
                     </button>
@@ -1072,13 +1072,13 @@ function ProfilView() {
                   className="animate-pj-fade space-y-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 sm:p-5"
                 >
                   <div>
-                    <h2 className="text-sm font-extrabold text-slate-900">Modification d&apos;adresse email</h2>
+                    <h2 className="text-sm font-bold text-slate-900">Modification d&apos;adresse email</h2>
                     <p className="mt-0.5 text-xs text-slate-500">
                       Email actuel : {me.user.email || "Aucun email associé"}
                     </p>
                   </div>
                   <div>
-                    <label htmlFor="param-email" className="mb-1.5 block text-sm font-bold text-slate-700">
+                    <label htmlFor="param-email" className="mb-1.5 block text-sm font-semibold text-slate-700">
                       Nouvelle adresse email
                     </label>
                     <input
@@ -1098,7 +1098,7 @@ function ProfilView() {
                   </div>
                   {me.user.email && (
                     <div>
-                      <label htmlFor="param-email-pass" className="mb-1.5 block text-sm font-bold text-slate-700">
+                      <label htmlFor="param-email-pass" className="mb-1.5 block text-sm font-semibold text-slate-700">
                         Mot de passe actuel <span className="font-medium text-slate-500">(si compte par email)</span>
                       </label>
                       <input
@@ -1128,7 +1128,7 @@ function ProfilView() {
                   <button
                     type="submit"
                     disabled={emailBusy}
-                    className="pj-btn min-h-11 w-full rounded-2xl bg-client-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-client-700 disabled:opacity-60"
+                    className="pj-btn min-h-11 w-full rounded-2xl bg-client-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-client-700 disabled:opacity-60"
                   >
                     {emailBusy ? "Envoi en cours…" : "Modifier l'adresse email"}
                   </button>
@@ -1145,13 +1145,13 @@ function ProfilView() {
                   className="animate-pj-fade space-y-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 sm:p-5"
                 >
                   <div>
-                    <h2 className="text-sm font-extrabold text-slate-900">Mot de passe oublié</h2>
+                    <h2 className="text-sm font-bold text-slate-900">Mot de passe oublié</h2>
                     <p className="mt-0.5 text-xs text-slate-500">
                       Recevez un lien sécurisé par email pour définir un nouveau mot de passe.
                     </p>
                   </div>
                   <div>
-                    <label htmlFor="param-reset-email" className="mb-1.5 block text-sm font-bold text-slate-700">
+                    <label htmlFor="param-reset-email" className="mb-1.5 block text-sm font-semibold text-slate-700">
                       Adresse email de réinitialisation
                     </label>
                     <input
@@ -1181,7 +1181,7 @@ function ProfilView() {
                   <button
                     type="submit"
                     disabled={resetBusy}
-                    className="pj-btn min-h-11 w-full rounded-2xl bg-client-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-client-700 disabled:opacity-60"
+                    className="pj-btn min-h-11 w-full rounded-2xl bg-client-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-client-700 disabled:opacity-60"
                   >
                     {resetBusy ? "Envoi du lien…" : "Envoyer le lien de réinitialisation"}
                   </button>
@@ -1201,7 +1201,7 @@ function ProfilView() {
               <HelpCircle size={19} aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-display text-base font-extrabold text-slate-900">Aide</p>
+              <p className="font-display text-base font-bold text-slate-900">Aide</p>
               <p className="text-xs text-slate-600">
                 Comprendre l&apos;interface ProxyJob et utiliser chaque fonctionnalité pas à pas
               </p>
@@ -1220,7 +1220,7 @@ function ProfilView() {
                 <ShieldCheck size={19} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="font-display text-base font-extrabold text-slate-900">
+                <p className="font-display text-base font-bold text-slate-900">
                   Administration ProxyJob
                 </p>
                 <p className="text-xs text-slate-600">
@@ -1242,7 +1242,7 @@ function ProfilView() {
               <ShieldCheck size={20} aria-hidden="true" />
             </span>
             <div className="flex-1">
-              <p className="text-sm font-extrabold text-emerald-900">Mise en garde & conseils de sécurité</p>
+              <p className="text-sm font-semibold text-emerald-900">Mise en garde & conseils de sécurité</p>
               <p className="text-xs text-emerald-700">Lire les recommandations ProxyJob avant toute prestation</p>
             </div>
             <ArrowRight size={16} className="shrink-0 text-emerald-700" aria-hidden="true" />
@@ -1250,7 +1250,7 @@ function ProfilView() {
 
           {confirmLogout ? (
             <div className="animate-pj-fade space-y-3 rounded-3xl border border-red-200 bg-red-50/90 p-4">
-              <p className="text-center text-sm font-extrabold text-red-800">
+              <p className="text-center text-sm font-semibold text-red-800">
                 Confirmer la déconnexion de votre compte ?
               </p>
               <div className="grid grid-cols-2 gap-2.5">
@@ -1258,7 +1258,7 @@ function ProfilView() {
                   type="button"
                   onClick={() => setConfirmLogout(false)}
                   disabled={loggingOut}
-                  className="pj-interactive min-h-11 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                  className="pj-interactive min-h-11 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Annuler
                 </button>
@@ -1266,7 +1266,7 @@ function ProfilView() {
                   type="button"
                   onClick={logout}
                   disabled={loggingOut}
-                  className="pj-btn min-h-11 rounded-2xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-60"
+                  className="pj-btn min-h-11 rounded-2xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
                 >
                   <LogOut size={15} className={loggingOut ? "animate-pulse" : ""} />
                   {loggingOut ? "Déconnexion…" : "Confirmer"}
@@ -1278,7 +1278,7 @@ function ProfilView() {
               type="button"
               onClick={() => setConfirmLogout(true)}
               disabled={loggingOut}
-              className="pj-interactive flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-red-200/80 bg-red-50 px-4 py-3.5 text-sm font-bold text-red-700 hover:-translate-y-0.5 hover:bg-red-100/80 hover:shadow-xs disabled:opacity-60"
+              className="pj-interactive flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-red-200/80 bg-red-50 px-4 py-3.5 text-sm font-semibold text-red-700 hover:-translate-y-0.5 hover:bg-red-100/80 hover:shadow-xs disabled:opacity-60"
             >
               <LogOut size={16} />
               Se déconnecter

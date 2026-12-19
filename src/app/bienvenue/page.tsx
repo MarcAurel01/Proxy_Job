@@ -85,13 +85,13 @@ export default function BienvenuePage() {
           <div className="flex items-center gap-1.5 sm:gap-2">
             <Link
               href="/auth?mode=login"
-              className="inline-flex min-h-11 items-center rounded-2xl px-3 text-xs font-bold text-client-600 transition-[transform,background-color] duration-200 ease-in-out hover:-translate-y-0.5 hover:bg-client-50 active:scale-95 sm:px-4 sm:text-sm"
+              className="inline-flex min-h-11 items-center rounded-2xl px-3 text-xs font-semibold text-client-600 transition-[transform,background-color] duration-200 ease-in-out hover:-translate-y-0.5 hover:bg-client-50 active:scale-95 sm:px-4 sm:text-sm"
             >
               Connexion
             </Link>
             <Link
               href="/auth?mode=signup"
-              className="pj-btn group inline-flex min-h-11 items-center rounded-2xl bg-client-600 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-client-700 sm:px-5 sm:text-sm"
+              className="pj-btn group inline-flex min-h-11 items-center rounded-2xl bg-client-600 px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-client-700 sm:px-5 sm:text-sm"
             >
               <span>Créer un compte</span>
               <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
@@ -104,30 +104,30 @@ export default function BienvenuePage() {
         {/* Hero Clean & Soft UI */}
         <section className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
           <div className="text-center lg:col-span-7 lg:text-left">
-            <div className="pj-interactive inline-flex items-center gap-2 rounded-full border border-slate-200/80 bg-white px-4 py-2 text-xs font-bold text-slate-600 sm:text-sm">
+            <div className="pj-interactive inline-flex items-center gap-2 rounded-full border border-slate-200/80 bg-white px-4 py-2 text-xs font-semibold text-slate-600 sm:text-sm">
               <Handshake size={16} aria-hidden="true" className="text-client-600" />
               Un écosystème local, humain et sécurisé
             </div>
-            <h1 className="font-display mt-5 text-3xl font-extrabold leading-tight tracking-tight text-slate-900 sm:text-4xl lg:text-5xl">
+            <h1 className="font-display mt-5 text-2xl font-bold leading-tight tracking-tight text-slate-900 sm:text-3xl lg:text-[2.5rem]">
               Bienvenue sur{" "}
               <span className="text-client-600">Proxy</span>
               <span className="text-artisan-600">Job</span>
             </h1>
             <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-slate-600 lg:mx-0">
-              Notre mission : <strong className="font-bold text-slate-900">faciliter la mise en relation</strong>{" "}
+              Notre mission : <strong className="font-semibold text-slate-900">faciliter la mise en relation</strong>{" "}
               entre prestataires de services et clients locaux, pour développer l&apos;économie de proximité.
             </p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center lg:justify-start">
               <Link
                 href="/auth?mode=signup"
-                className="pj-btn group min-h-12 rounded-2xl bg-client-600 px-7 py-3.5 text-base font-bold text-white hover:bg-client-700"
+                className="pj-btn group min-h-12 rounded-2xl bg-client-600 px-7 py-3.5 text-base font-semibold text-white hover:bg-client-700"
               >
                 <span>Créer mon compte</span>
                 <ArrowRight size={18} aria-hidden="true" className="transition-transform duration-200 group-hover:translate-x-1" />
               </Link>
               <Link
                 href="/auth?mode=login"
-                className="pj-btn min-h-12 rounded-2xl border border-slate-200/90 bg-white px-7 py-3.5 text-base font-bold text-slate-700 hover:border-client-200 hover:bg-slate-50"
+                className="pj-btn min-h-12 rounded-2xl border border-slate-200/90 bg-white px-7 py-3.5 text-base font-semibold text-slate-700 hover:border-client-200 hover:bg-slate-50"
               >
                 J&apos;ai déjà un compte
               </Link>
@@ -148,7 +148,7 @@ export default function BienvenuePage() {
                     className="h-full w-full object-contain"
                   />
                 </div>
-                <p className="font-display mt-4 text-base font-extrabold text-slate-900">
+                <p className="font-display mt-4 text-base font-bold text-slate-900">
                   Une seule plateforme, deux univers
                 </p>
                 <p className="mt-1 text-sm text-slate-500">
@@ -159,14 +159,14 @@ export default function BienvenuePage() {
                     <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-client-600 text-white shadow-xs">
                       <Home size={16} aria-hidden="true" />
                     </span>
-                    <p className="mt-2 text-sm font-extrabold text-slate-900">Client</p>
+                    <p className="mt-2 text-sm font-semibold text-slate-900">Client</p>
                     <p className="text-xs text-slate-600">Trouver &amp; commander</p>
                   </div>
                   <div className="pj-interactive rounded-2xl border border-artisan-300/70 bg-artisan-50 p-3.5">
                     <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-artisan-500 text-slate-950 shadow-xs">
                       <Briefcase size={16} aria-hidden="true" />
                     </span>
-                    <p className="mt-2 text-sm font-extrabold text-slate-900">Jobeur</p>
+                    <p className="mt-2 text-sm font-semibold text-slate-900">Jobeur</p>
                     <p className="text-xs text-slate-600">Postuler &amp; intervenir</p>
                   </div>
                 </div>
@@ -177,14 +177,14 @@ export default function BienvenuePage() {
 
         {/* Valeurs */}
         <section>
-          <h2 className="font-display mb-4 text-xl font-extrabold tracking-tight text-slate-900">Nos valeurs</h2>
+          <h2 className="font-display mb-4 text-xl font-bold tracking-tight text-slate-900">Nos valeurs</h2>
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
             {VALUES.map((v) => (
               <div key={v.title} className="soft-card-hover group p-5">
                 <div className={`mb-3.5 inline-flex h-11 w-11 items-center justify-center rounded-2xl transition-transform duration-200 group-hover:scale-105 ${v.color}`}>
                   <v.icon size={21} aria-hidden="true" />
                 </div>
-                <p className="font-display text-base font-extrabold text-slate-900">{v.title}</p>
+                <p className="font-display text-base font-bold text-slate-900">{v.title}</p>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{v.text}</p>
               </div>
             ))}
@@ -193,7 +193,7 @@ export default function BienvenuePage() {
 
         {/* 3 Modes */}
         <section>
-          <h2 className="font-display mb-4 text-xl font-extrabold tracking-tight text-slate-900">
+          <h2 className="font-display mb-4 text-xl font-bold tracking-tight text-slate-900">
             Un compte, trois façons de l&apos;utiliser
           </h2>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -203,9 +203,9 @@ export default function BienvenuePage() {
                   <span className={`inline-flex h-11 w-11 items-center justify-center rounded-2xl shadow-xs transition-transform duration-200 group-hover:scale-105 ${m.iconCls}`}>
                     <m.icon size={20} aria-hidden="true" />
                   </span>
-                  <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${m.badgeCls}`}>{m.badge}</span>
+                  <span className={`rounded-full px-3 py-1 text-[11px] font-semibold ${m.badgeCls}`}>{m.badge}</span>
                 </div>
-                <p className="font-display mt-4 text-base font-extrabold text-slate-900">{m.title}</p>
+                <p className="font-display mt-4 text-base font-bold text-slate-900">{m.title}</p>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{m.desc}</p>
               </div>
             ))}
@@ -220,7 +220,7 @@ export default function BienvenuePage() {
                 <ShieldCheck size={22} aria-hidden="true" />
               </span>
               <div>
-                <p className="font-display text-base font-extrabold text-emerald-950">Sécurité avant tout</p>
+                <p className="font-display text-base font-bold text-emerald-950">Sécurité avant tout</p>
                 <p className="mt-1 max-w-2xl text-sm leading-relaxed text-emerald-800">
                   Consultez les profils, gardez vos échanges sur la messagerie intégrée et laissez un avis après chaque
                   prestation.
@@ -229,7 +229,7 @@ export default function BienvenuePage() {
             </div>
             <Link
               href="/securite"
-              className="pj-btn group min-h-11 shrink-0 rounded-2xl bg-white px-5 py-2.5 text-sm font-bold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100/40"
+              className="pj-btn group min-h-11 shrink-0 rounded-2xl bg-white px-5 py-2.5 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100/40"
             >
               <span>Lire la mise en garde complète</span>
               <ArrowRight size={16} aria-hidden="true" className="transition-transform duration-200 group-hover:translate-x-0.5" />

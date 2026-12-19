@@ -89,7 +89,7 @@ export default function SplashPage() {
           />
         </div>
 
-        <h1 aria-label="ProxyJob" className="font-display text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
+        <h1 aria-label="ProxyJob" className="font-display text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
           Proxy<span className="text-client-600">Job</span>
         </h1>
         <p className="mt-3 max-w-sm text-base font-medium leading-relaxed text-slate-500">
@@ -105,7 +105,7 @@ export default function SplashPage() {
                 setChecked(false);
                 resolveSession();
               }}
-              className="pj-interactive inline-flex min-h-11 items-center gap-1 rounded-xl bg-white px-3 py-1.5 font-bold text-slate-800 shadow-xs hover:bg-slate-50"
+              className="pj-interactive inline-flex min-h-11 items-center gap-1 rounded-xl bg-white px-3 py-1.5 font-semibold text-slate-800 shadow-xs hover:bg-slate-50"
             >
               <RotateCcw size={12} aria-hidden="true" /> Réessayer
             </button>
@@ -115,13 +115,13 @@ export default function SplashPage() {
         <div className="mt-8 flex w-full max-w-xs flex-col gap-3">
           <Link
             href="/bienvenue"
-            className="pj-btn flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-3.5 text-base font-bold text-white shadow-[var(--shadow-float-client)] hover:bg-client-700"
+            className="pj-btn flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-3.5 text-base font-semibold text-white shadow-[var(--shadow-float-client)] hover:bg-client-700"
           >
             Commencer <ArrowRight size={18} aria-hidden="true" />
           </Link>
           <Link
             href="/securite"
-            className="pj-interactive flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-6 py-3.5 text-sm font-bold text-slate-700 shadow-xs hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm"
+            className="pj-interactive flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 shadow-xs hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm"
           >
             <ShieldCheck size={18} aria-hidden="true" className="text-emerald-600" />
             Consignes de sécurité

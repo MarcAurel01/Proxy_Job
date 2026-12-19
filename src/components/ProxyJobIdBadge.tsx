@@ -79,7 +79,7 @@ export function ProxyJobIdBadge({
         className={`relative z-10 inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-slate-200/90 bg-slate-50/90 px-2 py-0.5 text-[11px] font-semibold text-slate-700 ${className}`}
       >
         {liveFeedback}
-        <span className="font-mono tracking-wide text-slate-900">{safeId}</span>
+        <span className="font-sans tabular-nums tracking-wide text-slate-900">{safeId}</span>
         <button
           type="button"
           onClick={handleCopy}
@@ -104,10 +104,10 @@ export function ProxyJobIdBadge({
         className={`relative z-10 inline-flex max-w-full flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/90 px-2.5 py-1.5 text-xs ${className}`}
       >
         {liveFeedback}
-        <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-600">
+        <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-600">
           ID ProxyJob
         </span>
-        <span className="font-mono text-xs font-bold tracking-wider text-slate-900">
+        <span className="font-sans tabular-nums text-xs font-semibold tracking-wider text-slate-900">
           {safeId}
         </span>
         <button
@@ -134,10 +134,10 @@ export function ProxyJobIdBadge({
       >
         {liveFeedback}
         <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-client-100/90">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-client-100/90">
             {label}
           </p>
-          <p className="mt-0.5 flex items-center gap-1.5 font-mono text-sm font-bold tracking-wider text-white sm:text-base">
+          <p className="mt-0.5 flex items-center gap-1.5 font-sans tabular-nums text-sm font-semibold tracking-wider text-white sm:text-base">
             <Fingerprint aria-hidden="true" className="h-4 w-4 shrink-0 text-artisan-500" />
             <span>{safeId}</span>
           </p>
@@ -165,10 +165,10 @@ export function ProxyJobIdBadge({
     >
       {liveFeedback}
       <div className="min-w-0">
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-600">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">
           {label}
         </p>
-        <p className="mt-0.5 flex items-center gap-1.5 font-mono text-sm font-bold tracking-wider text-slate-900 sm:text-base">
+        <p className="mt-0.5 flex items-center gap-1.5 font-sans tabular-nums text-sm font-semibold tracking-wider text-slate-900 sm:text-base">
           <Fingerprint aria-hidden="true" className="h-4 w-4 shrink-0 text-client-600" />
           <span>{safeId}</span>
         </p>

@@ -296,7 +296,7 @@ function ProfilEditor() {
               setLoading(true);
               void load();
             }}
-            className="pj-btn min-h-11 rounded-2xl bg-artisan-500 px-5 py-2.5 text-sm font-extrabold text-slate-950 shadow-xs hover:bg-artisan-400"
+            className="pj-btn min-h-11 rounded-2xl bg-artisan-500 px-5 py-2.5 text-sm font-semibold text-slate-950 shadow-xs hover:bg-artisan-400"
           >
             <RotateCcw size={15} aria-hidden="true" /> Réessayer
           </button>
@@ -312,7 +312,7 @@ function ProfilEditor() {
 
   return (
     <div className="grid grid-cols-1 items-start gap-5 pb-4 lg:grid-cols-12">
-      <h1 className="font-display text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl lg:col-span-12">Profil professionnel</h1>
+      <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl lg:col-span-12">Profil professionnel</h1>
       <div className="space-y-4 lg:col-span-7">
         {(profile?.proxyjob_id || me?.user?.proxyjob_id) && (
           <ProxyJobIdBadge proxyjobId={profile?.proxyjob_id || me?.user?.proxyjob_id} />
@@ -322,23 +322,23 @@ function ProfilEditor() {
             <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl bg-client-50 text-client-600">
               <Eye size={18} aria-hidden="true" />
             </span>
-            <p className="font-display mt-2 text-2xl font-extrabold text-slate-900">{viewsCount}</p>
+            <p className="font-display mt-2 text-2xl font-bold text-slate-900">{viewsCount}</p>
             <p className="text-xs font-semibold text-slate-500">Vues du profil</p>
           </div>
           <div className="soft-card-hover p-4 text-center">
             <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl bg-artisan-100 text-amber-900">
               <Briefcase size={18} aria-hidden="true" />
             </span>
-            <p className="font-display mt-2 text-2xl font-extrabold text-slate-900">{completedCount}</p>
+            <p className="font-display mt-2 text-2xl font-bold text-slate-900">{completedCount}</p>
             <p className="text-xs font-semibold text-slate-500">Prestations réalisées</p>
           </div>
         </div>
 
         <section className="soft-card p-5">
-          <h2 className="mb-3.5 text-sm font-extrabold text-slate-900">Informations professionnelles</h2>
+          <h2 className="mb-3.5 text-sm font-bold text-slate-900">Informations professionnelles</h2>
           <div className="space-y-3.5">
             <div>
-              <label htmlFor="artisan-activity" className="mb-1.5 block text-sm font-bold text-slate-700">
+              <label htmlFor="artisan-activity" className="mb-1.5 block text-sm font-semibold text-slate-700">
                 Activité
               </label>
               <select
@@ -371,7 +371,7 @@ function ProfilEditor() {
               )}
             </div>
             <div>
-              <span className="mb-1.5 block text-sm font-bold text-slate-700">Statut</span>
+              <span className="mb-1.5 block text-sm font-semibold text-slate-700">Statut</span>
               <div className="grid grid-cols-2 gap-2.5">
                 {(
                   [
@@ -387,7 +387,7 @@ function ProfilEditor() {
                       setForm({ ...form, entityType: val });
                       if (error) setError("");
                     }}
-                    className={`pj-interactive min-h-11 rounded-2xl border-2 px-4 py-2.5 text-sm font-bold ${
+                    className={`pj-interactive min-h-11 rounded-2xl border-2 px-4 py-2.5 text-sm font-semibold ${
                       form.entityType === val
                         ? "border-artisan-500 bg-artisan-50 text-slate-900 shadow-xs"
                         : "border-slate-100 bg-slate-50/60 text-slate-600 hover:bg-white"
@@ -400,7 +400,7 @@ function ProfilEditor() {
             </div>
             {form.entityType === "entreprise" && (
               <div>
-                <label htmlFor="artisan-company" className="mb-1.5 block text-sm font-bold text-slate-700">
+                <label htmlFor="artisan-company" className="mb-1.5 block text-sm font-semibold text-slate-700">
                   Raison sociale
                 </label>
                 <input
@@ -417,7 +417,7 @@ function ProfilEditor() {
               </div>
             )}
             <div>
-              <label htmlFor="artisan-description" className="mb-1.5 block text-sm font-bold text-slate-700">
+              <label htmlFor="artisan-description" className="mb-1.5 block text-sm font-semibold text-slate-700">
                 Présentation
               </label>
               <textarea
@@ -431,7 +431,7 @@ function ProfilEditor() {
               />
             </div>
             <div>
-              <label htmlFor="artisan-skills" className="mb-1.5 block text-sm font-bold text-slate-700">
+              <label htmlFor="artisan-skills" className="mb-1.5 block text-sm font-semibold text-slate-700">
                 Compétences (séparées par des virgules)
               </label>
               <input
@@ -446,7 +446,7 @@ function ProfilEditor() {
         </section>
 
         <section className="soft-card p-5">
-          <h2 className="mb-3 text-sm font-extrabold text-slate-900">Disponibilité</h2>
+          <h2 className="mb-3 text-sm font-bold text-slate-900">Disponibilité</h2>
           <div className="flex flex-wrap gap-2">
             {DAYS.map((d) => (
               <button
@@ -454,7 +454,7 @@ function ProfilEditor() {
                 type="button"
                 aria-pressed={form.days.includes(d)}
                 onClick={() => toggleDay(d)}
-                className={`pj-interactive min-h-11 rounded-xl border-2 px-3.5 py-2 text-xs font-bold ${
+                className={`pj-interactive min-h-11 rounded-xl border-2 px-3.5 py-2 text-xs font-semibold ${
                   form.days.includes(d)
                     ? "border-artisan-500 bg-artisan-50 text-slate-900 shadow-xs"
                     : "border-slate-100 bg-slate-50/70 text-slate-600 hover:bg-white"
@@ -465,7 +465,7 @@ function ProfilEditor() {
             ))}
           </div>
           <div className="mt-3.5">
-            <label htmlFor="artisan-hours" className="mb-1.5 block text-sm font-bold text-slate-700">
+            <label htmlFor="artisan-hours" className="mb-1.5 block text-sm font-semibold text-slate-700">
               Horaires
             </label>
             <input id="artisan-hours" className={inputCls} value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} />
@@ -478,7 +478,7 @@ function ProfilEditor() {
           </div>
         )}
         {saved && (
-          <div role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
+          <div role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
             <CheckCircle2 size={16} /> Profil enregistré !
           </div>
         )}
@@ -486,7 +486,7 @@ function ProfilEditor() {
           type="button"
           onClick={save}
           disabled={busy}
-          className="pj-btn min-h-12 w-full rounded-2xl bg-artisan-500 px-6 py-3.5 font-extrabold text-slate-950 hover:bg-artisan-400"
+          className="pj-btn min-h-12 w-full rounded-2xl bg-artisan-500 px-6 py-3.5 font-semibold text-slate-950 hover:bg-artisan-400"
         >
           {busy ? "Enregistrement…" : "Enregistrer mon profil"}
         </button>
@@ -495,12 +495,12 @@ function ProfilEditor() {
       {/* Colonne Portfolio */}
       <section className="soft-card p-5 lg:col-span-5">
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-sm font-extrabold text-slate-900">Portfolio &amp; Galerie</h2>
+          <h2 className="font-display text-sm font-bold text-slate-900">Portfolio &amp; Galerie</h2>
           {portfolio.length > 0 && (
             <button
               type="button"
               onClick={() => setViewerModal({})}
-              className="pj-btn min-h-11 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-slate-800"
+              className="pj-btn min-h-11 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
             >
               <Images size={14} aria-hidden="true" />
               Voir Portfolio
@@ -533,9 +533,9 @@ function ProfilEditor() {
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="truncate text-sm font-bold text-slate-800">{p.title}</p>
+                        <p className="truncate text-sm font-semibold text-slate-800">{p.title}</p>
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                             isGallery ? "bg-client-50 text-client-700" : "bg-artisan-100 text-amber-900"
                           }`}
                         >
@@ -564,20 +564,20 @@ function ProfilEditor() {
                   </div>
                   {confirmDeleteId === p.id && (
                     <div className="flex items-center justify-between gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs">
-                      <span className="font-bold text-red-700">Supprimer cette réalisation ?</span>
+                      <span className="font-semibold text-red-700">Supprimer cette réalisation ?</span>
                       <div className="flex gap-1.5">
                         <button
                           type="button"
                           onClick={() => deletePortfolio(p.id)}
                           disabled={deletingId === p.id}
-                          className="min-h-9 rounded-lg bg-red-600 px-3 font-bold text-white disabled:opacity-50"
+                          className="min-h-9 rounded-lg bg-red-600 px-3 font-semibold text-white disabled:opacity-50"
                         >
                           Oui
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="min-h-9 rounded-lg bg-white px-3 font-bold text-slate-700"
+                          className="min-h-9 rounded-lg bg-white px-3 font-semibold text-slate-700"
                         >
                           Non
                         </button>
@@ -601,7 +601,7 @@ function ProfilEditor() {
                 setPortTab("before_after");
                 if (portfolioError) setPortfolioError("");
               }}
-              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition-[color,background-color,box-shadow] ${
+              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold transition-[color,background-color,box-shadow] ${
                 portTab === "before_after" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -617,7 +617,7 @@ function ProfilEditor() {
                 setPortTab("gallery");
                 if (portfolioError) setPortfolioError("");
               }}
-              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition-[color,background-color,box-shadow] ${
+              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold transition-[color,background-color,box-shadow] ${
                 portTab === "gallery" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -641,7 +641,7 @@ function ProfilEditor() {
 
             {portTab === "before_after" ? (
               <div className="rounded-2xl border border-slate-200/75 bg-slate-50/70 p-3.5">
-                <p className="mb-2.5 text-xs font-bold text-slate-600">Photos avant / après (tous formats d&apos;image)</p>
+                <p className="mb-2.5 text-xs font-semibold text-slate-600">Photos avant / après (tous formats d&apos;image)</p>
                 <div className="flex flex-col gap-2.5">
                   <PhotoPicker
                     value={newItem.beforeUrl}
@@ -666,8 +666,8 @@ function ProfilEditor() {
             ) : (
               <div className="space-y-2.5 rounded-2xl border border-slate-200/75 bg-slate-50/70 p-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-bold text-slate-600">Images du dossier</p>
-                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-client-700 ring-1 ring-client-200">
+                  <p className="text-xs font-semibold text-slate-600">Images du dossier</p>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-client-700 ring-1 ring-client-200">
                     {newItem.galleryUrls.length} / {MAX_GALLERY_PHOTOS} photos
                   </span>
                 </div>
@@ -712,7 +712,7 @@ function ProfilEditor() {
                   type="button"
                   onClick={() => galleryInputRef.current?.click()}
                   disabled={galleryBusy || newItem.galleryUrls.length >= MAX_GALLERY_PHOTOS}
-                  className="pj-interactive flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:border-client-300 disabled:opacity-50"
+                  className="pj-interactive flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:border-client-300 disabled:opacity-50"
                 >
                   {galleryBusy ? <Loader2 size={14} className="animate-spin text-client-600" /> : <Upload size={14} className="text-client-600" />}
                   {galleryBusy
@@ -742,7 +742,7 @@ function ProfilEditor() {
               </div>
             )}
             {portfolioSaved && (
-              <div role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-700">
+              <div role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-700">
                 <CheckCircle2 size={15} aria-hidden="true" /> Ajouté au portfolio !
               </div>
             )}
@@ -751,7 +751,7 @@ function ProfilEditor() {
               type="button"
               onClick={addPortfolio}
               disabled={busy || galleryBusy}
-              className="pj-btn min-h-11 w-full rounded-2xl border-2 border-dashed border-artisan-300 bg-artisan-50/75 px-4 py-3 text-sm font-bold text-amber-900 hover:bg-artisan-100/70"
+              className="pj-btn min-h-11 w-full rounded-2xl border-2 border-dashed border-artisan-300 bg-artisan-50/75 px-4 py-3 text-sm font-semibold text-amber-900 hover:bg-artisan-100/70"
             >
               <Plus size={16} />
               {portTab === "gallery" ? "Créer ce dossier galerie" : "Ajouter Avant / Après"}

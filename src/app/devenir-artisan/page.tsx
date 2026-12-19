@@ -113,13 +113,13 @@ function DevenirArtisanView() {
       <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3 sm:px-6">
           <BackButton fallbackHref="/profil" />
-          <h1 className="font-display text-lg font-extrabold text-slate-900">Devenir Jobeur</h1>
+          <h1 className="font-display text-lg font-bold text-slate-900">Devenir Jobeur</h1>
         </div>
       </header>
 
       <main id="main-content" className="animate-pj-fade mx-auto max-w-3xl space-y-5 px-4 py-6 pb-16 sm:px-6">
         {done && (
-          <div role="status" className="animate-pj-pop flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
+          <div role="status" className="animate-pj-pop flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
             <CheckCircle2 size={17} /> Espace Jobeur activé ! Redirection…
           </div>
         )}
@@ -130,7 +130,7 @@ function DevenirArtisanView() {
               <Wrench size={22} />
             </span>
             <div>
-              <p className="text-base font-extrabold">Votre espace Jobeur</p>
+              <p className="text-base font-semibold">Votre espace Jobeur</p>
               <p className="text-xs font-semibold text-slate-800 sm:text-sm">
                 Même compte, même identité — activez simplement votre profil professionnel.
               </p>
@@ -147,9 +147,9 @@ function DevenirArtisanView() {
           className="space-y-5"
         >
           <section className="soft-card space-y-3.5 p-5 sm:p-6">
-            <h2 className="text-sm font-extrabold text-slate-900">Informations professionnelles</h2>
+            <h2 className="text-sm font-bold text-slate-900">Informations professionnelles</h2>
             <div>
-              <label htmlFor="become-activity" className="mb-1.5 block text-sm font-bold text-slate-700">
+              <label htmlFor="become-activity" className="mb-1.5 block text-sm font-semibold text-slate-700">
                 Votre activité *
               </label>
               <select
@@ -182,7 +182,7 @@ function DevenirArtisanView() {
               )}
             </div>
             <div>
-              <span className="mb-1.5 block text-sm font-bold text-slate-700">Vous êtes…</span>
+              <span className="mb-1.5 block text-sm font-semibold text-slate-700">Vous êtes…</span>
               <div className="grid grid-cols-2 gap-2.5">
                 {(
                   [
@@ -198,7 +198,7 @@ function DevenirArtisanView() {
                       setForm({ ...form, entityType: val });
                       if (error) setError("");
                     }}
-                    className={`pj-interactive min-h-11 rounded-2xl border-2 px-4 py-2.5 text-sm font-bold ${
+                    className={`pj-interactive min-h-11 rounded-2xl border-2 px-4 py-2.5 text-sm font-semibold ${
                       form.entityType === val
                         ? "border-artisan-500 bg-artisan-50 text-slate-900 shadow-xs"
                         : "border-slate-100 bg-slate-50/70 text-slate-600 hover:bg-white"
@@ -211,7 +211,7 @@ function DevenirArtisanView() {
             </div>
             {form.entityType === "entreprise" && (
               <div>
-                <label htmlFor="become-company" className="mb-1.5 block text-sm font-bold text-slate-700">
+                <label htmlFor="become-company" className="mb-1.5 block text-sm font-semibold text-slate-700">
                   Raison sociale
                 </label>
                 <input
@@ -228,7 +228,7 @@ function DevenirArtisanView() {
               </div>
             )}
             <div>
-              <label htmlFor="become-desc" className="mb-1.5 block text-sm font-bold text-slate-700">
+              <label htmlFor="become-desc" className="mb-1.5 block text-sm font-semibold text-slate-700">
                 Présentation
               </label>
               <textarea
@@ -242,7 +242,7 @@ function DevenirArtisanView() {
               />
             </div>
             <div>
-              <label htmlFor="become-skills" className="mb-1.5 block text-sm font-bold text-slate-700">
+              <label htmlFor="become-skills" className="mb-1.5 block text-sm font-semibold text-slate-700">
                 Compétences (séparées par des virgules)
               </label>
               <input
@@ -257,7 +257,7 @@ function DevenirArtisanView() {
           </section>
 
           <section className="soft-card p-5 sm:p-6">
-            <h2 className="mb-3 text-sm font-extrabold text-slate-900">Disponibilité</h2>
+            <h2 className="mb-3 text-sm font-bold text-slate-900">Disponibilité</h2>
             <div className="flex flex-wrap gap-2">
               {DAYS.map((d) => (
                 <button
@@ -265,7 +265,7 @@ function DevenirArtisanView() {
                   type="button"
                   aria-pressed={form.days.includes(d)}
                   onClick={() => toggleDay(d)}
-                  className={`pj-interactive min-h-11 rounded-xl border-2 px-3.5 py-2 text-xs font-bold ${
+                  className={`pj-interactive min-h-11 rounded-xl border-2 px-3.5 py-2 text-xs font-semibold ${
                     form.days.includes(d)
                       ? "border-artisan-500 bg-artisan-50 text-slate-900 shadow-xs"
                       : "border-slate-100 bg-slate-50/70 text-slate-600 hover:bg-white"
@@ -276,7 +276,7 @@ function DevenirArtisanView() {
               ))}
             </div>
             <div className="mt-3.5">
-              <label htmlFor="become-hours" className="mb-1.5 block text-sm font-bold text-slate-700">
+              <label htmlFor="become-hours" className="mb-1.5 block text-sm font-semibold text-slate-700">
                 Horaires
               </label>
               <input id="become-hours" maxLength={80} className={inputCls} value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} />
@@ -284,7 +284,7 @@ function DevenirArtisanView() {
           </section>
 
           <section className="soft-card p-5 sm:p-6">
-            <h2 className="mb-2 text-sm font-extrabold text-slate-900">Zone d&apos;intervention</h2>
+            <h2 className="mb-2 text-sm font-bold text-slate-900">Zone d&apos;intervention</h2>
             <p className="mb-3 text-xs text-slate-600">
               Définissez votre position ou ville pour apparaître dans les recherches des clients autour de vous.
             </p>
@@ -296,7 +296,7 @@ function DevenirArtisanView() {
           <button
             type="submit"
             disabled={busy}
-            className="pj-btn min-h-12 w-full rounded-2xl bg-artisan-500 px-6 py-3.5 font-extrabold text-slate-950 hover:bg-artisan-400"
+            className="pj-btn min-h-12 w-full rounded-2xl bg-artisan-500 px-6 py-3.5 font-semibold text-slate-950 hover:bg-artisan-400"
           >
             {busy ? "Activation…" : "Activer mon espace Jobeur"}
           </button>

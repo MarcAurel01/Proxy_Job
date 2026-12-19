@@ -165,7 +165,7 @@ function PublicProfileContent() {
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <BackButton fallbackHref={fallbackHome} />
-            <h1 className="font-display text-lg font-extrabold tracking-tight text-slate-900">Profil utilisateur</h1>
+            <h1 className="font-display text-lg font-bold tracking-tight text-slate-900">Profil utilisateur</h1>
           </div>
           <Link href={fallbackHome} className="pj-interactive flex shrink-0 items-center rounded-xl p-1">
             <img src="/images/proxyjob-icon.webp" alt="ProxyJob" width={28} height={28} className="h-7 w-7 object-contain" />
@@ -187,7 +187,7 @@ function PublicProfileContent() {
                 <button
                   type="button"
                   onClick={() => void loadProfile()}
-                  className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 shadow-xs hover:bg-slate-50"
+                  className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
                 >
                   <RotateCcw size={15} aria-hidden="true" /> Réessayer
                 </button>
@@ -212,10 +212,10 @@ function PublicProfileContent() {
                 )}
 
                 <div className="min-w-0 flex-1">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold">
                     Client ProxyJob
                   </span>
-                  <h2 className="mt-2 truncate font-display text-2xl font-extrabold">{user.name}</h2>
+                  <h2 className="mt-2 truncate font-display text-2xl font-bold">{user.name}</h2>
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-client-100">
                     <PresenceBadge userId={user.id} showLastSeen inverted />
                     {user.city && (
@@ -240,14 +240,14 @@ function PublicProfileContent() {
                 <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl bg-client-50 text-client-600">
                   <ClipboardList size={18} aria-hidden="true" />
                 </span>
-                <p className="mt-2 font-display text-xl font-extrabold text-slate-900">{user.openOffersCount}</p>
+                <p className="mt-2 font-display text-xl font-bold text-slate-900">{user.openOffersCount}</p>
                 <p className="text-xs font-semibold text-slate-600">Demande(s) ouverte(s)</p>
               </div>
               <div className="soft-card-hover p-4 text-center">
                 <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
                   <CheckCircle2 size={18} aria-hidden="true" />
                 </span>
-                <p className="mt-2 font-display text-xl font-extrabold text-slate-900">{user.completedOffersCount}</p>
+                <p className="mt-2 font-display text-xl font-bold text-slate-900">{user.completedOffersCount}</p>
                 <p className="text-xs font-semibold text-slate-600">Prestation(s) validée(s)</p>
               </div>
             </section>
@@ -262,7 +262,7 @@ function PublicProfileContent() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Link
                   href={`/messagerie?with=${encodeURIComponent(user.id)}`}
-                  className="pj-btn min-h-12 rounded-2xl bg-client-600 px-5 py-3 text-sm font-bold text-white hover:bg-client-700"
+                  className="pj-btn min-h-12 rounded-2xl bg-client-600 px-5 py-3 text-sm font-semibold text-white hover:bg-client-700"
                 >
                   <MessageCircle size={17} aria-hidden="true" /> Envoyer un message
                 </Link>
@@ -272,7 +272,7 @@ function PublicProfileContent() {
                     setReportError("");
                     setShowReport(true);
                   }}
-                  className="pj-btn min-h-12 rounded-2xl border border-red-200 bg-red-50/80 px-5 py-3 text-sm font-bold text-red-700 hover:bg-red-100"
+                  className="pj-btn min-h-12 rounded-2xl border border-red-200 bg-red-50/80 px-5 py-3 text-sm font-semibold text-red-700 hover:bg-red-100"
                 >
                   <Flag size={16} aria-hidden="true" /> Signaler cet utilisateur
                 </button>
@@ -297,7 +297,7 @@ function PublicProfileContent() {
         >
           <div onClick={(e) => e.stopPropagation()} className="animate-pj-slide max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
-              <h3 id={reportTitleId} className="font-display text-base font-extrabold text-slate-900">Signaler {user.name}</h3>
+              <h3 id={reportTitleId} className="font-display text-base font-bold text-slate-900">Signaler {user.name}</h3>
               <button
                 type="button"
                 aria-label="Fermer"
@@ -343,7 +343,7 @@ function PublicProfileContent() {
               <button
                 type="submit"
                 disabled={reportBusy || reason.trim().length < 10}
-                className="pj-btn mt-3 min-h-11 w-full rounded-2xl bg-red-600 px-4 py-3 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                className="pj-btn mt-3 min-h-11 w-full rounded-2xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
               >
                 {reportBusy ? "Envoi…" : "Envoyer le signalement"}
               </button>

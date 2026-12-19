@@ -230,7 +230,7 @@ function Shell({
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
             <AlertTriangle size={24} aria-hidden="true" />
           </span>
-          <h1 className="font-display text-xl font-extrabold text-slate-900">Maintenance en cours</h1>
+          <h1 className="font-display text-xl font-bold text-slate-900">Maintenance en cours</h1>
           <p className="text-sm leading-relaxed text-slate-600">
             ProxyJob effectue actuellement une opération technique pour améliorer le service. Merci de réessayer dans quelques instants.
           </p>
@@ -238,14 +238,14 @@ function Shell({
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="pj-btn min-h-11 rounded-2xl bg-client-600 px-5 py-2.5 text-sm font-bold text-white"
+              className="pj-btn min-h-11 rounded-2xl bg-client-600 px-5 py-2.5 text-sm font-semibold text-white"
             >
               Réessayer
             </button>
             <button
               type="button"
               onClick={() => void logout()}
-              className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-700"
+              className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700"
             >
               Déconnexion
             </button>
@@ -334,11 +334,11 @@ function Shell({
               className="h-8.5 w-8.5 shrink-0 object-contain transition-transform duration-200 ease-in-out group-hover:scale-105"
             />
             <div>
-              <span className="font-display block text-lg font-extrabold tracking-tight text-slate-900">
+              <span className="font-display block text-lg font-bold tracking-tight text-slate-900">
                 Proxy<span className="text-client-600">Job</span>
               </span>
               <span
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                   isClient
                     ? "bg-client-50 text-client-700"
                     : "bg-artisan-100 text-amber-900"
@@ -360,7 +360,7 @@ function Shell({
           {me.spaces.length > 1 && (
             <Link
               href={otherSpace === "client" ? "/client" : "/artisan"}
-              className={`pj-interactive group flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs font-extrabold ${
+              className={`pj-interactive group flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs font-semibold ${
                 isClient
                   ? "border-artisan-300/90 bg-artisan-50 text-slate-950 hover:bg-artisan-100"
                   : "border-client-200 bg-client-50 text-client-700 hover:bg-client-100/70"
@@ -388,7 +388,7 @@ function Shell({
           )}
 
           <nav aria-label="Navigation principale" className="space-y-1">
-            <p className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+            <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               Menu principal
             </p>
             {mainNav.map((item) => {
@@ -398,7 +398,7 @@ function Shell({
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`group relative flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-bold transition-all duration-200 ease-in-out hover:-translate-y-0.5 active:scale-[0.98] ${
+                  className={`group relative flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold transition-all duration-200 ease-in-out hover:-translate-y-0.5 active:scale-[0.98] ${
                     active
                       ? activeNavCls
                       : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
@@ -428,7 +428,7 @@ function Shell({
           </nav>
 
           <div className="space-y-1 border-t border-slate-100 pt-3">
-            <p className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+            <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               Communication
             </p>
             {sidebarExtraNav.map((item) => {
@@ -440,7 +440,7 @@ function Shell({
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   aria-label={unread > 0 ? `${item.label} (${unread} non lus)` : item.label}
-                  className={`group relative flex min-h-11 items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-sm font-bold transition-[transform,color,background-color] duration-200 ease-in-out hover:-translate-y-0.5 active:scale-[0.98] ${
+                  className={`group relative flex min-h-11 items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-sm font-semibold transition-[transform,color,background-color] duration-200 ease-in-out hover:-translate-y-0.5 active:scale-[0.98] ${
                     active
                       ? activeNavCls
                       : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
@@ -467,7 +467,7 @@ function Shell({
                     <span className="truncate">{item.label}</span>
                   </span>
                   {unread > 0 && (
-                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-extrabold text-white shadow-2xs">
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-semibold text-white shadow-2xs">
                       {unread}
                     </span>
                   )}
@@ -481,7 +481,7 @@ function Shell({
         <div className="space-y-2 border-t border-slate-100 p-3.5">
           <Link
             href="/securite"
-            className="flex min-h-11 items-center gap-2.5 rounded-2xl border border-emerald-200/70 bg-emerald-50/70 px-3 py-2 text-xs font-bold text-emerald-800 transition-[transform,background-color] duration-200 ease-in-out hover:-translate-y-0.5 hover:bg-emerald-50 active:scale-[0.98]"
+            className="flex min-h-11 items-center gap-2.5 rounded-2xl border border-emerald-200/70 bg-emerald-50/70 px-3 py-2 text-xs font-semibold text-emerald-800 transition-[transform,background-color] duration-200 ease-in-out hover:-translate-y-0.5 hover:bg-emerald-50 active:scale-[0.98]"
           >
             <ShieldCheck size={15} className="shrink-0 text-emerald-600" aria-hidden="true" />
             <span className="truncate">Sécurité &amp; conseils</span>
@@ -493,7 +493,7 @@ function Shell({
           >
             <Avatar name={me.user.name} src={me.user.avatar} size="sm" tone={space} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-extrabold text-slate-900">{me.user.name}</p>
+              <p className="truncate text-xs font-semibold text-slate-900">{me.user.name}</p>
               <div className="mt-0.5 flex items-center gap-1.5">
                 <PresenceBadge userId={me.user.id} />
                 {me.user.city && (
@@ -522,7 +522,7 @@ function Shell({
                   height={28}
                   className="h-7 w-7 shrink-0 object-contain sm:h-8 sm:w-8"
                 />
-                <span aria-label="ProxyJob" className="font-display hidden shrink-0 whitespace-nowrap text-sm font-extrabold tracking-tight text-slate-900 min-[360px]:inline sm:text-base">
+                <span aria-label="ProxyJob" className="font-display hidden shrink-0 whitespace-nowrap text-sm font-bold tracking-tight text-slate-900 min-[360px]:inline sm:text-base">
                   Proxy<span className="text-client-600">Job</span>
                 </span>
               </Link>
@@ -530,7 +530,7 @@ function Shell({
               {/* Fil d'Ariane Desktop */}
               <div className="hidden min-w-0 items-center gap-2 lg:flex">
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
                     isClient
                       ? "bg-client-50 text-client-700 ring-1 ring-client-200/70"
                       : "bg-artisan-100 text-amber-900 ring-1 ring-artisan-300/80"
@@ -541,7 +541,7 @@ function Shell({
                 {title && (
                   <>
                     <span className="text-slate-400" aria-hidden="true">/</span>
-                    <span className="font-display truncate text-base font-extrabold text-slate-900">
+                    <span className="font-display truncate text-base font-bold text-slate-900">
                       {title}
                     </span>
                   </>
@@ -560,7 +560,7 @@ function Shell({
                   <Link
                     href="/client"
                     aria-current={isClient ? "page" : undefined}
-                    className={`flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-extrabold transition-[color,background-color,transform] duration-200 ease-in-out active:scale-95 sm:px-3.5 sm:text-xs ${
+                    className={`flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold transition-[color,background-color,transform] duration-200 ease-in-out active:scale-95 sm:px-3.5 sm:text-xs ${
                       isClient
                         ? "bg-client-600 text-white shadow-xs"
                         : "text-slate-600 hover:text-slate-900"
@@ -571,7 +571,7 @@ function Shell({
                   <Link
                     href="/artisan"
                     aria-current={!isClient ? "page" : undefined}
-                    className={`flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-extrabold transition-[color,background-color,transform] duration-200 ease-in-out active:scale-95 sm:px-3.5 sm:text-xs ${
+                    className={`flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold transition-[color,background-color,transform] duration-200 ease-in-out active:scale-95 sm:px-3.5 sm:text-xs ${
                       !isClient
                         ? "bg-artisan-500 text-slate-950 shadow-xs"
                         : "text-slate-600 hover:text-slate-900"
@@ -584,7 +584,7 @@ function Shell({
                 <Link
                   href={isClient ? "/devenir-artisan" : "/profil"}
                   title={isClient ? "Activer aussi l'espace Jobeur" : "Espace Jobeur"}
-                  className={`flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-extrabold shadow-2xs transition-all duration-200 active:scale-95 sm:text-xs ${
+                  className={`flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-semibold shadow-2xs transition-all duration-200 active:scale-95 sm:text-xs ${
                     isClient
                       ? "bg-client-50 text-client-700 ring-1 ring-client-200/80"
                       : "bg-artisan-100 text-amber-900 ring-1 ring-artisan-300/80"
@@ -600,7 +600,7 @@ function Shell({
               {/* Pilule localisation (Desktop) */}
               <Link
                 href="/profil"
-                className="hidden min-h-11 items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50/80 px-3.5 py-2 text-xs font-bold text-slate-600 transition-[transform,border-color,background-color,color] duration-200 ease-in-out hover:-translate-y-0.5 hover:border-client-200 hover:bg-white hover:text-slate-900 xl:inline-flex"
+                className="hidden min-h-11 items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50/80 px-3.5 py-2 text-xs font-semibold text-slate-600 transition-[transform,border-color,background-color,color] duration-200 ease-in-out hover:-translate-y-0.5 hover:border-client-200 hover:bg-white hover:text-slate-900 xl:inline-flex"
                 title="Gérer ma localisation"
               >
                 <MapPin
@@ -616,7 +616,7 @@ function Shell({
               {/* CTA contextuel rapide Desktop */}
               <Link
                 href={isClient ? "/client/offres?new=1" : "/artisan/offres"}
-                className={`pj-btn hidden rounded-2xl px-3.5 py-2 text-xs font-extrabold lg:inline-flex ${
+                className={`pj-btn hidden rounded-2xl px-3.5 py-2 text-xs font-semibold lg:inline-flex ${
                   isClient
                     ? "bg-client-600 text-white hover:bg-client-700"
                     : "bg-artisan-500 text-slate-950 hover:brightness-95"
@@ -644,7 +644,7 @@ function Shell({
               >
                 <Bell size={20} aria-hidden="true" />
                 {me.counts.notifications > 0 && (
-                  <span className="animate-pj-pop absolute right-2 top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-extrabold text-white ring-2 ring-white">
+                  <span className="animate-pj-pop absolute right-2 top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-semibold text-white ring-2 ring-white">
                     {me.counts.notifications > 9 ? "9+" : me.counts.notifications}
                   </span>
                 )}
@@ -672,7 +672,7 @@ function Shell({
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition-all duration-200 ease-in-out hover:-translate-y-0.5 active:scale-95 ${
+                  className={`flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition-all duration-200 ease-in-out hover:-translate-y-0.5 active:scale-95 ${
                     active ? activeNavCls : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
                   }`}
                 >
@@ -697,7 +697,7 @@ function Shell({
               <button
                 type="button"
                 onClick={() => setAnnouncementDismissed(true)}
-                className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold text-client-700 hover:bg-white"
+                className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold text-client-700 hover:bg-white"
               >
                 Fermer
               </button>
@@ -761,12 +761,12 @@ function NavItem({
       <span className="relative">
         <Icon size={21} aria-hidden="true" className={active ? activeClass : "text-slate-500"} />
         {(badge ?? 0) > 0 && (
-          <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-extrabold text-white ring-2 ring-white">
+          <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-semibold text-white ring-2 ring-white">
             {badge! > 9 ? "9+" : badge}
           </span>
         )}
       </span>
-      <span className={`text-[10px] font-bold ${active ? activeClass : "text-slate-500"}`}>{label}</span>
+      <span className={`text-[10px] font-semibold ${active ? activeClass : "text-slate-500"}`}>{label}</span>
     </Link>
   );
 }

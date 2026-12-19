@@ -107,7 +107,7 @@ function AdminBackofficeShell({
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>
-            <p className="font-display text-base font-extrabold text-slate-900">ProxyJob Admin</p>
+            <p className="font-display text-base font-bold text-slate-900">ProxyJob Admin</p>
             <p className="text-[11px] font-bold uppercase tracking-wider text-client-700">
               {profile.role}
             </p>
@@ -124,7 +124,7 @@ function AdminBackofficeShell({
                 type="button"
                 aria-current={active ? "page" : undefined}
                 onClick={() => selectSection(item.id)}
-                className={`flex min-h-11 w-full items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-xs font-bold transition-colors ${
+                className={`flex min-h-11 w-full items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition-colors ${
                   active
                     ? "bg-client-600 text-white shadow-sm"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -139,19 +139,19 @@ function AdminBackofficeShell({
       </div>
 
       <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs">
-        <p className="truncate font-bold text-slate-900">{profile.email}</p>
+        <p className="truncate font-semibold text-slate-900">{profile.email}</p>
         {profile.proxyjobId && <ProxyJobIdBadge proxyjobId={profile.proxyjobId} variant="inline" />}
         <div className="flex gap-2 pt-1">
           <Link
             href="/"
-            className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-center text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+            className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-center text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
           >
             Voir le site
           </Link>
           <button
             type="button"
             onClick={() => void logout()}
-            className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-[11px] font-bold text-white"
+            className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-[11px] font-semibold text-white"
           >
             <LogOut className="h-3 w-3" /> Quitter
           </button>
@@ -177,7 +177,7 @@ function AdminBackofficeShell({
         className="m-0 h-dvh max-h-none w-[min(18rem,85vw)] border-r border-slate-200 bg-white p-0 shadow-2xl lg:hidden"
       >
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-          <span className="font-display text-sm font-extrabold text-slate-900">Menu Admin</span>
+          <span className="font-display text-sm font-bold text-slate-900">Menu Admin</span>
           <button
             type="button"
             onClick={() => mobileDrawerRef.current?.close()}
@@ -203,7 +203,7 @@ function AdminBackofficeShell({
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
                 <Activity className="h-4 w-4 text-emerald-600" />
                 <span>MFA active ({profile.mfaFactor})</span>
               </div>

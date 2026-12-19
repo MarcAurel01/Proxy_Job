@@ -168,7 +168,7 @@ function NotificationsView() {
           <div className="flex min-w-0 items-center gap-2.5">
             <BackButton fallbackHref={me.spaces.includes("client") ? "/client" : "/artisan"} />
             <div className="min-w-0">
-              <h1 className="font-display truncate text-lg font-extrabold tracking-tight text-slate-900">Notifications</h1>
+              <h1 className="font-display truncate text-lg font-bold tracking-tight text-slate-900">Notifications</h1>
               <p className="text-xs font-semibold text-slate-600">
                 {unreadCount} non lue{unreadCount > 1 ? "s" : ""}
               </p>
@@ -178,7 +178,7 @@ function NotificationsView() {
             type="button"
             onClick={readAll}
             disabled={markingAll || unreadCount === 0}
-            className="pj-btn min-h-11 shrink-0 rounded-2xl bg-client-50 px-3.5 py-2 text-xs font-bold text-client-700 ring-1 ring-client-200/80 hover:bg-client-100 disabled:opacity-50"
+            className="pj-btn min-h-11 shrink-0 rounded-2xl bg-client-50 px-3.5 py-2 text-xs font-semibold text-client-700 ring-1 ring-client-200/80 hover:bg-client-100 disabled:opacity-50"
           >
             <CheckCheck size={15} aria-hidden="true" />
             {markingAll ? "En cours…" : "Tout lire"}
@@ -195,7 +195,7 @@ function NotificationsView() {
                 setLoading(true);
                 void load();
               }}
-              className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
+              className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
             >
               Réessayer
             </button>
@@ -233,11 +233,11 @@ function NotificationsView() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className={`text-sm leading-relaxed ${isUnread ? "font-bold text-slate-900" : "text-slate-600"}`}>
+                      <p className={`text-sm leading-relaxed ${isUnread ? "font-semibold text-slate-900" : "text-slate-600"}`}>
                         {n.content}
                       </p>
                       {isJustRead && (
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200/80">
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
                           Lue
                         </span>
                       )}

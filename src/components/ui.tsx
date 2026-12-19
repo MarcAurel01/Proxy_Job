@@ -128,7 +128,7 @@ export function Avatar({
       : "bg-gradient-to-br from-client-600 to-client-500 text-white";
   return (
     <div
-      className={`${sizes[size]} flex shrink-0 items-center justify-center rounded-full ${grad} font-extrabold shadow-xs ${className}`}
+      className={`${sizes[size]} flex shrink-0 items-center justify-center rounded-full ${grad} font-semibold shadow-xs ${className}`}
     >
       {initials(name)}
     </div>
@@ -248,7 +248,7 @@ export function Spinner({
   return (
     <div role="status" className="animate-pj-fade mx-auto flex max-w-4xl flex-col gap-5 py-8">
       <div className="flex items-center justify-center">
-        <div className={`inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-xs font-bold shadow-xs ${accentSoft}`}>
+        <div className={`inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-xs font-semibold shadow-xs ${accentSoft}`}>
           <span
             aria-hidden="true"
             className={`h-4 w-4 animate-spin rounded-full border-2 border-white/70 ${ringTone}`}
@@ -365,7 +365,7 @@ export function Empty({
       <span className={`flex h-14 w-14 items-center justify-center rounded-2xl ${iconWrap}`}>
         <Icon size={26} aria-hidden="true" />
       </span>
-      <p className="font-bold text-slate-800">{title}</p>
+      <p className="font-semibold text-slate-800">{title}</p>
       {text && <p className="max-w-sm text-sm text-slate-500">{text}</p>}
     </div>
   );
@@ -374,7 +374,7 @@ export function Empty({
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <div className="mb-3.5 flex items-center justify-between gap-2">
-      <h2 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">{children}</h2>
+      <h2 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">{children}</h2>
       {right}
     </div>
   );

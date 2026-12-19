@@ -162,7 +162,7 @@ export function AdminUsersView({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-xl font-extrabold text-slate-900">
+          <h1 className="font-display text-xl font-bold text-slate-900">
             Gestion des utilisateurs
           </h1>
           <p className="text-xs text-slate-500">
@@ -174,7 +174,7 @@ export function AdminUsersView({
         <button
           type="button"
           onClick={() => void load()}
-          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
+          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Actualiser
@@ -238,7 +238,7 @@ export function AdminUsersView({
         <div tabIndex={0} role="region" aria-label="Liste des utilisateurs ProxyJob" className="admin-table-region">
           <table className="admin-responsive-table w-full border-collapse text-left text-xs">
             <caption className="sr-only">Utilisateurs de la plateforme ProxyJob</caption>
-            <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="border-b border-slate-200 px-4 py-3">Identifiant PJ</th>
                 <th className="border-b border-slate-200 px-4 py-3">Membre</th>
@@ -259,7 +259,7 @@ export function AdminUsersView({
               ) : users.length ? (
                 users.map((u) => (
                   <tr key={u.uid} className="hover:bg-slate-50/70">
-                    <td data-label="Identifiant" className="px-4 py-3 font-mono">
+                    <td data-label="Identifiant" className="px-4 py-3 font-sans tabular-nums">
                       {u.proxyjobId ? (
                         <ProxyJobIdBadge proxyjobId={u.proxyjobId} variant="inline" />
                       ) : (
@@ -267,7 +267,7 @@ export function AdminUsersView({
                       )}
                     </td>
                     <td data-label="Membre" className="px-4 py-3">
-                      <div className="font-bold text-slate-900">{sanitizeAdminDisplayText(u.name)}</div>
+                      <div className="font-semibold text-slate-900">{sanitizeAdminDisplayText(u.name)}</div>
                       <div className="text-[11px] text-slate-500">
                         {sanitizeAdminDisplayText(u.city) || "Ville non renseignée"}
                         {includePii && u.email ? ` • ${u.email}` : ""}
@@ -287,7 +287,7 @@ export function AdminUsersView({
                     </td>
                     <td data-label="Statut" className="px-4 py-3">
                       <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ${STATUS_BADGE[u.status] ?? STATUS_BADGE.active}`}
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${STATUS_BADGE[u.status] ?? STATUS_BADGE.active}`}
                       >
                         {u.status}
                       </span>
@@ -297,7 +297,7 @@ export function AdminUsersView({
                         <button
                           type="button"
                           onClick={() => void openDetail(u.uid)}
-                          className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                          className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                         >
                           <Eye className="inline h-3.5 w-3.5" /> Détails
                         </button>
@@ -305,7 +305,7 @@ export function AdminUsersView({
                           <button
                             type="button"
                             onClick={() => setPendingAction({ user: u, action: "warn" })}
-                            className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-800"
+                            className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800"
                           >
                             Avertir
                           </button>
@@ -314,7 +314,7 @@ export function AdminUsersView({
                           <button
                             type="button"
                             onClick={() => setPendingAction({ user: u, action: "suspend" })}
-                            className="rounded-xl border border-amber-300 bg-amber-100 px-2.5 py-1.5 text-[11px] font-bold text-amber-900"
+                            className="rounded-xl border border-amber-300 bg-amber-100 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900"
                           >
                             Suspendre
                           </button>
@@ -323,7 +323,7 @@ export function AdminUsersView({
                           <button
                             type="button"
                             onClick={() => setPendingAction({ user: u, action: "reactivate" })}
-                            className="rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700"
+                            className="rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700"
                           >
                             <UserCheck className="inline h-3 w-3" /> Réactiver
                           </button>
@@ -332,7 +332,7 @@ export function AdminUsersView({
                           <button
                             type="button"
                             onClick={() => setPendingAction({ user: u, action: "ban" })}
-                            className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700"
+                            className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700"
                           >
                             <Ban className="inline h-3 w-3" /> Bannir
                           </button>
@@ -341,7 +341,7 @@ export function AdminUsersView({
                           <button
                             type="button"
                             onClick={() => setPendingAction({ user: u, action: "delete_permanent" })}
-                            className="rounded-xl bg-rose-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                            className="rounded-xl bg-rose-600 px-2.5 py-1.5 text-[11px] font-semibold text-white"
                           >
                             <Trash2 className="inline h-3 w-3" /> Supprimer
                           </button>
@@ -374,12 +374,12 @@ export function AdminUsersView({
           <div className="space-y-4 p-6">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h1 id="user-detail-title" className="font-display text-lg font-extrabold text-slate-900">
+                <h1 id="user-detail-title" className="font-display text-lg font-bold text-slate-900">
                   {sanitizeAdminDisplayText(detail.user.name)}
                 </h1>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   {detail.user.proxyjobId && <ProxyJobIdBadge proxyjobId={detail.user.proxyjobId} variant="inline" />}
-                  <span className="font-mono text-[11px]">UID : {detail.user.uid}</span>
+                  <span className="font-sans tabular-nums text-[11px]">UID : {detail.user.uid}</span>
                 </div>
               </div>
               <button
@@ -394,19 +394,19 @@ export function AdminUsersView({
 
             <div className="grid grid-cols-2 gap-2.5 text-xs">
               <div className="rounded-2xl bg-slate-50 p-3">
-                <span className="text-[10px] font-bold uppercase text-slate-500">Demandes client</span>
+                <span className="text-[10px] font-semibold uppercase text-slate-500">Demandes client</span>
                 <p className="mt-1 font-display text-lg font-bold">{detail.offersAsClientCount}</p>
               </div>
               <div className="rounded-2xl bg-slate-50 p-3">
-                <span className="text-[10px] font-bold uppercase text-slate-500">Prestations artisan</span>
+                <span className="text-[10px] font-semibold uppercase text-slate-500">Prestations artisan</span>
                 <p className="mt-1 font-display text-lg font-bold">{detail.offersAsArtisanCount}</p>
               </div>
               <div className="rounded-2xl bg-slate-50 p-3">
-                <span className="text-[10px] font-bold uppercase text-slate-500">Signalements reçus</span>
+                <span className="text-[10px] font-semibold uppercase text-slate-500">Signalements reçus</span>
                 <p className="mt-1 font-display text-lg font-bold text-rose-700">{detail.reportsAgainstCount}</p>
               </div>
               <div className="rounded-2xl bg-slate-50 p-3">
-                <span className="text-[10px] font-bold uppercase text-slate-500">Portefeuille crédits</span>
+                <span className="text-[10px] font-semibold uppercase text-slate-500">Portefeuille crédits</span>
                 <p className="mt-1 font-display text-lg font-bold text-client-700">
                   {detail.wallet ? `${detail.wallet.balance ?? 0} cr.` : "Aucun / Masqué"}
                 </p>
@@ -437,7 +437,7 @@ export function AdminUsersView({
                 <div className="max-h-40 space-y-1.5 overflow-y-auto">
                   {detail.auditHistory.map((h, i) => (
                     <div key={h.id ?? i} className="rounded-xl bg-slate-50 px-3 py-2 text-[11px]">
-                      <span className="font-bold text-slate-800">{h.action}</span> — {h.reason}
+                      <span className="font-semibold text-slate-800">{h.action}</span> — {h.reason}
                     </div>
                   ))}
                 </div>
@@ -449,14 +449,14 @@ export function AdminUsersView({
 
       {pendingAction?.action === "suspend" && (
         <div className="soft-card flex flex-wrap items-center justify-between gap-2 border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs">
-          <span className="font-bold text-amber-900">
+          <span className="font-semibold text-amber-900">
             Durée de suspension sélectionnée pour {sanitizeAdminDisplayText(pendingAction.user.name)} :
           </span>
           <select
             aria-label="Durée de suspension"
             value={suspendHours}
             onChange={(e) => setSuspendHours(Number(e.target.value))}
-            className="min-h-11 rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-bold text-slate-800"
+            className="min-h-11 rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-semibold text-slate-800"
           >
             <option value={24}>24 heures</option>
             <option value={72}>3 jours (72h)</option>
@@ -593,7 +593,7 @@ export function AdminReportsView({ profile }: { profile: AdminSessionProfile }) 
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-xl font-extrabold text-slate-900">
+          <h1 className="font-display text-xl font-bold text-slate-900">
             Signalements et modération
           </h1>
           <p className="text-xs text-slate-500">
@@ -603,7 +603,7 @@ export function AdminReportsView({ profile }: { profile: AdminSessionProfile }) 
         <button
           type="button"
           onClick={() => void load()}
-          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
+          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Actualiser
@@ -650,10 +650,10 @@ export function AdminReportsView({ profile }: { profile: AdminSessionProfile }) 
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 ring-1 ring-rose-200">
+                    <span className="rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200">
                       {r.status}
                     </span>
-                    <span className="text-xs font-bold text-slate-900">
+                    <span className="text-xs font-semibold text-slate-900">
                       {sanitizeAdminDisplayText(r.reason)}
                     </span>
                   </div>
@@ -673,7 +673,7 @@ export function AdminReportsView({ profile }: { profile: AdminSessionProfile }) 
                       ) : (
                         <strong>{r.reportedId}</strong>
                       )}
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold">
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold">
                         {r.reportedTotalReports} dossier(s)
                       </span>
                     </span>
@@ -689,7 +689,7 @@ export function AdminReportsView({ profile }: { profile: AdminSessionProfile }) 
                       setActionOnReported("none");
                       setInternalNote("");
                     }}
-                    className="pj-btn rounded-2xl bg-client-600 px-3.5 py-2 text-xs font-bold text-white"
+                    className="pj-btn rounded-2xl bg-client-600 px-3.5 py-2 text-xs font-semibold text-white"
                   >
                     Traiter le dossier
                   </button>
@@ -727,7 +727,7 @@ export function AdminReportsView({ profile }: { profile: AdminSessionProfile }) 
               )}
               {r.internalNotes.length > 0 && (
                 <div className="space-y-1 border-t border-slate-100 pt-2">
-                  <p className="text-[10px] font-bold uppercase text-slate-400">Notes internes</p>
+                  <p className="text-[10px] font-semibold uppercase text-slate-400">Notes internes</p>
                   {r.internalNotes.map((n, idx) => (
                     <p key={idx} className="text-xs text-slate-600">
                       <strong className="text-slate-800">{n.authorRole}</strong> : {sanitizeAdminDisplayText(n.note)}
@@ -760,7 +760,7 @@ export function AdminReportsView({ profile }: { profile: AdminSessionProfile }) 
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-bold text-slate-600">Nouveau statut</label>
+              <label className="block text-xs font-semibold text-slate-600">Nouveau statut</label>
               <select
                 value={nextStatus}
                 onChange={(e) => setNextStatus(e.target.value as typeof nextStatus)}
@@ -774,7 +774,7 @@ export function AdminReportsView({ profile }: { profile: AdminSessionProfile }) 
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600">Action associée sur la cible</label>
+              <label className="block text-xs font-semibold text-slate-600">Action associée sur la cible</label>
               <select
                 value={actionOnReported}
                 onChange={(e) => setActionOnReported(e.target.value as typeof actionOnReported)}
@@ -787,7 +787,7 @@ export function AdminReportsView({ profile }: { profile: AdminSessionProfile }) 
             </div>
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-600">Note interne (optionnelle)</label>
+            <label className="block text-xs font-semibold text-slate-600">Note interne (optionnelle)</label>
             <input
               type="text"
               value={internalNote}
@@ -832,7 +832,7 @@ function AdminReportSubmitButton({
       <button
         type="button"
         onClick={() => setConfirmOpen(true)}
-        className="pj-btn rounded-2xl bg-client-600 px-4 py-2.5 text-xs font-bold text-white"
+        className="pj-btn rounded-2xl bg-client-600 px-4 py-2.5 text-xs font-semibold text-white"
       >
         Valider et journaliser la décision
       </button>
@@ -928,7 +928,7 @@ export function AdminOffersView({ profile }: { profile: AdminSessionProfile }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-xl font-extrabold text-slate-900">
+          <h1 className="font-display text-xl font-bold text-slate-900">
             Supervision des prestations
           </h1>
           <p className="inline-flex items-center gap-1.5 text-xs text-slate-500">
@@ -939,7 +939,7 @@ export function AdminOffersView({ profile }: { profile: AdminSessionProfile }) {
         <button
           type="button"
           onClick={() => void load()}
-          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
+          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Actualiser
@@ -970,7 +970,7 @@ export function AdminOffersView({ profile }: { profile: AdminSessionProfile }) {
           <option value="completed">Terminées (client)</option>
           <option value="cancelled_by_admin">Annulées admin</option>
         </select>
-        <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700">
+        <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
           <input
             type="checkbox"
             checked={suspiciousOnly}
@@ -993,14 +993,14 @@ export function AdminOffersView({ profile }: { profile: AdminSessionProfile }) {
             <div key={o.id} className="soft-card flex flex-wrap items-start justify-between gap-3 p-4">
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-slate-900">{sanitizeAdminDisplayText(o.title)}</span>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                  <span className="font-semibold text-slate-900">{sanitizeAdminDisplayText(o.title)}</span>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
                     {o.status}
                   </span>
                   {o.suspiciousSignals.map((sig) => (
                     <span
                       key={sig}
-                      className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 ring-1 ring-rose-200"
+                      className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-rose-200"
                     >
                       <AlertTriangle className="h-3 w-3" /> {sig}
                     </span>
@@ -1032,7 +1032,7 @@ export function AdminOffersView({ profile }: { profile: AdminSessionProfile }) {
                         action: o.flaggedSuspicious ? "unflag_suspicious" : "flag_suspicious",
                       })
                     }
-                    className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"
+                    className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800"
                   >
                     <Flag className="inline h-3.5 w-3.5" />{" "}
                     {o.flaggedSuspicious ? "Lever alerte" : "Marquer suspecte"}
@@ -1041,7 +1041,7 @@ export function AdminOffersView({ profile }: { profile: AdminSessionProfile }) {
                     <button
                       type="button"
                       onClick={() => setPendingMod({ offer: o, action: "cancel_by_admin" })}
-                      className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700"
+                      className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700"
                     >
                       <ShieldAlert className="inline h-3.5 w-3.5" /> Annuler (modération)
                     </button>

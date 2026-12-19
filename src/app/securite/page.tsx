@@ -34,7 +34,7 @@ function Section({
         <span aria-hidden="true" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${color}`}>
           <Icon size={20} />
         </span>
-        <h2 className="font-display text-base font-extrabold text-slate-900">{title}</h2>
+        <h2 className="font-display text-base font-bold text-slate-900">{title}</h2>
       </div>
       <div className="space-y-2.5 text-sm leading-relaxed text-slate-600">{children}</div>
     </section>
@@ -76,7 +76,7 @@ function SecuriteContent() {
           <BackButton fallbackHref={homeHref} />
           <div className="flex min-w-0 items-center gap-2.5">
             <img src="/images/proxyjob-icon.webp" alt="" width={30} height={30} className="h-7.5 w-7.5 shrink-0 object-contain" />
-            <h1 className="truncate font-display text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+            <h1 className="truncate font-display text-base font-bold tracking-tight text-slate-900 sm:text-lg">
               Mise en garde ProxyJob
             </h1>
           </div>
@@ -96,7 +96,7 @@ function SecuriteContent() {
               />
             </div>
             <div>
-              <p className="inline-flex items-center gap-2 text-lg font-extrabold">
+              <p className="inline-flex items-center gap-2 text-lg font-semibold">
                 <AlertTriangle size={20} className="text-artisan-400" />
                 {isAuthenticated ? "Conseils de sécurité ProxyJob" : "Bienvenue sur ProxyJob"}
               </p>
@@ -111,7 +111,7 @@ function SecuriteContent() {
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Section icon={ShieldCheck} color="bg-client-50 text-client-600" title="Sécurité et confiance">
-            <p className="font-bold text-slate-800">Vérifiez toujours le profil du jobeur</p>
+            <p className="font-semibold text-slate-800">Vérifiez toujours le profil du jobeur</p>
             <p className="text-slate-500">Avant de faire appel à un prestataire ou à une entreprise :</p>
             <ul className="space-y-2">
               <Li>Lisez les avis laissés par les autres utilisateurs</Li>
@@ -196,7 +196,7 @@ function SecuriteContent() {
         </Section>
 
         <div className="rounded-3xl border border-artisan-300/90 bg-gradient-to-br from-artisan-300 via-artisan-400 to-artisan-500 p-6 text-slate-950 shadow-[var(--shadow-float-artisan)]">
-          <p className="inline-flex items-center gap-2 font-display text-base font-extrabold">
+          <p className="inline-flex items-center gap-2 font-display text-base font-bold">
             <Lightbulb size={19} aria-hidden="true" /> Conseil ProxyJob
           </p>
           <p className="mt-2 text-sm leading-relaxed text-slate-900">
@@ -204,7 +204,7 @@ function SecuriteContent() {
             rendez-vous. Consultez les profils, comparez les propositions, échangez clairement et laissez un avis
             après chaque prestation.
           </p>
-          <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-extrabold text-slate-950">
+          <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-950">
             <Heart size={16} aria-hidden="true" className="fill-client-600 text-client-600" /> Merci de faire partie de l&apos;aventure ProxyJob
           </p>
         </div>
@@ -214,7 +214,7 @@ function SecuriteContent() {
           <div className="flex justify-center pt-2">
             <Link
               href="/bienvenue"
-              className="pj-btn inline-flex min-h-12 items-center gap-2 rounded-2xl bg-client-600 px-6 py-3 text-sm font-bold text-white shadow-md hover:bg-client-700"
+              className="pj-btn inline-flex min-h-12 items-center gap-2 rounded-2xl bg-client-600 px-6 py-3 text-sm font-semibold text-white shadow-md hover:bg-client-700"
             >
               <ArrowLeft size={16} aria-hidden="true" /> Revenir sur ProxyJob
             </Link>

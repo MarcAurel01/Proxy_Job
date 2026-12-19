@@ -192,12 +192,12 @@ export function OfferLifecycleStepper({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           {!compact && (
-            <p className="truncate text-xs font-extrabold text-slate-900">{mission.title}</p>
+            <p className="truncate text-xs font-semibold text-slate-900">{mission.title}</p>
           )}
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
             <Badge tone={meta.tone}>{meta.label}</Badge>
             {mission.acceptedPrice ? (
-              <span className="text-[11px] font-bold text-slate-600">{formatMoney(mission.acceptedPrice, currency)}</span>
+              <span className="text-[11px] font-semibold text-slate-600">{formatMoney(mission.acceptedPrice, currency)}</span>
             ) : null}
             {isClient && mission.acceptedArtisanProxyjobId && (
               <ProxyJobIdBadge proxyjobId={mission.acceptedArtisanProxyjobId} variant="inline" />
@@ -207,7 +207,7 @@ export function OfferLifecycleStepper({
             )}
           </div>
         </div>
-        <span className="text-[11px] font-bold text-slate-600">
+        <span className="text-[11px] font-semibold text-slate-600">
           Étape {meta.step}/3
         </span>
       </div>
@@ -267,7 +267,7 @@ export function OfferLifecycleStepper({
             type="button"
             onClick={declareDone}
             disabled={busy}
-            className="pj-btn flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-artisan-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-sm hover:bg-artisan-400 disabled:opacity-60 sm:text-sm"
+            className="pj-btn flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-artisan-500 px-4 py-2.5 text-xs font-semibold text-slate-950 shadow-sm hover:bg-artisan-400 disabled:opacity-60 sm:text-sm"
           >
             <CheckCircle2 size={16} aria-hidden="true" />
             {busy ? "Envoi…" : "Déclarer la prestation terminée"}
@@ -312,7 +312,7 @@ export function OfferLifecycleStepper({
               type="button"
               onClick={confirmCompleted}
               disabled={busy}
-              className="pj-btn flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+              className="pj-btn flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
             >
               <CheckCircle2 size={15} aria-hidden="true" />
               {busy ? "Validation…" : "Confirmer que la prestation est terminée"}
@@ -324,7 +324,7 @@ export function OfferLifecycleStepper({
                 setError("");
               }}
               disabled={busy}
-              className="pj-interactive flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3.5 py-2.5 text-xs font-bold text-red-700 hover:-translate-y-0.5 hover:bg-red-50 disabled:opacity-60"
+              className="pj-interactive flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-red-700 hover:-translate-y-0.5 hover:bg-red-50 disabled:opacity-60"
             >
               <ShieldAlert size={15} aria-hidden="true" />
               Signaler un problème
@@ -334,7 +334,7 @@ export function OfferLifecycleStepper({
           {showIssueForm && (
             <div className="animate-pj-fade space-y-2 rounded-xl border border-red-200 bg-white p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor={`issue-${mission.id}`} className="block text-xs font-bold text-slate-700">
+                <label htmlFor={`issue-${mission.id}`} className="block text-xs font-semibold text-slate-700">
                   Décrivez le problème constaté (travail incomplet ou non conforme)
                 </label>
                 {mission.acceptedArtisanProxyjobId && (
@@ -358,7 +358,7 @@ export function OfferLifecycleStepper({
                 <button
                   type="button"
                   onClick={() => setShowIssueForm(false)}
-                  className="pj-interactive min-h-11 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  className="pj-interactive min-h-11 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                 >
                   Annuler
                 </button>
@@ -366,7 +366,7 @@ export function OfferLifecycleStepper({
                   type="button"
                   onClick={reportProblem}
                   disabled={busy}
-                  className="pj-btn min-h-11 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60"
+                  className="pj-btn min-h-11 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
                 >
                   {busy ? "Envoi…" : "Envoyer au jobeur"}
                 </button>
@@ -383,7 +383,7 @@ export function OfferLifecycleStepper({
             <button
               type="button"
               onClick={() => setShowReviewForm(true)}
-              className="pj-btn flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-artisan-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-sm hover:bg-artisan-400"
+              className="pj-btn flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-artisan-500 px-4 py-2.5 text-xs font-semibold text-slate-950 shadow-sm hover:bg-artisan-400"
             >
               <Star size={15} aria-hidden="true" className="fill-slate-950" />
               Attribuer une note et laisser un avis
@@ -391,7 +391,7 @@ export function OfferLifecycleStepper({
           ) : (
             <div className="animate-pj-fade space-y-2.5 rounded-xl border border-artisan-300 bg-white p-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-extrabold text-slate-800">Votre note</p>
+                <p className="text-xs font-semibold text-slate-800">Votre note</p>
                 <StarRatingInput value={rating} onChange={setRating} size={18} />
               </div>
               <textarea
@@ -407,7 +407,7 @@ export function OfferLifecycleStepper({
                 <button
                   type="button"
                   onClick={() => setShowReviewForm(false)}
-                  className="pj-interactive min-h-11 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  className="pj-interactive min-h-11 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                 >
                   Plus tard
                 </button>
@@ -415,7 +415,7 @@ export function OfferLifecycleStepper({
                   type="button"
                   onClick={submitReview}
                   disabled={busy}
-                  className="pj-btn min-h-11 rounded-xl bg-client-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-client-700 disabled:opacity-60"
+                  className="pj-btn min-h-11 rounded-xl bg-client-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-client-700 disabled:opacity-60"
                 >
                   {busy ? "Publication…" : "Publier l'avis"}
                 </button>
@@ -426,7 +426,7 @@ export function OfferLifecycleStepper({
       )}
 
       {mission.status === "completed" && mission.reviewed && (
-        <div className="mt-2.5 flex items-center gap-1.5 rounded-xl bg-white/80 px-3 py-2 text-xs font-bold text-emerald-700">
+        <div className="mt-2.5 flex items-center gap-1.5 rounded-xl bg-white/80 px-3 py-2 text-xs font-semibold text-emerald-700">
           <Sparkles size={14} aria-hidden="true" />
           <span>
             Prestation validée &amp; évaluée

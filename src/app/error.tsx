@@ -23,7 +23,7 @@ export default function ErrorPage({
         <span aria-hidden="true" className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-red-50 text-red-700 ring-1 ring-red-100">
           <AlertCircle size={32} />
         </span>
-        <h1 className="mt-5 font-display text-xl font-extrabold tracking-tight text-slate-900">
+        <h1 className="mt-5 font-display text-xl font-bold tracking-tight text-slate-900">
           Oups, une erreur est survenue
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
@@ -39,7 +39,7 @@ export default function ErrorPage({
               clearCachedMe();
               reset();
             }}
-            className="pj-btn flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-3 text-sm font-bold text-white shadow-md hover:bg-client-700"
+            className="pj-btn flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-client-600 px-6 py-3 text-sm font-semibold text-white shadow-md hover:bg-client-700"
           >
             <RotateCcw size={16} aria-hidden="true" /> Réessayer
           </button>
@@ -49,7 +49,7 @@ export default function ErrorPage({
               clearCachedMe();
               window.location.href = "/";
             }}
-            className="pj-interactive flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-6 py-3 text-sm font-bold text-slate-700 shadow-xs hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm"
+            className="pj-interactive flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-6 py-3 text-sm font-semibold text-slate-700 shadow-xs hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm"
           >
             <Home size={16} aria-hidden="true" /> Accueil
           </button>

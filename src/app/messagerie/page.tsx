@@ -467,7 +467,7 @@ function Messenger() {
                     <Avatar name={other.name} src={other.avatar} size="sm" />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1">
-                        <h1 className="truncate font-display text-sm font-extrabold text-slate-900 group-hover:text-client-600 sm:text-base">
+                        <h1 className="truncate font-display text-sm font-bold text-slate-900 group-hover:text-client-600 sm:text-base">
                           {other.name}
                         </h1>
                         <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:text-client-600" />
@@ -481,13 +481,13 @@ function Messenger() {
                     </div>
                   </Link>
                 ) : (
-                  <h1 className="font-display text-lg font-extrabold text-slate-900">Messagerie</h1>
+                  <h1 className="font-display text-lg font-bold text-slate-900">Messagerie</h1>
                 )}
               </>
             ) : (
               <>
                 <BackButton fallbackHref={fallbackHome} />
-                <h1 className="font-display text-lg font-extrabold text-slate-900">
+                <h1 className="font-display text-lg font-bold text-slate-900">
                   Messages <span className="ml-1 text-sm font-semibold text-slate-500">/ Messagerie</span>
                 </h1>
               </>
@@ -499,7 +499,7 @@ function Messenger() {
               <button
                 type="button"
                 onClick={() => setMissionPanelOpen((v) => !v)}
-                className="pj-interactive inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:-translate-y-0.5 hover:bg-slate-100"
+                className="pj-interactive inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:-translate-y-0.5 hover:bg-slate-100"
               >
                 <Briefcase size={13} className="text-client-600" aria-hidden="true" />
                 <span className="hidden sm:inline">Suivi prestation</span>
@@ -540,7 +540,7 @@ function Messenger() {
                   void loadThread(withId);
                 }
               }}
-              className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
+              className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
             >
               Réessayer
             </button>
@@ -610,10 +610,10 @@ function Messenger() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                          <p className="truncate text-sm font-extrabold text-slate-900">{c.otherName}</p>
+                          <p className="truncate text-sm font-semibold text-slate-900">{c.otherName}</p>
                           <PresenceBadge userId={c.otherId} />
                           {c.otherProxyjobId && (
-                            <span className="font-mono text-[10px] font-bold text-slate-500">
+                            <span className="font-sans tabular-nums text-[10px] font-semibold text-slate-500">
                               {c.otherProxyjobId}
                             </span>
                           )}
@@ -622,12 +622,12 @@ function Messenger() {
                           {formatConvDate(c.lastAt)}
                         </p>
                       </div>
-                      <p className={`mt-0.5 truncate text-xs sm:text-sm ${c.unread > 0 ? "font-bold text-slate-900" : "text-slate-500"}`}>
+                      <p className={`mt-0.5 truncate text-xs sm:text-sm ${c.unread > 0 ? "font-semibold text-slate-900" : "text-slate-500"}`}>
                         {c.lastContent}
                       </p>
                     </div>
                     {c.unread > 0 && (
-                      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-client-600 px-1.5 text-[10px] font-bold text-white">
+                      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-client-600 px-1.5 text-[10px] font-semibold text-white">
                         {c.unread}
                       </span>
                     )}
@@ -651,7 +651,7 @@ function Messenger() {
                         <Briefcase size={14} aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-extrabold text-slate-900 sm:text-sm">
+                        <p className="truncate text-xs font-semibold text-slate-900 sm:text-sm">
                           {activeMission.title}
                         </p>
                         <p className="text-[11px] text-slate-500">
@@ -666,7 +666,7 @@ function Messenger() {
                         aria-label="Choisir la prestation liée"
                         value={activeMission.id}
                         onChange={(e) => setSelectedMissionId(e.target.value)}
-                        className="min-h-11 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base font-bold text-slate-700 outline-none focus:border-client-500 sm:text-xs"
+                        className="min-h-11 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base font-semibold text-slate-700 outline-none focus:border-client-500 sm:text-xs"
                       >
                         {missions.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -709,7 +709,7 @@ function Messenger() {
                     <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-700">
                       <AlertTriangle size={22} aria-hidden="true" />
                     </span>
-                    <p className="text-sm font-bold text-slate-700">Discussion momentanément indisponible</p>
+                    <p className="text-sm font-semibold text-slate-700">Discussion momentanément indisponible</p>
                     <p className="max-w-xs text-xs text-slate-500">Appuyez sur Réessayer ci-dessus pour recharger les messages.</p>
                   </div>
                 ) : thread.length === 0 ? (
@@ -717,7 +717,7 @@ function Messenger() {
                     <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-client-50 text-client-600">
                       <MessageCircle size={22} aria-hidden="true" />
                     </span>
-                    <p className="text-sm font-bold text-slate-700">
+                    <p className="text-sm font-semibold text-slate-700">
                       Démarrez la discussion avec {other?.name ?? "cet utilisateur"}
                     </p>
                     <p className="max-w-xs text-xs text-slate-500">
@@ -743,7 +743,7 @@ function Messenger() {
                     <div key={m.id}>
                       {showDay && (
                         <div className="my-3 flex justify-center">
-                          <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-slate-500 shadow-2xs ring-1 ring-slate-200/70">
+                          <span className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-slate-500 shadow-2xs ring-1 ring-slate-200/70">
                             {dayLabel}
                           </span>
                         </div>
@@ -906,7 +906,7 @@ function Messenger() {
                 <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-client-50 text-client-600">
                   <MessageCircle size={26} aria-hidden="true" />
                 </span>
-                <p className="font-extrabold text-slate-800">Sélectionnez une conversation</p>
+                <p className="font-semibold text-slate-800">Sélectionnez une conversation</p>
                 <p className="text-sm text-slate-500">
                   Choisissez un échange à gauche pour discuter en temps réel et suivre le cycle de validation des prestations.
                 </p>

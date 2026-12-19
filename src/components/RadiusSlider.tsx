@@ -38,7 +38,7 @@ export function RadiusSlider({
       <div className="flex items-center justify-between gap-2">
         <label
           htmlFor={id}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700"
         >
           <Compass
             size={14}
@@ -49,7 +49,7 @@ export function RadiusSlider({
         </label>
         <output
           htmlFor={id}
-          className={`inline-flex min-w-16 items-center justify-center rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ${badgeCls}`}
+          className={`inline-flex min-w-16 items-center justify-center rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${badgeCls}`}
         >
           {clamped} km
         </output>

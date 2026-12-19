@@ -234,7 +234,7 @@ export function PortfolioViewerModal({
               <Images size={19} aria-hidden="true" />
             </span>
             <div>
-              <h2 className="font-display text-base font-extrabold text-slate-900 sm:text-lg">Portfolio</h2>
+              <h2 className="font-display text-base font-bold text-slate-900 sm:text-lg">Portfolio</h2>
               <p className="text-[11px] font-semibold text-slate-500">
                 Comparatif Avant / Après &amp; Dossiers galerie
               </p>
@@ -270,7 +270,7 @@ export function PortfolioViewerModal({
                   window.requestAnimationFrame(() => document.getElementById(`${tabIdPrefix}-tab-gallery`)?.focus());
                 }
               }}
-              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-[color,background-color,box-shadow] duration-200 disabled:opacity-40 sm:text-sm ${
+              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-[color,background-color,box-shadow] duration-200 disabled:opacity-40 sm:text-sm ${
                 tab === "compare"
                   ? "bg-white text-slate-900 shadow-xs ring-1 ring-artisan-300"
                   : "text-slate-600 hover:text-slate-900"
@@ -294,7 +294,7 @@ export function PortfolioViewerModal({
                   window.requestAnimationFrame(() => document.getElementById(`${tabIdPrefix}-tab-compare`)?.focus());
                 }
               }}
-              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-[color,background-color,box-shadow] duration-200 disabled:opacity-40 sm:text-sm ${
+              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-[color,background-color,box-shadow] duration-200 disabled:opacity-40 sm:text-sm ${
                 tab === "gallery"
                   ? "bg-white text-slate-900 shadow-xs ring-1 ring-client-200"
                   : "text-slate-600 hover:text-slate-900"
@@ -326,7 +326,7 @@ export function PortfolioViewerModal({
                         setCompareIdx(idx);
                         setSplitPct(50);
                       }}
-                      className={`pj-interactive min-h-11 shrink-0 rounded-full px-3.5 py-2 text-xs font-bold ${
+                      className={`pj-interactive min-h-11 shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold ${
                         idx === compareIdx
                           ? "bg-slate-900 text-white shadow-xs"
                           : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
@@ -384,10 +384,10 @@ export function PortfolioViewerModal({
                 </div>
 
                 {/* Badges Avant / Après */}
-                <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-slate-950/75 px-3 py-1 text-[11px] font-extrabold tracking-wide text-white backdrop-blur-sm">
+                <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-slate-950/75 px-3 py-1 text-[11px] font-semibold tracking-wide text-white backdrop-blur-sm">
                   AVANT
                 </span>
-                <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-artisan-500 px-3 py-1 text-[11px] font-extrabold tracking-wide text-slate-950 shadow-xs">
+                <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-artisan-500 px-3 py-1 text-[11px] font-semibold tracking-wide text-slate-950 shadow-xs">
                   APRÈS
                 </span>
 
@@ -406,7 +406,7 @@ export function PortfolioViewerModal({
 
               {/* Slide barre synchronisée pour glisser finement au clavier ou au doigt */}
               <div className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-bold text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-semibold text-slate-600">
                   <span>Avant ({Math.round(splitPct)}%)</span>
                   <span className="text-slate-600">Glissez la barre pour comparer</span>
                   <span>Après ({Math.round(100 - splitPct)}%)</span>
@@ -428,7 +428,7 @@ export function PortfolioViewerModal({
               </div>
 
               <div className="rounded-2xl bg-slate-50 p-4">
-                <h3 className="font-display text-base font-extrabold text-slate-900">{currentCompare.title}</h3>
+                <h3 className="font-display text-base font-bold text-slate-900">{currentCompare.title}</h3>
                 {currentCompare.description && (
                   <p className="mt-1 text-sm leading-relaxed text-slate-600">{currentCompare.description}</p>
                 )}
@@ -468,7 +468,7 @@ export function PortfolioViewerModal({
                               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                             />
                           )}
-                          <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-xs">
+                          <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs">
                             <Images size={12} aria-hidden="true" />
                             {folder.images.length} / 10 photos
                           </span>
@@ -478,7 +478,7 @@ export function PortfolioViewerModal({
                             <FolderOpen size={18} aria-hidden="true" />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate font-display text-sm font-extrabold text-slate-900">{folder.title}</p>
+                            <p className="truncate font-display text-sm font-bold text-slate-900">{folder.title}</p>
                             <p className="truncate text-xs text-slate-500">
                               {folder.description || "Ouvrir ce dossier galerie"}
                             </p>
@@ -497,13 +497,13 @@ export function PortfolioViewerModal({
                         <button
                           type="button"
                           onClick={() => setOpenFolderId(null)}
-                          className="pj-interactive inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                          className="pj-interactive inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                         >
                           <ArrowLeft size={14} aria-hidden="true" /> Dossiers
                         </button>
                       )}
                       <div>
-                        <h3 className="font-display text-sm font-extrabold text-slate-900 sm:text-base">
+                        <h3 className="font-display text-sm font-bold text-slate-900 sm:text-base">
                           {activeFolder.title}
                         </h3>
                         <p className="text-[11px] font-semibold text-slate-600">
@@ -557,10 +557,10 @@ export function PortfolioViewerModal({
                             className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
                           />
                         )}
-                        <span className="absolute bottom-3 left-3 rounded-full bg-slate-950/75 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-xs">
+                        <span className="absolute bottom-3 left-3 rounded-full bg-slate-950/75 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-xs">
                           {idx + 1} / {activeFolder.images.length}
                         </span>
-                        <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-[11px] font-bold text-slate-900 shadow-xs">
+                        <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-slate-900 shadow-xs">
                           <Maximize2 size={12} aria-hidden="true" /> Agrandir &amp; zoomer
                         </span>
                       </button>
@@ -599,7 +599,7 @@ export function PortfolioViewerModal({
             className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]"
           >
             <div className="min-w-0">
-              <p className="truncate text-sm font-extrabold">{zoomState.title}</p>
+              <p className="truncate text-sm font-semibold">{zoomState.title}</p>
               <p className="text-[11px] text-white/75">
                 Photo {zoomState.index + 1} / {zoomState.images.length} · Zoom {Math.round(zoom * 100)}%
               </p>
@@ -622,7 +622,7 @@ export function PortfolioViewerModal({
                   setZoom(1);
                   setPan({ x: 0, y: 0 });
                 }}
-                className="inline-flex h-11 items-center gap-1 rounded-xl bg-white/15 px-3 text-xs font-bold text-white transition hover:bg-white/25"
+                className="inline-flex h-11 items-center gap-1 rounded-xl bg-white/15 px-3 text-xs font-semibold text-white transition hover:bg-white/25"
               >
                 <RotateCcw size={13} aria-hidden="true" />
                 {Math.round(zoom * 100)}%

@@ -45,7 +45,7 @@ function FavorisView() {
 
   return (
     <div className="space-y-5">
-      <h1 className="font-display text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">Mes jobeurs favoris</h1>
+      <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">Mes jobeurs favoris</h1>
 
       {loadError && (
         <div role="alert" className="animate-pj-pop flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
@@ -56,7 +56,7 @@ function FavorisView() {
               setLoading(true);
               void load();
             }}
-            className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
+            className="pj-btn min-h-11 rounded-xl bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-50/40"
           >
             Réessayer
           </button>
@@ -69,7 +69,7 @@ function FavorisView() {
             <Heart size={18} aria-hidden="true" className="fill-red-500" />
           </span>
           <div>
-            <p className="font-display text-sm font-extrabold text-slate-900">
+            <p className="font-display text-sm font-bold text-slate-900">
               Vos jobeurs favoris{!loading && !loadError ? ` (${artisans.length})` : ""}
             </p>
             <p className="text-xs text-slate-600">Retrouvez et recontactez vos prestataires préférés en un clic.</p>
@@ -77,7 +77,7 @@ function FavorisView() {
         </div>
         <Link
           href="/client/recherche"
-          className="pj-btn min-h-11 rounded-xl bg-client-50 px-3.5 py-2 text-xs font-bold text-client-700 hover:bg-client-100"
+          className="pj-btn min-h-11 rounded-xl bg-client-50 px-3.5 py-2 text-xs font-semibold text-client-700 hover:bg-client-100"
         >
           <Search size={14} aria-hidden="true" /> Explorer plus de jobeurs
         </Link>

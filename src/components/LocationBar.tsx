@@ -184,7 +184,7 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
                 setStatusMsg("");
                 setIsWarning(false);
               }}
-              className="pj-interactive inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-slate-200/80 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-xs"
+              className="pj-interactive inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-slate-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-xs"
             >
               <Pencil size={12} aria-hidden="true" />
               {meta.city ? "Changer de ville" : "Choisir ma ville"}
@@ -194,7 +194,7 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
             type="button"
             onClick={handleUseGps}
             disabled={locating}
-            className={`pj-btn inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-xs font-bold disabled:opacity-60 ${gpsBtnCls}`}
+            className={`pj-btn inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-xs font-semibold disabled:opacity-60 ${gpsBtnCls}`}
           >
             <LocateFixed size={14} aria-hidden="true" className={locating ? "animate-spin" : ""} />
             {locating ? "Localisation…" : "Ma position"}
@@ -228,7 +228,7 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
           <button
             type="submit"
             disabled={cityBusy || !cityInput.trim()}
-            className={`pj-btn inline-flex min-h-11 items-center gap-1 rounded-xl px-4 py-1.5 text-xs font-bold shadow-xs disabled:opacity-50 ${submitBtnCls}`}
+            className={`pj-btn inline-flex min-h-11 items-center gap-1 rounded-xl px-4 py-1.5 text-xs font-semibold shadow-xs disabled:opacity-50 ${submitBtnCls}`}
           >
             <Check size={14} aria-hidden="true" /> {cityBusy ? "…" : "Valider"}
           </button>

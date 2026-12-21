@@ -7,7 +7,7 @@ import { ArtisanProfileSkeleton, ArtisanProfileView } from "@/components/Artisan
 
 export default function ArtisanQueryPage() {
   return (
-    <AppShell space="client" title="Profil jobeur">
+    <AppShell space="client" allowAnySpace title="Profil jobeur">
       <Suspense fallback={<ArtisanProfileSkeleton />}>
         <ArtisanFromQuery />
       </Suspense>

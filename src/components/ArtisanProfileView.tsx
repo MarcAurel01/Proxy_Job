@@ -20,12 +20,14 @@ import {
   Building2,
   CalendarClock,
   CheckCircle2,
+  Eye,
   Flag,
   FolderOpen,
   Heart,
   Images,
   MapPin,
   MessageCircle,
+  Pencil,
   SlidersHorizontal,
   Star,
   UserX,
@@ -109,6 +111,9 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
   };
 
+  const viewerId = me?.user?.id ?? null;
+  const hasClientSpace = Boolean(me?.spaces?.includes("client"));
+
   const load = useCallback(async () => {
     const reqId = ++reqIdRef.current;
     if (!id) {
@@ -125,7 +130,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
       if (reqIdRef.current !== reqId) return;
       setData(res);
       setFav(res.isFavorite);
-      if (me?.user?.id && me.user.id !== res.artisan.id && me.spaces?.includes("client")) {
+      if (viewerId && viewerId !== res.artisan.id && hasClientSpace) {
         api<{ offers: OfferItem[] }>("/api/offers?mine=1&status=completed")
           .then((offRes) => {
             if (reqIdRef.current !== reqId) return;
@@ -148,7 +153,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
     } finally {
       if (reqIdRef.current === reqId) setLoading(false);
     }
-  }, [id]);
+  }, [id, viewerId, hasClientSpace]);
 
   useEffect(() => {
     load();
@@ -262,97 +267,135 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
 
   return (
     <div className="space-y-4">
-      <div>
-        <BackButton fallbackHref="/client/recherche" label="Retour" />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <BackButton fallbackHref={isSelf ? "/artisan/profil" : "/client/recherche"} label="Retour" />
+        {isSelf && (
+          <Link
+            href="/artisan/profil"
+            className="pj-interactive inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Pencil size={14} aria-hidden="true" className="text-amber-700" />
+            Modifier mon profil pro
+          </Link>
+        )}
       </div>
 
+      {isSelf && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-client-200 bg-client-50/85 px-4 py-3 text-xs font-semibold text-client-900">
+          <span className="inline-flex items-center gap-2">
+            <Eye size={15} aria-hidden="true" className="shrink-0 text-client-600" />
+            Aperçu public : voici comment les clients voient votre profil Jobeur.
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-client-700 ring-1 ring-client-200/80 tabular-nums">
+            <Eye size={13} aria-hidden="true" />
+            {a.views} vue{a.views > 1 ? "s" : ""} unique{a.views > 1 ? "s" : ""}
+          </span>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 items-start gap-5 pb-4 lg:grid-cols-12">
-        {/* Colonne gauche : Carte identité + Actions */}
+        {/* Colonne gauche : Carte identité + KPIs + Actions */}
         <div className="space-y-4 lg:col-span-5">
-          <div className="rounded-3xl bg-gradient-to-br from-client-600 to-client-800 p-5 text-white shadow-[var(--shadow-float)] sm:p-6">
-            <div className="flex items-center gap-4">
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-client-600 via-client-700 to-client-800 p-5 text-white shadow-[var(--shadow-float)] sm:p-6">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-12 -top-14 h-44 w-44 rounded-full bg-artisan-400/15 blur-2xl"
+            />
+            <div className="relative flex items-center gap-4">
               {safeImageSrc(a.avatar) ? (
                 <button
                   type="button"
                   aria-label={`Agrandir la photo de ${a.name}`}
                   onClick={() => setAvatarView(true)}
-                  className="shrink-0 rounded-full transition-transform active:scale-95"
+                  className="shrink-0 rounded-full ring-4 ring-white/20 transition-transform hover:scale-[1.03] active:scale-95"
                 >
                   <Avatar name={a.name} src={a.avatar} size="xl" />
                 </button>
               ) : (
-                <Avatar name={a.name} size="xl" />
+                <div className="shrink-0 rounded-full ring-4 ring-white/20">
+                  <Avatar name={a.name} size="xl" />
+                </div>
               )}
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="max-w-full truncate text-xl font-bold">{a.name}</h1>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h1 className="max-w-full truncate font-display text-xl font-bold">{a.name}</h1>
                   {a.emailVerified && (
-                    <CheckCircle2 size={18} aria-hidden="true" className="shrink-0 text-artisan-400" />
+                    <span className="inline-flex items-center gap-1 rounded-full bg-artisan-500/20 px-2 py-0.5 text-[10px] font-semibold text-artisan-200 ring-1 ring-artisan-300/30">
+                      <CheckCircle2 size={11} aria-hidden="true" /> Vérifié
+                    </span>
                   )}
                 </div>
                 <div className="mt-1">
                   <PresenceBadge userId={a.id} showLastSeen inverted />
                 </div>
-                <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm text-client-100">
-                  <span className="inline-flex items-center gap-1 font-semibold">
+                <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-client-100">
+                  <span className="inline-flex items-center gap-1 font-semibold text-white">
                     <CategoryIcon category={a.activity} size={14} /> {a.activity}
                   </span>
                   {a.entityType === "entreprise" && a.companyName && (
-                    <span className="inline-flex items-center gap-1 text-xs text-client-200">
-                      <Building2 size={12} aria-hidden="true" /> {a.companyName}
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-client-100">
+                      <Building2 size={11} aria-hidden="true" /> {a.companyName}
                     </span>
                   )}
                 </p>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-client-100">
-                  <span className="inline-flex items-center gap-1 font-semibold text-white">
-                    <MapPin size={13} aria-hidden="true" /> {locationText}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Stars value={data.rating} size={13} /> {data.rating.toFixed(1)} ({data.reviewCount})
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-200">
-                    <CheckCircle2 size={13} aria-hidden="true" /> {a.completedJobs} prestation{a.completedJobs > 1 ? "s" : ""} réalisée{a.completedJobs > 1 ? "s" : ""}
-                  </span>
-                </div>
               </div>
             </div>
 
-            {!isSelf ? (
-              <>
-                {a.proxyjob_id && (
-                  <ProxyJobIdBadge
-                    proxyjobId={a.proxyjob_id}
-                    variant="inverted"
-                    className="mt-4 w-full"
-                  />
-                )}
-                <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <Link
-                    href={`/messagerie?with=${encodeURIComponent(a.id)}`}
-                    className="pj-btn min-h-11 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-client-600 hover:bg-client-50"
-                  >
-                    <MessageCircle size={16} aria-hidden="true" /> Envoyer un message
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={toggleFav}
-                    disabled={favBusy}
-                    aria-pressed={fav}
-                    className="pj-btn min-h-11 rounded-2xl bg-white/15 px-4 py-3 text-sm font-semibold text-white backdrop-blur hover:bg-white/25"
-                  >
-                    <Heart size={16} aria-hidden="true" className={fav ? "fill-red-400 text-red-400" : ""} />
-                    {fav ? "Favori" : "Favoris"}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="mt-4 space-y-2.5">
-                {a.proxyjob_id && (
-                  <ProxyJobIdBadge proxyjobId={a.proxyjob_id} variant="inverted" className="w-full" />
-                )}
-                <p className="rounded-2xl bg-white/15 px-3.5 py-2 text-xs font-semibold text-white">
-                  Aperçu public de votre profil tel qu&apos;il apparaît aux clients.
+            {/* Indicateurs clés (KPI strip) */}
+            <div className="relative mt-4 grid grid-cols-3 divide-x divide-white/15 rounded-2xl border border-white/15 bg-white/10 py-2.5 text-center backdrop-blur-xs">
+              <div className="px-2">
+                <p className="flex items-center justify-center gap-1 font-display text-base font-bold text-white tabular-nums">
+                  <Star size={14} aria-hidden="true" className="fill-artisan-400 text-artisan-400" />
+                  {data.reviewCount > 0 ? data.rating.toFixed(1) : "—"}
                 </p>
+                <p className="text-[10px] font-medium text-client-100 tabular-nums">
+                  {data.reviewCount} avis
+                </p>
+              </div>
+              <div className="px-2">
+                <p className="font-display text-base font-bold text-white tabular-nums">
+                  {a.completedJobs}
+                </p>
+                <p className="text-[10px] font-medium text-client-100">
+                  Prestation{a.completedJobs > 1 ? "s" : ""}
+                </p>
+              </div>
+              <div className="px-2">
+                <p className="truncate font-display text-sm font-bold text-white tabular-nums">
+                  {data.distanceKm !== null ? formatKm(data.distanceKm) : a.city || "Local"}
+                </p>
+                <p className="truncate text-[10px] font-medium text-client-100">
+                  {data.distanceKm !== null ? (a.city || "À proximité") : "Zone"}
+                </p>
+              </div>
+            </div>
+
+            {a.proxyjob_id && (
+              <ProxyJobIdBadge
+                proxyjobId={a.proxyjob_id}
+                variant="inverted"
+                className="relative mt-4 w-full"
+              />
+            )}
+
+            {!isSelf && (
+              <div className="relative mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <Link
+                  href={`/messagerie?with=${encodeURIComponent(a.id)}`}
+                  className="pj-btn min-h-11 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-client-700 hover:bg-client-50"
+                >
+                  <MessageCircle size={16} aria-hidden="true" /> Envoyer un message
+                </Link>
+                <button
+                  type="button"
+                  onClick={toggleFav}
+                  disabled={favBusy}
+                  aria-pressed={fav}
+                  className="pj-btn min-h-11 rounded-2xl bg-white/15 px-4 py-3 text-sm font-semibold text-white backdrop-blur hover:bg-white/25"
+                >
+                  <Heart size={16} aria-hidden="true" className={fav ? "fill-red-400 text-red-400" : ""} />
+                  {fav ? "Dans vos favoris" : "Favoris"}
+                </button>
               </div>
             )}
           </div>
@@ -378,9 +421,9 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                   setModalError("");
                   setShowReport(true);
                 }}
-                className="pj-btn min-h-11 w-full rounded-2xl border border-red-200/80 bg-red-50/80 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-100/70"
+                className="pj-interactive flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 hover:border-red-200 hover:bg-red-50/70 hover:text-red-700"
               >
-                <Flag size={15} aria-hidden="true" /> Signaler cet utilisateur
+                <Flag size={14} aria-hidden="true" /> Signaler ce profil
               </button>
             </>
           )}

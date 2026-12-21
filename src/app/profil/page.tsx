@@ -15,6 +15,7 @@ import {
   ArrowLeftRight,
   ArrowRight,
   CheckCircle2,
+  Eye,
   HelpCircle,
   Home,
   KeyRound,
@@ -146,6 +147,19 @@ function ProfilView() {
               className="mt-4 w-full"
             />
           )}
+          <div className="mt-3.5 flex flex-wrap gap-2">
+            <Link
+              href={
+                hasArtisan
+                  ? `/client/artisan?id=${encodeURIComponent(me.user.id)}`
+                  : `/utilisateur?id=${encodeURIComponent(me.user.id)}`
+              }
+              className="pj-interactive inline-flex min-h-11 items-center gap-2 rounded-2xl border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
+            >
+              <Eye size={15} aria-hidden="true" />
+              Voir mon aperçu public
+            </Link>
+          </div>
         </section>
 
         {/* Espaces activés */}

@@ -96,7 +96,7 @@ function ArtisanDashboard() {
   const profileComplete = (me.artisanProfile?.description?.length ?? 0) > 10;
   const pending = proposals.filter((p) => p.status === "pending").length;
   const stats = [
-    { icon: Eye, label: "Vues profil", value: String(me.artisanProfile?.views ?? 0), color: "bg-client-50 text-client-600" },
+    { icon: Eye, label: "Vues profil (uniques)", value: String(me.artisanProfile?.views ?? 0), color: "bg-client-50 text-client-600" },
     { icon: CheckCircle2, label: "Prestations réalisées", value: String(me.artisanProfile?.completedJobs ?? 0), color: "bg-emerald-50 text-emerald-700" },
     { icon: Inbox, label: "Nouvelles demandes", value: String(offers.length), color: "bg-artisan-100 text-amber-900" },
     { icon: Star, label: "Note moyenne", value: `${reviews.avg.toFixed(1)} / 5 (${reviews.count})`, color: "bg-amber-50 text-amber-700" },

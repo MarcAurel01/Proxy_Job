@@ -8,7 +8,7 @@ import { ArtisanProfileSkeleton, ArtisanProfileView } from "@/components/Artisan
 export default function ArtisanDetailPage() {
   const { id } = useParams<{ id: string }>();
   return (
-    <AppShell space="client" title="Profil jobeur">
+    <AppShell space="client" allowAnySpace title="Profil jobeur">
       <Suspense fallback={<ArtisanProfileSkeleton />}>
         <ArtisanProfileView id={id} />
       </Suspense>

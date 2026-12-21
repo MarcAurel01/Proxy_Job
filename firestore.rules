@@ -129,26 +129,6 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isAuthenticated() {
-      return isSignedIn();
-    }
-
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    function hasRequiredFields(fields) {
-      return request.resource.data.keys().hasAll(fields);
-    }
-
-    function hasOnlyAllowedFields(fields) {
-      return request.resource.data.keys().hasOnly(fields);
-    }
-
-    function areImmutableFieldsUnchanged(fields) {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
-    }
-
     function isNonSyntheticVerifiedEmail() {
       let email = request.auth.token.get('email', '');
       return request.auth.token.get('email_verified', false) == true
@@ -545,6 +525,8 @@ service cloud.firestore {
         && profileId != request.auth.uid
         && newData.diff(oldData).affectedKeys().hasOnly(['views'])
         && newData.views is int
+        && newData.views >= 1
+        && newData.views <= 100000000
         && newData.views == oldData.get('views', 0) + 1
         && !exists(lockPath)
         && existsAfter(lockPath)
@@ -573,6 +555,8 @@ service cloud.firestore {
         && profileId != request.auth.uid
         && newData.diff(oldData).affectedKeys().hasOnly(['completedJobs', 'lastCompletedOfferId'])
         && newData.get('completedJobs', null) is int
+        && newData.completedJobs >= 1
+        && newData.completedJobs <= 1000000
         && (
           (oldData.get('completedJobs', 0) is int && newData.completedJobs == oldData.get('completedJobs', 0) + 1)
           || (oldData.get('completedJobs', 0) == null && newData.completedJobs == 1)
@@ -1094,11 +1078,13 @@ service cloud.firestore {
         && profileId == request.auth.uid
         && isValidArtisanProfileCreate(request.resource.data, request.auth.uid);
       allow update: if isActiveVerifiedUser()
-        && isValidArtisanProfileFields(request.resource.data)
         && (
-          isValidArtisanOwnerUpdate(profileId, request.resource.data, resource.data)
-          || isValidArtisanViewsIncrement(profileId, request.resource.data, resource.data)
+          isValidArtisanViewsIncrement(profileId, request.resource.data, resource.data)
           || isValidCompletedJobIncrement(profileId, request.resource.data, resource.data)
+          || (
+            isValidArtisanOwnerUpdate(profileId, request.resource.data, resource.data)
+            && isValidArtisanProfileFields(request.resource.data)
+          )
         );
       allow delete: if false;
 

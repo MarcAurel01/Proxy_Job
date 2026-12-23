@@ -129,22 +129,6 @@ export function validateGpsReading(input: {
   if (lat === null || lng === null || !isValidGeoPoint(lat, lng)) {
     return { ok: false, error: "Coordonnées GPS invalides." };
   }
-  if (input.accuracy !== undefined && input.accuracy !== null) {
-    const acc = parseFiniteNumber(input.accuracy);
-    if (acc === null || acc <= 0) {
-      return {
-        ok: false,
-        error: "Signal GPS artificiel détecté. Choisissez votre ville manuellement.",
-      };
-    }
-    if (acc > 50_000) {
-      return {
-        ok: false,
-        error:
-          "Localisation trop imprécise (VPN ou IP réseau détectée). Choisissez votre ville manuellement.",
-      };
-    }
-  }
   return { ok: true, lat, lng };
 }
 

@@ -162,11 +162,13 @@ function Shell({
   space,
   title,
   allowAnySpace = false,
+  hideMobileNav = false,
   children,
 }: {
   space: Space;
   title?: string;
   allowAnySpace?: boolean;
+  hideMobileNav?: boolean;
   children: ReactNode;
 }) {
   const { me, loading, logout } = useSession();
@@ -686,7 +688,9 @@ function Shell({
 
         <main
           id="main-content"
-          className="animate-pj-fade mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 lg:pb-12 lg:pt-7"
+          className={`animate-pj-fade mx-auto w-full max-w-6xl px-4 pt-5 sm:px-6 lg:pt-7 ${
+            hideMobileNav ? "pb-4 lg:pb-10" : "pb-28 lg:pb-12"
+          }`}
         >
           {publicCfg?.globalAnnouncement && !announcementDismissed && (
             <div
@@ -708,29 +712,31 @@ function Shell({
       </div>
 
       {/* ── Dock Mobile & Tablette Inférieur (Clean & Soft UI) ── */}
-      <nav
-        aria-label="Navigation mobile"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 backdrop-blur-xl lg:hidden"
-        style={{ boxShadow: "var(--shadow-dock)" }}
-      >
-        <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          {mobileNav.slice(0, 2).map((item) => (
-            <NavItem key={item.href} {...item} activeClass={activeMobileCls} pathname={pathname} />
-          ))}
-          <div className="flex justify-center">
-            <Link
-              href={fabHref}
-              className={`-mt-7 flex h-14 w-14 items-center justify-center rounded-2xl ${fabCls} ring-4 ring-white transition-all duration-200 ease-in-out hover:-translate-y-0.5 active:scale-95`}
-              aria-label={isClient ? "Rechercher un jobeur" : "Voir les demandes"}
-            >
-              <FabIcon size={24} strokeWidth={2.4} aria-hidden="true" />
-            </Link>
+      {!hideMobileNav && (
+        <nav
+          aria-label="Navigation mobile"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 backdrop-blur-xl lg:hidden"
+          style={{ boxShadow: "var(--shadow-dock)" }}
+        >
+          <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            {mobileNav.slice(0, 2).map((item) => (
+              <NavItem key={item.href} {...item} activeClass={activeMobileCls} pathname={pathname} />
+            ))}
+            <div className="flex justify-center">
+              <Link
+                href={fabHref}
+                className={`-mt-7 flex h-14 w-14 items-center justify-center rounded-2xl ${fabCls} ring-4 ring-white transition-all duration-200 ease-in-out hover:-translate-y-0.5 active:scale-95`}
+                aria-label={isClient ? "Rechercher un jobeur" : "Voir les demandes"}
+              >
+                <FabIcon size={24} strokeWidth={2.4} aria-hidden="true" />
+              </Link>
+            </div>
+            {mobileNav.slice(2).map((item) => (
+              <NavItem key={item.href} {...item} activeClass={activeMobileCls} pathname={pathname} />
+            ))}
           </div>
-          {mobileNav.slice(2).map((item) => (
-            <NavItem key={item.href} {...item} activeClass={activeMobileCls} pathname={pathname} />
-          ))}
-        </div>
-      </nav>
+        </nav>
+      )}
     </div>
   );
 }
@@ -775,16 +781,18 @@ export default function AppShell({
   space,
   title,
   allowAnySpace = false,
+  hideMobileNav = false,
   children,
 }: {
   space: Space;
   title?: string;
   allowAnySpace?: boolean;
+  hideMobileNav?: boolean;
   children: ReactNode;
 }) {
   return (
     <SessionProvider>
-      <Shell space={space} title={title} allowAnySpace={allowAnySpace}>
+      <Shell space={space} title={title} allowAnySpace={allowAnySpace} hideMobileNav={hideMobileNav}>
         {children}
       </Shell>
     </SessionProvider>

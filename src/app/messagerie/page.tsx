@@ -80,7 +80,7 @@ function MessagerieSkeleton() {
           <SkeletonList count={3} />
         </div>
         <div className="hidden md:col-span-8 md:block">
-          <div className="pj-skeleton h-[calc(100dvh-19rem)] rounded-3xl lg:h-[calc(100dvh-13.5rem)]" />
+          <div className="pj-skeleton h-[calc(100dvh-13rem)] rounded-3xl lg:h-[calc(100dvh-13.5rem)]" />
         </div>
       </div>
     </div>
@@ -89,7 +89,7 @@ function MessagerieSkeleton() {
 
 export default function MessageriePage() {
   return (
-    <AppShell space="client" allowAnySpace title="Messagerie">
+    <AppShell space="client" allowAnySpace hideMobileNav title="Messagerie">
       <Suspense fallback={<MessagerieSkeleton />}>
         <Messenger />
       </Suspense>
@@ -634,7 +634,7 @@ function Messenger() {
         {/* Colonne droite : Fil de discussion dynamique + Cycle de vie prestation */}
         <section className={`${withId ? "block" : "hidden md:block"} md:col-span-8`}>
           {withId ? (
-            <div className="soft-card relative flex h-[calc(100dvh-16rem)] min-h-[22rem] flex-col overflow-hidden p-0 md:h-[calc(100dvh-19rem)] lg:h-[calc(100dvh-13.5rem)]">
+            <div className="soft-card relative flex h-[calc(100dvh-10.25rem)] min-h-[24rem] flex-col overflow-hidden p-0 md:h-[calc(100dvh-13rem)] lg:h-[calc(100dvh-13.5rem)]">
               {/* Bandeau Suivi Cycle de vie de prestation intégré à la discussion */}
               {activeMission && missionPanelOpen && (
                 <div className="animate-pj-slide border-b border-slate-100 bg-white/95 p-3 sm:p-4">
@@ -853,7 +853,7 @@ function Messenger() {
               )}
 
               {/* Barre de saisie dynamique */}
-              <div className="flex items-end gap-2 border-t border-slate-100 bg-white px-3.5 py-2.5">
+              <div className="flex items-end gap-2 border-t border-slate-100 bg-white px-3.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
                 <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={attachImage} />
                 <button
                   type="button"
@@ -894,7 +894,7 @@ function Messenger() {
               </div>
             </div>
           ) : conversations.length > 0 ? (
-            <div className="soft-card hidden h-[calc(100dvh-19rem)] items-center justify-center p-8 text-center md:flex lg:h-[calc(100dvh-13.5rem)]">
+            <div className="soft-card hidden h-[calc(100dvh-13rem)] items-center justify-center p-8 text-center md:flex lg:h-[calc(100dvh-13.5rem)]">
               <div className="max-w-xs space-y-2.5">
                 <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-client-50 text-client-600">
                   <MessageCircle size={26} aria-hidden="true" />

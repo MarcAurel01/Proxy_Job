@@ -81,9 +81,9 @@ const HELP_SECTIONS: HelpSection[] = [
           "Faites glisser la barre « Rayon de proximité » (de 1 km à 150 km) pour élargir ou affiner la recherche des jobeurs (côté Client) et des demandes (côté Jobeur).",
       },
       {
-        heading: "Protection anti-VPN",
+        heading: "Localisation du téléphone",
         detail:
-          "Pour garder des résultats fiables, les positions incohérentes ou sauts brusques via VPN sont signalés et vous invitent simplement à saisir votre vraie ville.",
+          "ProxyJob utilise directement la localisation GPS ou réseau de votre téléphone pour afficher les jobeurs et demandes près de vous. Vous pouvez aussi changer de ville à tout moment.",
       },
     ],
   },

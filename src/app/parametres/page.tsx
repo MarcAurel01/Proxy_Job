@@ -7,7 +7,6 @@ import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { CURRENCY_OPTIONS } from "@/lib/currency";
 import { useCurrency } from "@/lib/use-currency";
 import {
-  CheckCircle2,
   ChevronRight,
   Coins,
   HelpCircle,
@@ -45,7 +44,6 @@ function ParametresHubView() {
       title: "Profil & localisation",
       description: "Photo, nom complet, bio, ville et position GPS",
       meta: [me.user.name, me.user.city].filter(Boolean).join(" · "),
-      verified: false,
     },
     {
       href: "/parametres/devise",
@@ -53,7 +51,6 @@ function ParametresHubView() {
       title: "Devise d'affichage",
       description: "Choisissez la devise affichée pour vos budgets et tarifs",
       meta: currencyLabel,
-      verified: false,
     },
     {
       href: "/parametres/telephone",
@@ -61,7 +58,6 @@ function ParametresHubView() {
       title: "Téléphone & SMS OTP",
       description: "Ajouter, modifier ou vérifier votre numéro par code SMS",
       meta: me.user.phone || "Aucun numéro enregistré",
-      verified: Boolean(me.user.phone && me.user.phoneVerified),
     },
     {
       href: "/parametres/email",
@@ -69,7 +65,6 @@ function ParametresHubView() {
       title: "Adresse e-mail",
       description: "Modifier votre adresse e-mail de contact et de connexion",
       meta: me.user.email || "Aucune adresse e-mail associée",
-      verified: Boolean(me.user.email && me.user.emailVerified),
     },
     {
       href: "/parametres/mot-de-passe",
@@ -77,7 +72,6 @@ function ParametresHubView() {
       title: "Mot de passe",
       description: "Recevoir un lien sécurisé pour réinitialiser votre mot de passe",
       meta: "Réinitialisation sécurisée par e-mail",
-      verified: false,
     },
   ];
 
@@ -113,16 +107,9 @@ function ParametresHubView() {
                 <Icon size={19} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-display text-sm font-bold text-slate-900 sm:text-base">
-                    {item.title}
-                  </p>
-                  {item.verified && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
-                      <CheckCircle2 size={11} aria-hidden="true" /> Vérifié
-                    </span>
-                  )}
-                </div>
+                <p className="font-display text-sm font-bold text-slate-900 sm:text-base">
+                  {item.title}
+                </p>
                 <p className="mt-0.5 text-xs text-slate-600">{item.description}</p>
                 {item.meta && (
                   <p className="mt-1 truncate text-xs font-medium text-slate-500 tabular-nums">

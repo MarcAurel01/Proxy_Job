@@ -4,7 +4,6 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { useSession } from "@/components/AppShell";
 import { api } from "@/lib/api-client";
 import {
-  clearStoredLocation,
   geocodeCity,
   getStoredLocationMeta,
   LOCATION_EVENT,
@@ -97,12 +96,7 @@ export function LocationBar({ tone = "client", onChange, compact = false }: Loca
     } catch (e) {
       const msg =
         (e as Error).message ||
-        "Position GPS refusée ou bloquée (VPN/navigateur). Choisissez votre ville manuellement.";
-      if (msg.includes("brutal") || msg.includes("VPN") || msg.includes("artificiel")) {
-        clearStoredLocation(true);
-        syncMeta();
-        onChange?.(null);
-      }
+        "Impossible de récupérer la position du téléphone. Choisissez votre ville manuellement.";
       setIsWarning(true);
       setStatusMsg(msg);
       setEditingCity(true);

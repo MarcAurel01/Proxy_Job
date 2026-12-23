@@ -147,13 +147,21 @@ service cloud.firestore {
       );
     }
 
+    function isFutureTimestamp(v) {
+      return v is timestamp && v > request.time;
+    }
+
+    function isFutureMs(v) {
+      return v is int && v > request.time.toMillis();
+    }
+
     function isUserDataBlocked(u) {
       return u.get('suspended', false) == true
         || u.get('banned', false) == true
         || u.get('deletedPermanent', false) == true
         || u.get('status', 'active') in ['suspended', 'banned', 'deleted_permanent']
-        || (u.get('suspendedUntil', null) is timestamp && u.get('suspendedUntil', null) > request.time)
-        || (u.get('suspendedUntilMs', 0) is int && u.get('suspendedUntilMs', 0) > request.time.toMillis());
+        || isFutureTimestamp(u.get('suspendedUntil', null))
+        || isFutureMs(u.get('suspendedUntilMs', 0));
     }
 
     function isUserSuspended(uid) {
@@ -254,46 +262,26 @@ service cloud.firestore {
       return val == null || (val is int && val > 0 && val <= 50000000);
     }
 
+    function isValidJoinedLines(joined, maxTotal, pattern) {
+      return joined.size() <= maxTotal && joined.matches(pattern);
+    }
+
     function isValidAvailabilityDays(days) {
       return days is list
         && days.size() <= 7
-        && (days.size() < 1 || (days[0] is string && days[0].size() <= 20))
-        && (days.size() < 2 || (days[1] is string && days[1].size() <= 20))
-        && (days.size() < 3 || (days[2] is string && days[2].size() <= 20))
-        && (days.size() < 4 || (days[3] is string && days[3].size() <= 20))
-        && (days.size() < 5 || (days[4] is string && days[4].size() <= 20))
-        && (days.size() < 6 || (days[5] is string && days[5].size() <= 20))
-        && (days.size() < 7 || (days[6] is string && days[6].size() <= 20));
+        && (days.size() == 0
+            || (!days.hasAny([null, true, false])
+                && days[0] is string
+                && isValidJoinedLines(days.join('\n'), 146, '^[^\\n]{0,20}(\\n[^\\n]{0,20}){0,6}$')));
     }
 
     function isValidSkillsList(skills) {
       return skills is list
         && skills.size() <= 25
-        && (skills.size() < 1 || (skills[0] is string && skills[0].size() <= 100))
-        && (skills.size() < 2 || (skills[1] is string && skills[1].size() <= 100))
-        && (skills.size() < 3 || (skills[2] is string && skills[2].size() <= 100))
-        && (skills.size() < 4 || (skills[3] is string && skills[3].size() <= 100))
-        && (skills.size() < 5 || (skills[4] is string && skills[4].size() <= 100))
-        && (skills.size() < 6 || (skills[5] is string && skills[5].size() <= 100))
-        && (skills.size() < 7 || (skills[6] is string && skills[6].size() <= 100))
-        && (skills.size() < 8 || (skills[7] is string && skills[7].size() <= 100))
-        && (skills.size() < 9 || (skills[8] is string && skills[8].size() <= 100))
-        && (skills.size() < 10 || (skills[9] is string && skills[9].size() <= 100))
-        && (skills.size() < 11 || (skills[10] is string && skills[10].size() <= 100))
-        && (skills.size() < 12 || (skills[11] is string && skills[11].size() <= 100))
-        && (skills.size() < 13 || (skills[12] is string && skills[12].size() <= 100))
-        && (skills.size() < 14 || (skills[13] is string && skills[13].size() <= 100))
-        && (skills.size() < 15 || (skills[14] is string && skills[14].size() <= 100))
-        && (skills.size() < 16 || (skills[15] is string && skills[15].size() <= 100))
-        && (skills.size() < 17 || (skills[16] is string && skills[16].size() <= 100))
-        && (skills.size() < 18 || (skills[17] is string && skills[17].size() <= 100))
-        && (skills.size() < 19 || (skills[18] is string && skills[18].size() <= 100))
-        && (skills.size() < 20 || (skills[19] is string && skills[19].size() <= 100))
-        && (skills.size() < 21 || (skills[20] is string && skills[20].size() <= 100))
-        && (skills.size() < 22 || (skills[21] is string && skills[21].size() <= 100))
-        && (skills.size() < 23 || (skills[22] is string && skills[22].size() <= 100))
-        && (skills.size() < 24 || (skills[23] is string && skills[23].size() <= 100))
-        && (skills.size() < 25 || (skills[24] is string && skills[24].size() <= 100));
+        && (skills.size() == 0
+            || (!skills.hasAny([null, true, false])
+                && skills[0] is string
+                && isValidJoinedLines(skills.join('\n'), 2524, '^[^\\n]{0,100}(\\n[^\\n]{0,100}){0,24}$')));
     }
 
     function isValidGalleryUrls(urls) {
@@ -438,7 +426,43 @@ service cloud.firestore {
         && newData.get('visible', true) == oldData.get('visible', true);
     }
 
+    function isOptStr(v, maxLen) {
+      return v == null || (v is string && v.size() <= maxLen);
+    }
+
+    function isOptIntRange(v, minVal, maxVal) {
+      return v == null || (v is int && v >= minVal && v <= maxVal);
+    }
+
     // --- Artisan Profiles ---
+    function isValidArtisanAvailability(avail) {
+      return avail is map
+        && avail.keys().hasOnly(['days', 'hours'])
+        && (!('days' in avail) || isValidAvailabilityDays(avail.days))
+        && (!('hours' in avail) || (avail.hours is string && avail.hours.size() <= 80));
+    }
+
+    function isValidArtisanChangedFields(newData, changed) {
+      return changed.hasOnly([
+          'name', 'avatar', 'city', 'lat', 'lng', 'emailVerified', 'activity',
+          'entityType', 'companyName', 'description', 'skills', 'availability',
+          'availableNow', 'updatedAt', 'proxyjob_id'
+        ])
+        && (!changed.hasAny(['name']) || isOptStr(newData.get('name', null), 160))
+        && (!changed.hasAny(['city']) || isOptStr(newData.get('city', null), 160))
+        && (!changed.hasAny(['avatar']) || newData.get('avatar', null) == null || isValidSafeImageUrl(newData.avatar))
+        && (!changed.hasAny(['emailVerified']) || newData.get('emailVerified', null) is bool)
+        && (!changed.hasAny(['activity']) || (newData.get('activity', '') is string && newData.activity.size() <= 100))
+        && (!changed.hasAny(['entityType']) || newData.get('entityType', '') in ['particulier', 'entreprise'])
+        && (!changed.hasAny(['companyName']) || isOptStr(newData.get('companyName', null), 160))
+        && (!changed.hasAny(['description']) || isOptStr(newData.get('description', null), 2500))
+        && (!changed.hasAny(['skills']) || !('skills' in newData) || isValidSkillsList(newData.skills))
+        && (!changed.hasAny(['availability']) || !('availability' in newData) || isValidArtisanAvailability(newData.availability))
+        && (!changed.hasAny(['availableNow']) || newData.get('availableNow', null) is bool)
+        && (!changed.hasAny(['updatedAt']) || isValidTimestampOrIso(newData.get('updatedAt', '')))
+        && (!changed.hasAny(['lat', 'lng']) || isValidOptionalGeo(newData));
+    }
+
     function isValidArtisanProfileFields(data) {
       return data.keys().hasOnly([
           'id', 'userId', 'proxyjob_id', 'name', 'avatar', 'city', 'lat', 'lng',
@@ -450,18 +474,18 @@ service cloud.firestore {
         && data.id is string
         && data.userId == data.id
         && (!('proxyjob_id' in data) || data.proxyjob_id == '' || isValidProxyjobId(data.proxyjob_id))
-        && (!('name' in data) || data.name == null || (data.name is string && data.name.size() <= 160))
-        && (!('city' in data) || data.city == null || (data.city is string && data.city.size() <= 160))
+        && isOptStr(data.get('name', null), 160)
+        && isOptStr(data.get('city', null), 160)
         && (!('avatar' in data) || data.avatar == null || isValidSafeImageUrl(data.avatar))
         && (!('emailVerified' in data) || data.emailVerified is bool)
         && (!('activity' in data) || (data.activity is string && data.activity.size() <= 100))
         && (!('entityType' in data) || data.entityType in ['particulier', 'entreprise'])
-        && (!('companyName' in data) || data.companyName == null || (data.companyName is string && data.companyName.size() <= 160))
-        && (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 2500))
+        && isOptStr(data.get('companyName', null), 160)
+        && isOptStr(data.get('description', null), 2500)
         && (!('skills' in data) || isValidSkillsList(data.skills))
-        && (!('views' in data) || (data.views is int && data.views >= 0 && data.views <= 100000000))
-        && (!('completedJobs' in data) || (data.completedJobs is int && data.completedJobs >= 0 && data.completedJobs <= 1000000))
-        && (!('lastCompletedOfferId' in data) || data.lastCompletedOfferId == null || (data.lastCompletedOfferId is string && data.lastCompletedOfferId.size() <= 128))
+        && isOptIntRange(data.get('views', null), 0, 100000000)
+        && isOptIntRange(data.get('completedJobs', null), 0, 1000000)
+        && isOptStr(data.get('lastCompletedOfferId', null), 128)
         && (!('visible' in data) || data.visible is bool)
         && (!('availableNow' in data) || data.availableNow is bool)
         && (!('rating' in data) || data.rating == null || (data.rating is number && data.rating >= 0 && data.rating <= 5))
@@ -477,20 +501,17 @@ service cloud.firestore {
     }
 
     function isValidArtisanProfileCreate(data, uid) {
-      return isValidArtisanProfileFields(data)
-        && data.userId == uid
+      return data.userId == uid
         && data.id == uid
         && data.get('views', 0) == 0
         && data.get('completedJobs', 0) == 0
         && !('rating' in data)
-        && (!('visible' in data) || data.visible == true)
-        && (!('lastCompletedOfferId' in data) || data.lastCompletedOfferId == null || data.lastCompletedOfferId == '')
+        && data.get('visible', true) == true
+        && data.get('lastCompletedOfferId', '') in ['', null]
         && (data.get('emailVerified', false) == false || isNonSyntheticVerifiedEmail())
         && exists(/databases/$(database)/documents/users/$(uid))
-        && (!('proxyjob_id' in data)
-            || data.proxyjob_id == ''
-            || (isValidProxyjobId(data.proxyjob_id)
-                && data.proxyjob_id == get(/databases/$(database)/documents/users/$(uid)).data.get('proxyjob_id', '')));
+        && (data.get('proxyjob_id', '') == ''
+            || data.proxyjob_id == get(/databases/$(database)/documents/users/$(uid)).data.get('proxyjob_id', ''));
     }
 
     function isValidArtisanOwnerUpdate(profileId, newData, oldData) {
@@ -519,8 +540,14 @@ service cloud.firestore {
         );
     }
 
-    function isValidArtisanViewsIncrement(profileId, newData, oldData) {
+    function isValidArtisanViewsLockCreate(profileId) {
       let lockPath = /databases/$(database)/documents/artisanProfiles/$(profileId)/viewerLocks/$(request.auth.uid);
+      return !exists(lockPath)
+        && existsAfter(lockPath)
+        && getAfter(lockPath).data.viewerId == request.auth.uid;
+    }
+
+    function isValidArtisanViewsIncrement(profileId, newData, oldData) {
       return oldData.userId != request.auth.uid
         && profileId != request.auth.uid
         && newData.diff(oldData).affectedKeys().hasOnly(['views'])
@@ -528,9 +555,7 @@ service cloud.firestore {
         && newData.views >= 1
         && newData.views <= 100000000
         && newData.views == oldData.get('views', 0) + 1
-        && !exists(lockPath)
-        && existsAfter(lockPath)
-        && getAfter(lockPath).data.viewerId == request.auth.uid;
+        && isValidArtisanViewsLockCreate(profileId);
     }
 
     function isOfferCompletedForClientAndArtisan(oid, clientUid, artisanUid) {
@@ -548,9 +573,16 @@ service cloud.firestore {
       );
     }
 
-    function isValidCompletedJobIncrement(profileId, newData, oldData) {
-      let oid = newData.get('lastCompletedOfferId', '');
+    function isValidCompletedJobMarkerCreate(profileId, oid) {
       let markerPath = /databases/$(database)/documents/artisanProfiles/$(profileId)/completedOffers/$(oid);
+      return !exists(markerPath)
+        && existsAfter(markerPath)
+        && getAfter(markerPath).data.clientId == request.auth.uid
+        && getAfter(markerPath).data.artisanId == profileId
+        && isOfferCompletedForClientAndArtisan(oid, request.auth.uid, profileId);
+    }
+
+    function isValidCompletedJobIncrement(profileId, newData, oldData) {
       return oldData.userId != request.auth.uid
         && profileId != request.auth.uid
         && newData.diff(oldData).affectedKeys().hasOnly(['completedJobs', 'lastCompletedOfferId'])
@@ -561,13 +593,9 @@ service cloud.firestore {
           (oldData.get('completedJobs', 0) is int && newData.completedJobs == oldData.get('completedJobs', 0) + 1)
           || (oldData.get('completedJobs', 0) == null && newData.completedJobs == 1)
         )
-        && isValidDocIdSegment(oid)
-        && oid != oldData.get('lastCompletedOfferId', '')
-        && !exists(markerPath)
-        && existsAfter(markerPath)
-        && getAfter(markerPath).data.clientId == request.auth.uid
-        && getAfter(markerPath).data.artisanId == profileId
-        && isOfferCompletedForClientAndArtisan(oid, request.auth.uid, profileId);
+        && isValidDocIdSegment(newData.get('lastCompletedOfferId', ''))
+        && newData.lastCompletedOfferId != oldData.get('lastCompletedOfferId', '')
+        && isValidCompletedJobMarkerCreate(profileId, newData.lastCompletedOfferId);
     }
 
     function isValidViewerLock(data, uid) {
@@ -655,75 +683,115 @@ service cloud.firestore {
         && d.get('clientProxyjobId', '') == get(/databases/$(database)/documents/users/$(uid)).data.get('proxyjob_id', '');
     }
 
-    function isValidOfferUpdateTransition(offerId, newData, oldData, uid) {
-      let immutableOk = newData.clientId == oldData.clientId
+    function offerImmutableFieldsOk(newData, oldData) {
+      return newData.clientId == oldData.clientId
         && newData.get('createdAt', '') == oldData.get('createdAt', '')
         && !newData.diff(oldData).affectedKeys().hasAny([
           'clientId', 'createdAt', 'title', 'description', 'category', 'budget', 'urgent',
           'city', 'lat', 'lng', 'imageUrl', 'clientName', 'clientProxyjobId',
           'flaggedSuspicious', 'suspiciousReason', 'moderatedBy', 'moderatedAt', 'adminCancelReason'
         ]);
-      let newArtId = newData.get('acceptedArtisanId', '');
-      let propPath = /databases/$(database)/documents/proposals/$(offerId + '_' + newArtId);
-      let isClientAccepting = oldData.clientId == uid
-        && oldData.status == 'open'
-        && newData.status == 'in_progress'
-        && newData.diff(oldData).affectedKeys().hasOnly([
+    }
+
+    function isValidAcceptedProposalRef(offerId, artId) {
+      let propPath = /databases/$(database)/documents/proposals/$(offerId + '_' + artId);
+      return exists(propPath)
+        && get(propPath).data.artisanId == artId
+        && getAfter(propPath).data.status in ['pending', 'accepted'];
+    }
+
+    function isValidOfferClientAccept(offerId, newData, uid) {
+      return newData.diff(resource.data).affectedKeys().hasOnly([
           'status', 'acceptedArtisanId', 'acceptedArtisanName',
           'acceptedArtisanProxyjobId', 'acceptedPrice', 'updatedAt'
         ])
-        && isValidDocIdSegment(newArtId)
-        && newArtId != uid
-        && exists(/databases/$(database)/documents/artisanProfiles/$(newArtId))
-        && exists(propPath)
-        && get(propPath).data.artisanId == newArtId
-        && getAfter(propPath).data.status in ['pending', 'accepted']
-        && isValidTimestampOrIso(newData.get('updatedAt', ''));
-      let isClientValidatingOrDisputing = oldData.clientId == uid
-        && oldData.status == 'pending_validation'
-        && newData.status in ['disputed', 'completed']
-        && newData.diff(oldData).affectedKeys().hasOnly([
-          'status', 'validatedAt', 'issueReason', 'acceptedArtisanId', 'updatedAt'
+        && isValidDocIdSegment(newData.get('acceptedArtisanId', ''))
+        && newData.acceptedArtisanId != uid
+        && (!('acceptedArtisanName' in newData) || newData.acceptedArtisanName == null
+            || (newData.acceptedArtisanName is string && newData.acceptedArtisanName.size() <= 160))
+        && (!('acceptedArtisanProxyjobId' in newData) || newData.acceptedArtisanProxyjobId == null
+            || newData.acceptedArtisanProxyjobId == '' || isValidProxyjobId(newData.acceptedArtisanProxyjobId))
+        && (!('acceptedPrice' in newData) || isValidOptionalPositiveMoney(newData.acceptedPrice))
+        && isValidTimestampOrIso(newData.get('updatedAt', ''))
+        && exists(/databases/$(database)/documents/artisanProfiles/$(newData.acceptedArtisanId))
+        && isValidAcceptedProposalRef(offerId, newData.acceptedArtisanId);
+    }
+
+    function isValidOfferClientComplete(offerId, newData, oldData, uid) {
+      return newData.diff(oldData).affectedKeys().hasOnly([
+          'status', 'validatedAt', 'acceptedArtisanId', 'updatedAt'
         ])
         && (oldData.get('acceptedArtisanId', null) == null
             || newData.get('acceptedArtisanId', null) == oldData.get('acceptedArtisanId', null))
-        && (newData.status != 'completed'
-            || (isValidDocIdSegment(newArtId)
-                && newArtId != uid
-                && exists(/databases/$(database)/documents/proposals/$(offerId + '_' + newArtId))))
-        && (newData.status != 'disputed'
-            || (newData.get('issueReason', '') is string
-                && newData.get('issueReason', '').size() >= 4
-                && newData.get('issueReason', '').size() <= 600));
-      let isClientCancelling = oldData.clientId == uid
-        && oldData.status in ['open', 'in_progress', 'disputed']
-        && newData.status == 'cancelled'
-        && newData.diff(oldData).affectedKeys().hasOnly(['status', 'updatedAt']);
-      let isClientLegacyBackfill = oldData.clientId == uid
-        && oldData.status == 'in_progress'
-        && newData.status == 'in_progress'
-        && oldData.get('acceptedArtisanId', null) == null
+        && isValidDocIdSegment(newData.get('acceptedArtisanId', ''))
+        && newData.acceptedArtisanId != uid
+        && (!('validatedAt' in newData) || newData.validatedAt == null || isValidTimestampOrIso(newData.validatedAt))
+        && (!('updatedAt' in newData) || newData.updatedAt == null || isValidTimestampOrIso(newData.updatedAt))
+        && exists(/databases/$(database)/documents/proposals/$(offerId + '_' + newData.acceptedArtisanId));
+    }
+
+    function isValidOfferClientDispute(newData, oldData) {
+      return newData.diff(oldData).affectedKeys().hasOnly([
+          'status', 'issueReason', 'acceptedArtisanId', 'updatedAt'
+        ])
+        && (oldData.get('acceptedArtisanId', null) == null
+            || newData.get('acceptedArtisanId', null) == oldData.get('acceptedArtisanId', null))
+        && (!('acceptedArtisanId' in newData) || newData.acceptedArtisanId == null
+            || isValidDocIdSegment(newData.acceptedArtisanId))
+        && newData.get('issueReason', '') is string
+        && newData.issueReason.size() >= 4
+        && newData.issueReason.size() <= 600
+        && (!('updatedAt' in newData) || newData.updatedAt == null || isValidTimestampOrIso(newData.updatedAt));
+    }
+
+    function isValidOfferClientCancel(newData, oldData) {
+      return newData.diff(oldData).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (!('updatedAt' in newData) || newData.updatedAt == null || isValidTimestampOrIso(newData.updatedAt));
+    }
+
+    function isValidOfferClientLegacyBackfill(offerId, newData, oldData, uid) {
+      return oldData.get('acceptedArtisanId', null) == null
         && newData.diff(oldData).affectedKeys().hasOnly([
           'acceptedArtisanId', 'acceptedArtisanName', 'acceptedPrice'
         ])
-        && isValidDocIdSegment(newArtId)
-        && newArtId != uid
-        && exists(/databases/$(database)/documents/artisanProfiles/$(newArtId))
-        && exists(propPath);
-      let isArtisanDeclaringDone = oldData.get('acceptedArtisanId', '') == uid
-        && oldData.clientId != uid
-        && oldData.status in ['in_progress', 'disputed']
+        && isValidDocIdSegment(newData.get('acceptedArtisanId', ''))
+        && newData.acceptedArtisanId != uid
+        && (!('acceptedArtisanName' in newData) || newData.acceptedArtisanName == null
+            || (newData.acceptedArtisanName is string && newData.acceptedArtisanName.size() <= 160))
+        && (!('acceptedPrice' in newData) || isValidOptionalPositiveMoney(newData.acceptedPrice))
+        && exists(/databases/$(database)/documents/artisanProfiles/$(newData.acceptedArtisanId))
+        && exists(/databases/$(database)/documents/proposals/$(offerId + '_' + newData.acceptedArtisanId));
+    }
+
+    function isValidOfferClientTransition(offerId, newData, oldData, uid) {
+      return (newData.status == 'in_progress'
+              && ((oldData.status == 'open' && isValidOfferClientAccept(offerId, newData, uid))
+                  || (oldData.status == 'in_progress' && isValidOfferClientLegacyBackfill(offerId, newData, oldData, uid))))
+        || (newData.status == 'completed' && oldData.status == 'pending_validation'
+            && isValidOfferClientComplete(offerId, newData, oldData, uid))
+        || (newData.status == 'disputed' && oldData.status == 'pending_validation'
+            && isValidOfferClientDispute(newData, oldData))
+        || (newData.status == 'cancelled' && oldData.status in ['open', 'in_progress', 'disputed']
+            && isValidOfferClientCancel(newData, oldData));
+    }
+
+    function isValidOfferArtisanDone(newData, oldData) {
+      return oldData.status in ['in_progress', 'disputed']
         && newData.status == 'pending_validation'
         && newData.diff(oldData).affectedKeys().hasOnly([
           'status', 'artisanCompletedAt', 'updatedAt'
-        ]);
-      return immutableOk && (
-        isClientAccepting
-        || isClientValidatingOrDisputing
-        || isClientCancelling
-        || isClientLegacyBackfill
-        || isArtisanDeclaringDone
-      );
+        ])
+        && (!('artisanCompletedAt' in newData) || newData.artisanCompletedAt == null
+            || isValidTimestampOrIso(newData.artisanCompletedAt))
+        && (!('updatedAt' in newData) || newData.updatedAt == null || isValidTimestampOrIso(newData.updatedAt));
+    }
+
+    function isValidOfferUpdateTransition(offerId, newData, oldData, uid) {
+      return offerImmutableFieldsOk(newData, oldData)
+        && (
+          (oldData.clientId == uid && isValidOfferClientTransition(offerId, newData, oldData, uid))
+          || (oldData.get('acceptedArtisanId', '') == uid && oldData.clientId != uid && isValidOfferArtisanDone(newData, oldData))
+        );
     }
 
     // --- Proposals ---
@@ -765,25 +833,35 @@ service cloud.firestore {
         && d.get('artisanProxyjobId', '') == get(/databases/$(database)/documents/users/$(uid)).data.get('proxyjob_id', '');
     }
 
-    function isValidProposalUpdate(newData, oldData, uid) {
-      let offerPath = /databases/$(database)/documents/offers/$(oldData.offerId);
-      let isArtisanEdit = oldData.artisanId == uid
+    function isValidProposalArtisanEdit(newData, oldData, uid) {
+      return oldData.artisanId == uid
         && oldData.status == 'pending'
         && newData.diff(oldData).affectedKeys().hasOnly(['price', 'message'])
-        && newData.offerId == oldData.offerId
-        && newData.clientId == oldData.clientId
-        && newData.artisanId == oldData.artisanId
-        && newData.status == oldData.status;
-      let isClientDecision = oldData.clientId == uid
+        && (!('price' in newData) || isValidOptionalPositiveMoney(newData.price))
+        && (!('message' in newData) || newData.message == null
+            || (newData.message is string && newData.message.size() <= 1000));
+    }
+
+    function isValidProposalDecisionOfferState(offerId, artisanId, newStatus) {
+      let offerPath = /databases/$(database)/documents/offers/$(offerId);
+      return exists(offerPath)
+        && get(offerPath).data.status == 'open'
+        && (newStatus == 'declined'
+            || (getAfter(offerPath).data.status == 'in_progress'
+                && getAfter(offerPath).data.acceptedArtisanId == artisanId));
+    }
+
+    function isValidProposalClientDecision(newData, oldData, uid) {
+      return oldData.clientId == uid
         && oldData.status == 'pending'
         && newData.diff(oldData).affectedKeys().hasOnly(['status'])
         && newData.status in ['accepted', 'declined']
-        && exists(offerPath)
-        && get(offerPath).data.status == 'open'
-        && (newData.status == 'declined'
-            || (getAfter(offerPath).data.status == 'in_progress'
-                && getAfter(offerPath).data.acceptedArtisanId == oldData.artisanId));
-      return isArtisanEdit || isClientDecision;
+        && isValidProposalDecisionOfferState(oldData.offerId, oldData.artisanId, newData.status);
+    }
+
+    function isValidProposalUpdate(newData, oldData, uid) {
+      return isValidProposalArtisanEdit(newData, oldData, uid)
+        || isValidProposalClientDecision(newData, oldData, uid);
     }
 
     // --- Favorites ---
@@ -1076,6 +1154,7 @@ service cloud.firestore {
       allow read: if isActiveVerifiedUser();
       allow create: if isActiveVerifiedUser()
         && profileId == request.auth.uid
+        && isValidArtisanProfileFields(request.resource.data)
         && isValidArtisanProfileCreate(request.resource.data, request.auth.uid);
       allow update: if isActiveVerifiedUser()
         && (
@@ -1083,7 +1162,7 @@ service cloud.firestore {
           || isValidCompletedJobIncrement(profileId, request.resource.data, resource.data)
           || (
             isValidArtisanOwnerUpdate(profileId, request.resource.data, resource.data)
-            && isValidArtisanProfileFields(request.resource.data)
+            && isValidArtisanChangedFields(request.resource.data, request.resource.data.diff(resource.data).affectedKeys())
           )
         );
       allow delete: if false;
@@ -1128,7 +1207,6 @@ service cloud.firestore {
       allow create: if isActiveVerifiedUser()
         && isValidOfferCreate(request.resource.data, request.auth.uid);
       allow update: if isActiveVerifiedUser()
-        && isValidOfferDoc(request.resource.data)
         && isValidOfferUpdateTransition(offerId, request.resource.data, resource.data, request.auth.uid);
       allow delete: if isActiveVerifiedUser()
         && resource.data.clientId == request.auth.uid
@@ -1159,7 +1237,6 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/proposals/$(proposalId))
         && isValidProposalCreate(request.resource.data, proposalId, request.auth.uid);
       allow update: if isActiveVerifiedUser()
-        && isValidProposalDoc(request.resource.data)
         && isValidProposalUpdate(request.resource.data, resource.data, request.auth.uid);
       allow delete: if isActiveVerifiedUser()
         && resource.data.artisanId == request.auth.uid

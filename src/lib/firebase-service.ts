@@ -39,7 +39,6 @@ import type {
   Space,
 } from "./types";
 import {
-  detectLocationJumpKm,
   geocodeCity,
   isValidGeoPoint,
   lookupCityCoords,
@@ -1055,15 +1054,6 @@ export async function updateGeoFirebase(coords: {
   const userRef = doc(firestore, "users", fbUser.uid);
   const userSnap = await getDoc(userRef);
   const current = userSnap.exists() ? (userSnap.data() as UserDoc) : null;
-
-  if (current && coords.source !== "city") {
-    const jump = detectLocationJumpKm(current, reading.lat, reading.lng);
-    if (jump.suspicious) {
-      throw new Error(
-        `Changement brutal de position détecté (${Math.round(jump.distanceKm)} km en quelques minutes, VPN ou émulateur). Sélectionnez votre ville manuellement.`
-      );
-    }
-  }
 
   let resolvedCity = typeof coords.city === "string" ? sanitizeText(coords.city, 100) : "";
   if (!resolvedCity) {

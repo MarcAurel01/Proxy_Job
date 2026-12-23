@@ -193,38 +193,67 @@ export function syncLocationFromUser(user?: {
 export function requestLocation(userId?: string): Promise<StoredLocation> {
   return new Promise((resolve, reject) => {
     if (typeof window === "undefined" || !("geolocation" in navigator)) {
-      reject(new Error("Géolocalisation non disponible sur ce navigateur."));
+      reject(new Error("Géolocalisation non disponible sur cet appareil."));
       return;
     }
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude, accuracy } = pos.coords;
-        const check = validateGpsReading({ lat: latitude, lng: longitude, accuracy });
-        if (!check.ok) {
-          reject(new Error(check.error));
-          return;
-        }
-        const rev = await reverseGeocodeCoords(check.lat, check.lng);
-        const resolvedLabel = rev?.label || "";
-        storeLocation(check.lat, check.lng, {
-          source: "gps",
-          city: resolvedLabel,
-          userId,
-        });
-        resolve({
-          lat: check.lat,
-          lng: check.lng,
-          city: resolvedLabel,
-          district: rev?.district || "",
-          accuracy,
-        });
-      },
-      () =>
+
+    const handleSuccess = async (pos: GeolocationPosition) => {
+      const { latitude, longitude, accuracy } = pos.coords;
+      const check = validateGpsReading({ lat: latitude, lng: longitude, accuracy });
+      if (!check.ok) {
+        reject(new Error(check.error));
+        return;
+      }
+      const rev = await reverseGeocodeCoords(check.lat, check.lng);
+      const resolvedLabel = rev?.label || "";
+      storeLocation(check.lat, check.lng, {
+        source: "gps",
+        city: resolvedLabel,
+        userId,
+      });
+      resolve({
+        lat: check.lat,
+        lng: check.lng,
+        city: resolvedLabel,
+        district: rev?.district || "",
+        accuracy,
+      });
+    };
+
+    const handleFinalError = (err?: GeolocationPositionError) => {
+      if (err?.code === 1) {
         reject(
           new Error(
-            "Position GPS refusée ou bloquée (VPN/navigateur). Choisissez votre ville manuellement."
+            "Autorisation de localisation refusée. Activez la localisation du téléphone ou choisissez votre ville manuellement."
           )
-        ),
+        );
+        return;
+      }
+      reject(
+        new Error(
+          "Impossible de récupérer la position du téléphone pour le moment. Vérifiez que le GPS est activé ou choisissez votre ville."
+        )
+      );
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        void handleSuccess(pos);
+      },
+      (err) => {
+        // Si le GPS haute précision échoue ou expire (ex. en intérieur), bascule vers la localisation réseau/Wi-Fi du téléphone
+        if (err.code === 2 || err.code === 3) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              void handleSuccess(pos);
+            },
+            handleFinalError,
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+          );
+          return;
+        }
+        handleFinalError(err);
+      },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
   });

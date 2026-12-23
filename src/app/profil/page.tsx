@@ -6,15 +6,12 @@ import { useRouter } from "next/navigation";
 import { SessionProvider, useSession } from "@/components/AppShell";
 import { BackButton } from "@/components/BackButton";
 import { Lightbox } from "@/components/Lightbox";
-import { PresenceBadge } from "@/components/PresenceBadge";
 import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
-import { Avatar, Badge } from "@/components/ui";
+import { Avatar } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import type { Space } from "@/lib/types";
 import {
-  ArrowLeftRight,
   ArrowRight,
-  CheckCircle2,
   Eye,
   HelpCircle,
   Home,
@@ -22,7 +19,6 @@ import {
   LogOut,
   Settings,
   ShieldCheck,
-  Users,
   Wrench,
 } from "lucide-react";
 
@@ -125,19 +121,6 @@ function ProfilView() {
               {me.user.city && (
                 <p className="mt-0.5 truncate text-xs font-medium text-client-100/90">{me.user.city}</p>
               )}
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                <PresenceBadge userId={me.user.id} inverted />
-                {me.user.emailVerified && (
-                  <Badge tone="yellow">
-                    <CheckCircle2 size={12} aria-hidden="true" /> Email vérifié
-                  </Badge>
-                )}
-                {me.user.phoneVerified && (
-                  <Badge tone="yellow">
-                    <CheckCircle2 size={12} aria-hidden="true" /> Téléphone vérifié
-                  </Badge>
-                )}
-              </div>
             </div>
           </div>
           {me.user.proxyjob_id && (
@@ -164,7 +147,7 @@ function ProfilView() {
 
         {/* Espaces activés */}
         <section className="soft-card p-5">
-          <h2 className="mb-3 font-display text-sm font-bold text-slate-900">Mes espaces activés</h2>
+          <h2 className="mb-3 font-display text-sm font-bold text-slate-900">Mes espaces</h2>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div
               className={`flex items-center gap-2.5 rounded-2xl border-2 px-3.5 py-3 ${
@@ -174,18 +157,7 @@ function ProfilView() {
               <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${hasClient ? "bg-client-600 text-white" : "bg-slate-200 text-slate-500"}`}>
                 <Home size={17} aria-hidden="true" />
               </span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-900">Client</p>
-                <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
-                  {hasClient ? (
-                    <>
-                      <CheckCircle2 size={11} className="text-client-600" aria-hidden="true" /> Activé
-                    </>
-                  ) : (
-                    "Non activé"
-                  )}
-                </p>
-              </div>
+              <p className="min-w-0 truncate text-sm font-semibold text-slate-900">Client</p>
             </div>
             <div
               className={`flex items-center gap-2.5 rounded-2xl border-2 px-3.5 py-3 ${
@@ -195,30 +167,9 @@ function ProfilView() {
               <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${hasArtisan ? "bg-artisan-500 text-slate-950" : "bg-slate-200 text-slate-500"}`}>
                 <Wrench size={17} aria-hidden="true" />
               </span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-900">Jobeur</p>
-                <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
-                  {hasArtisan ? (
-                    <>
-                      <CheckCircle2 size={11} className="text-amber-700" aria-hidden="true" /> Activé
-                    </>
-                  ) : (
-                    "Non activé"
-                  )}
-                </p>
-              </div>
+              <p className="min-w-0 truncate text-sm font-semibold text-slate-900">Jobeur</p>
             </div>
           </div>
-
-          {hasClient && hasArtisan && (
-            <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-slate-500">
-              <Users size={14} className="mt-0.5 shrink-0 text-client-600" aria-hidden="true" />
-              <span>
-                Vos deux espaces sont actifs : utilisez le bouton <ArrowLeftRight size={12} className="inline" aria-hidden="true" /> dans
-                l&apos;en-tête pour basculer sans reconnexion.
-              </span>
-            </p>
-          )}
 
           {hasClient && !hasArtisan && (
             <div className="mt-4 rounded-2xl border border-artisan-300 bg-artisan-50 p-4">

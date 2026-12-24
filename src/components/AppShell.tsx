@@ -25,7 +25,6 @@ import { clearStoredLocation, syncLocationFromUser } from "@/lib/location";
 import { subscribePresenceSession } from "@/lib/firebase-service";
 import type { MeResponse, Space } from "@/lib/types";
 import { Avatar, SkeletonAppLayout } from "@/components/ui";
-import { PresenceBadge } from "@/components/PresenceBadge";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -497,17 +496,14 @@ function Shell({
             href="/profil"
             className="pj-interactive flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-2.5 hover:bg-white"
           >
-            <Avatar name={me.user.name} src={me.user.avatar} size="sm" tone={space} />
+            <Avatar name={me.user.name} src={me.user.avatar} size="sm" tone={space} presenceUserId={me.user.id} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold text-slate-900">{me.user.name}</p>
-              <div className="mt-0.5 flex items-center gap-1.5">
-                <PresenceBadge userId={me.user.id} />
-                {me.user.city && (
-                  <span className="truncate text-[10px] font-semibold text-slate-500">
-                    · {me.user.city}
-                  </span>
-                )}
-              </div>
+              {me.user.city && (
+                <p className="mt-0.5 truncate text-[10px] font-semibold text-slate-500">
+                  {me.user.city}
+                </p>
+              )}
             </div>
             <ChevronRight size={14} className="shrink-0 text-slate-500" aria-hidden="true" />
           </Link>
@@ -662,7 +658,7 @@ function Shell({
                 aria-label="Mon profil"
                 className="flex h-11 w-11 items-center justify-center rounded-full transition-all duration-200 ease-in-out hover:-translate-y-0.5 hover:bg-slate-100 active:scale-95"
               >
-                <Avatar name={me.user.name} src={me.user.avatar} size="sm" tone={space} />
+                <Avatar name={me.user.name} src={me.user.avatar} size="sm" tone={space} presenceUserId={me.user.id} />
               </Link>
             </div>
           </div>

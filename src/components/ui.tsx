@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { categoryIconKey, type CategoryIconKey } from "@/lib/constants";
+import { AvatarPresenceDot } from "@/components/PresenceBadge";
 import { safeImageSrc } from "@/lib/validation";
 
 const CATEGORY_ICON_MAP: Record<CategoryIconKey, LucideIcon> = {
@@ -88,12 +89,14 @@ export function Avatar({
   size = "md",
   className = "",
   tone = "client",
+  presenceUserId,
 }: {
   name: string;
   src?: string | null;
   size?: "sm" | "md" | "lg" | "xl";
   className?: string;
   tone?: "client" | "artisan";
+  presenceUserId?: string | null;
 }) {
   const [broken, setBroken] = useState(false);
 
@@ -109,8 +112,13 @@ export function Avatar({
   };
   const pxSizes = { sm: 36, md: 44, lg: 56, xl: 80 };
   const safeSrc = safeImageSrc(src);
-  if (safeSrc && !broken) {
-    return (
+  const grad =
+    tone === "artisan"
+      ? "bg-gradient-to-br from-artisan-400 to-artisan-600 text-slate-950"
+      : "bg-gradient-to-br from-client-600 to-client-500 text-white";
+
+  const avatarEl =
+    safeSrc && !broken ? (
       <img
         src={safeSrc}
         alt={name}
@@ -120,18 +128,21 @@ export function Avatar({
         onError={() => setBroken(true)}
         className={`${sizes[size]} shrink-0 rounded-full object-cover ring-2 ring-white shadow-xs ${className}`}
       />
+    ) : (
+      <div
+        className={`${sizes[size]} flex shrink-0 items-center justify-center rounded-full ${grad} font-semibold shadow-xs ${className}`}
+      >
+        {initials(name)}
+      </div>
     );
-  }
-  const grad =
-    tone === "artisan"
-      ? "bg-gradient-to-br from-artisan-400 to-artisan-600 text-slate-950"
-      : "bg-gradient-to-br from-client-600 to-client-500 text-white";
+
+  if (!presenceUserId) return avatarEl;
+
   return (
-    <div
-      className={`${sizes[size]} flex shrink-0 items-center justify-center rounded-full ${grad} font-semibold shadow-xs ${className}`}
-    >
-      {initials(name)}
-    </div>
+    <span className="relative inline-flex shrink-0">
+      {avatarEl}
+      <AvatarPresenceDot userId={presenceUserId} size={size} />
+    </span>
   );
 }
 

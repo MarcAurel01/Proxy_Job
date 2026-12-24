@@ -1,6 +1,81 @@
 import { looksLikeProxyjobId } from "./proxyjob-id";
 
 /**
+ * Types MIME autorisés pour les documents partagés en messagerie (jamais HTML/SVG/JS).
+ */
+export const ALLOWED_DOCUMENT_MIME_TYPES = [
+  "application/pdf",
+  "text/plain",
+  "text/csv",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+] as const;
+
+export const ALLOWED_DOCUMENT_ACCEPT =
+  ".pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,application/pdf,text/plain,text/csv,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+export const MAX_DOCUMENT_RAW_BYTES = 500 * 1024; // 500 Ko max (Firestore doc limit = 1 Mo)
+export const MAX_DOCUMENT_DATA_URL_LEN = 740_000;
+
+export function safeDocumentDataUrl(raw: unknown, mimeType?: string): string {
+  if (typeof raw !== "string") return "";
+  const val = raw.trim();
+  if (!val || val.length > MAX_DOCUMENT_DATA_URL_LEN) return "";
+  const m = val.match(/^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return "";
+  const detectedMime = m[1].toLowerCase();
+  if (!(ALLOWED_DOCUMENT_MIME_TYPES as readonly string[]).includes(detectedMime)) return "";
+  if (mimeType && detectedMime !== mimeType.toLowerCase()) return "";
+  return val;
+}
+
+export function validateDocumentAttachment(input: unknown):
+  | { ok: true; value: { name: string; mimeType: string; size: number; dataUrl: string } }
+  | { ok: false; error: string } {
+  if (!input || typeof input !== "object") {
+    return { ok: false, error: "Document invalide." };
+  }
+  const obj = input as Record<string, unknown>;
+  const name = sanitizeText(obj.name, 160);
+  const mimeType = typeof obj.mimeType === "string" ? obj.mimeType.trim().toLowerCase() : "";
+  const size = typeof obj.size === "number" ? Math.round(obj.size) : Number(obj.size);
+  if (!name) return { ok: false, error: "Nom de document invalide." };
+  if (!(ALLOWED_DOCUMENT_MIME_TYPES as readonly string[]).includes(mimeType)) {
+    return {
+      ok: false,
+      error: "Format de document non supporté. Formats acceptés : PDF, TXT, CSV, DOC, DOCX, XLS, XLSX.",
+    };
+  }
+  if (!Number.isFinite(size) || size <= 0 || size > MAX_DOCUMENT_RAW_BYTES) {
+    return {
+      ok: false,
+      error: "Le document est trop volumineux (taille maximale : 500 Ko).",
+    };
+  }
+  const dataUrl = safeDocumentDataUrl(obj.dataUrl, mimeType);
+  if (!dataUrl) {
+    return { ok: false, error: "Contenu du document invalide ou corrompu." };
+  }
+  return { ok: true, value: { name, mimeType, size, dataUrl } };
+}
+
+export function safeMapsUrl(lat: number, lng: number): string {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return "";
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return "";
+  if (lat === 0 && lng === 0) return "";
+  return `https://www.google.com/maps?q=${encodeURIComponent(`${lat.toFixed(6)},${lng.toFixed(6)}`)}`;
+}
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
+  if (bytes < 1024) return `${Math.round(bytes)} o`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} Ko`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+}
+
+/**
  * Utilitaires de validation partagés (frontend & backend).
  */
 

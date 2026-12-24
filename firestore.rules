@@ -904,10 +904,48 @@ service cloud.firestore {
         && (!('offerTitle' in d) || d.offerTitle == null || (d.offerTitle is string && d.offerTitle.size() <= 160));
     }
 
+    function isValidMessageLocation(loc) {
+      return loc is map
+        && loc.keys().hasOnly(['lat', 'lng', 'label'])
+        && loc.keys().hasAll(['lat', 'lng'])
+        && isValidLatLng(loc.lat, loc.lng)
+        && (!('label' in loc) || loc.label == null || (loc.label is string && loc.label.size() <= 200));
+    }
+
+    function isValidDocumentDataUrl(mimeType, dataUrl) {
+      let prefix = 'data:' + mimeType + ';base64,';
+      return dataUrl is string
+        && dataUrl.size() >= 20
+        && dataUrl.size() <= 750000
+        && dataUrl.size() > prefix.size()
+        && dataUrl[0 : prefix.size()] == prefix
+        && dataUrl.matches('^data:(application/pdf|text/plain|text/csv|application/msword|application/vnd\\.openxmlformats-officedocument\\.wordprocessingml\\.document|application/vnd\\.ms-excel|application/vnd\\.openxmlformats-officedocument\\.spreadsheetml\\.sheet);base64,[A-Za-z0-9+/=]+$');
+    }
+
+    function isValidMessageDocument(docData) {
+      let allowedMimeTypes = [
+        'application/pdf',
+        'text/plain',
+        'text/csv',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      ];
+      return docData is map
+        && docData.keys().hasOnly(['name', 'mimeType', 'size', 'dataUrl'])
+        && docData.keys().hasAll(['name', 'mimeType', 'size', 'dataUrl'])
+        && docData.name is string && docData.name.size() >= 1 && docData.name.size() <= 160
+        && docData.mimeType in allowedMimeTypes
+        && docData.size is int && docData.size >= 1 && docData.size <= 512000
+        && isValidDocumentDataUrl(docData.mimeType, docData.dataUrl);
+    }
+
     function isValidMessageDoc(d) {
       return d.keys().hasOnly([
           'senderId', 'senderName', 'senderAvatar', 'receiverId', 'receiverName', 'receiverAvatar',
-          'content', 'imageUrl', 'kind', 'offerId', 'offerTitle', 'lifecycleStatus', 'read', 'createdAt'
+          'content', 'imageUrl', 'location', 'document', 'kind', 'offerId', 'offerTitle',
+          'lifecycleStatus', 'read', 'createdAt'
         ])
         && d.keys().hasAll(['senderId', 'receiverId', 'read', 'createdAt'])
         && isValidDocIdSegment(d.senderId)
@@ -922,8 +960,12 @@ service cloud.firestore {
         && (!('receiverAvatar' in d) || d.receiverAvatar == null || isValidSafeImageUrl(d.receiverAvatar))
         && (!('content' in d) || (d.content is string && d.content.size() <= 2000))
         && (!('imageUrl' in d) || d.imageUrl == null || isValidSafeImageUrl(d.imageUrl))
+        && (!('location' in d) || d.location == null || isValidMessageLocation(d.location))
+        && (!('document' in d) || d.document == null || isValidMessageDocument(d.document))
         && ((d.get('content', '') is string && d.get('content', '').size() > 0)
-            || (d.get('imageUrl', '') is string && d.get('imageUrl', '').size() > 0))
+            || (d.get('imageUrl', '') is string && d.get('imageUrl', '').size() > 0)
+            || ('location' in d && d.location != null)
+            || ('document' in d && d.document != null))
         && isValidTimestampOrIso(d.createdAt);
     }
 
@@ -937,6 +979,12 @@ service cloud.firestore {
             && (!('lifecycleStatus' in d) || d.lifecycleStatus == null))
           || (d.kind == 'lifecycle'
               && isValidLifecycleMessage(d, uid))
+          || (d.kind == 'location'
+              && 'location' in d && d.location != null
+              && (!('lifecycleStatus' in d) || d.lifecycleStatus == null))
+          || (d.kind == 'document'
+              && 'document' in d && d.document != null
+              && (!('lifecycleStatus' in d) || d.lifecycleStatus == null))
         );
     }
 

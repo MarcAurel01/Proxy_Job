@@ -5,41 +5,67 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { firestore } from "@/lib/firebase";
-import { safeImageSrc } from "@/lib/validation";
+import {
+  ALLOWED_DOCUMENT_ACCEPT,
+  ALLOWED_DOCUMENT_MIME_TYPES,
+  formatFileSize,
+  MAX_DOCUMENT_RAW_BYTES,
+  safeDocumentDataUrl,
+  safeImageSrc,
+  safeMapsUrl,
+} from "@/lib/validation";
 import AppShell, { useSession } from "@/components/AppShell";
-import { BackButton } from "@/components/BackButton";
 import { OfferLifecycleStepper, getLifecycleBadgeMeta } from "@/components/OfferLifecycleStepper";
-import { PresenceBadge } from "@/components/PresenceBadge";
+import { formatLastSeen, useUserPresence, useUsersPresenceMap } from "@/components/PresenceBadge";
 import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
-import { Avatar, Badge, Empty, SkeletonList } from "@/components/ui";
+import { Avatar, Empty, SkeletonList } from "@/components/ui";
 import { Lightbox } from "@/components/Lightbox";
 import { api, peekApi } from "@/lib/api-client";
-import { normalizeProxyjobIdSearch } from "@/lib/proxyjob-id";
-import type { ChatMessage, Conversation, OfferItem } from "@/lib/types";
 import { fileToDataUrl } from "@/lib/image";
+import { requestLocation } from "@/lib/location";
+import { normalizeProxyjobIdSearch } from "@/lib/proxyjob-id";
+import type {
+  ChatDocumentAttachment,
+  ChatLocationAttachment,
+  ChatMessage,
+  Conversation,
+  OfferItem,
+} from "@/lib/types";
 import {
   AlertTriangle,
   ArrowDown,
-  ArrowLeft,
   Briefcase,
+  Camera,
   Check,
   CheckCheck,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
+  ChevronLeft,
   Clock,
+  Download,
+  ExternalLink,
+  FileText,
   ImageIcon,
   Loader2,
+  MapPin,
   MessageCircle,
+  MoreHorizontal,
+  Plus,
   Search,
   Send,
   ShieldCheck,
   Sparkles,
   Star,
+  UserRound,
   X,
 } from "lucide-react";
 
-type Peer = { id: string; proxyjob_id?: string; name: string; avatar?: string | null; isArtisan?: boolean };
+type Peer = {
+  id: string;
+  proxyjob_id?: string;
+  name: string;
+  avatar?: string | null;
+  isArtisan?: boolean;
+};
 
 function formatDayLabel(iso: string): string {
   const d = new Date(iso);
@@ -55,32 +81,50 @@ function formatDayLabel(iso: string): string {
   return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 }
 
+function formatMsgTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+}
+
 function formatConvDate(iso: string): string {
   const d = new Date(iso);
   const now = new Date();
-  if (
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  ) {
-    return d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  }
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+  if (sameDay(d, now)) return formatMsgTime(iso);
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(d, yesterday)) return "Hier";
   return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Impossible de lire le document."));
+    };
+    reader.onerror = () => reject(new Error("Erreur lors de la lecture du document."));
+    reader.readAsDataURL(file);
+  });
 }
 
 function MessagerieSkeleton() {
   return (
     <div role="status" aria-label="Chargement de la messagerie" className="space-y-4">
       <div className="flex items-center justify-between gap-2.5">
-        <div className="pj-skeleton h-9 w-40 rounded-2xl" />
-        <div className="pj-skeleton h-11 w-11 rounded-2xl" />
+        <div className="pj-skeleton h-8 w-36 rounded-2xl" />
+        <div className="pj-skeleton h-11 w-11 rounded-full" />
       </div>
+      <div className="pj-skeleton h-11 w-full rounded-full" />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
         <div className="md:col-span-4">
-          <SkeletonList count={3} />
+          <SkeletonList count={4} />
         </div>
         <div className="hidden md:col-span-8 md:block">
-          <div className="pj-skeleton h-[calc(100dvh-13rem)] rounded-3xl lg:h-[calc(100dvh-13.5rem)]" />
+          <div className="pj-skeleton h-[calc(100dvh-8rem)] rounded-3xl" />
         </div>
       </div>
     </div>
@@ -125,7 +169,9 @@ function Messenger() {
   const withId = searchParams.get("with");
   const initConv = peekApi<{ conversations: Conversation[] }>("/api/messages");
 
-  const [conversations, setConversations] = useState<Conversation[]>(() => initConv?.conversations ?? []);
+  const [conversations, setConversations] = useState<Conversation[]>(
+    () => initConv?.conversations ?? []
+  );
   const [convSearch, setConvSearch] = useState("");
   const [thread, setThread] = useState<ChatMessage[]>([]);
   const [other, setOther] = useState<Peer | null>(null);
@@ -135,6 +181,11 @@ function Messenger() {
   const [missionPanelOpen, setMissionPanelOpen] = useState(true);
   const [text, setText] = useState("");
   const [pendingImage, setPendingImage] = useState("");
+  const [pendingDoc, setPendingDoc] = useState<ChatDocumentAttachment | null>(null);
+  const [pendingLocation, setPendingLocation] = useState<ChatLocationAttachment | null>(null);
+  const [attachSheetOpen, setAttachSheetOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [msgError, setMsgError] = useState("");
@@ -146,16 +197,39 @@ function Messenger() {
 
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const docRef = useRef<HTMLInputElement>(null);
   const convReqRef = useRef(0);
   const threadReqRef = useRef(0);
   const nearBottomRef = useRef(true);
+
+  const convPeerIds = useMemo(() => conversations.map((c) => c.otherId), [conversations]);
+  const presenceMap = useUsersPresenceMap(convPeerIds);
+  const peerPresence = useUserPresence(withId);
+
+  const onlinePeers = useMemo(
+    () => conversations.filter((c) => presenceMap[c.otherId]?.online),
+    [conversations, presenceMap]
+  );
 
   useEffect(() => {
     if (!sessionLoading && (!me || me.emailVerificationRequired)) {
       router.replace(me?.emailVerificationRequired ? "/auth?verify=1" : "/auth");
     }
   }, [sessionLoading, me, router]);
+
+  useEffect(() => {
+    if (!attachSheetOpen && !moreMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setAttachSheetOpen(false);
+        setMoreMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [attachSheetOpen, moreMenuOpen]);
 
   const loadConversations = useCallback(async () => {
     const reqId = ++convReqRef.current;
@@ -212,6 +286,12 @@ function Messenger() {
     if (sessionLoading || !myUid || emailVerificationPending) return;
     setLoadError("");
     setMissionsError("");
+    setAttachSheetOpen(false);
+    setMoreMenuOpen(false);
+    setPendingImage("");
+    setPendingDoc(null);
+    setPendingLocation(null);
+    setMsgError("");
     loadConversations();
     if (withId) {
       setThread([]);
@@ -228,7 +308,15 @@ function Messenger() {
       setSelectedMissionId(null);
       setLoadingThread(false);
     }
-  }, [sessionLoading, myUid, emailVerificationPending, withId, loadThread, loadConversations, refresh]);
+  }, [
+    sessionLoading,
+    myUid,
+    emailVerificationPending,
+    withId,
+    loadThread,
+    loadConversations,
+    refresh,
+  ]);
 
   // Abonnements temps réel Firestore (messages reçus/envoyés + évolution des missions)
   useEffect(() => {
@@ -248,7 +336,9 @@ function Messenger() {
     };
 
     const onSnapError = () => {
-      setLoadError((prev) => prev || "Synchronisation temps réel interrompue. Utilisez « Réessayer ».");
+      setLoadError(
+        (prev) => prev || "Synchronisation temps réel interrompue. Utilisez « Réessayer »."
+      );
     };
 
     const u1 = onSnapshot(
@@ -358,13 +448,13 @@ function Messenger() {
     const isClient = activeMission.clientId === myUid;
     if (activeMission.status === "in_progress") {
       return isClient
-        ? ["Bonjour, avez-vous un créneau confirmé ?", "Tout se passe bien de votre côté ?"]
-        : ["Je suis disponible aujourd'hui.", "Je suis en route.", "Prestation terminée, je vais la déclarer."];
+        ? ["Bonjour, des nouvelles de l'intervention ?", "À quelle heure passez-vous ?"]
+        : ["Je suis en route.", "Prestation en cours, je vous tiens informé."];
     }
     if (activeMission.status === "pending_validation") {
       return isClient
-        ? ["Je vérifie le travail et je confirme.", "Merci pour votre intervention !"]
-        : ["N'hésitez pas à vérifier et confirmer si tout est bon."];
+        ? ["Merci, je vérifie tout de suite.", "C'est parfait, je vais valider."]
+        : ["Le travail est terminé, pouvez-vous valider ?"];
     }
     if (activeMission.status === "disputed") {
       return isClient
@@ -378,26 +468,51 @@ function Messenger() {
   if (!me || me.emailVerificationRequired) return null;
 
   const fallbackHome = me.spaces.includes("client") ? "/client" : "/artisan";
+  const hasPendingAttachment = Boolean(pendingImage || pendingDoc || pendingLocation);
+  const canSend = !sending && !uploading && !locating && (Boolean(text.trim()) || hasPendingAttachment);
+
+  function clearAttachments() {
+    setPendingImage("");
+    setPendingDoc(null);
+    setPendingLocation(null);
+  }
 
   async function send(overrideText?: string) {
     const bodyText = overrideText ?? text;
-    if (sending || (!bodyText.trim() && !pendingImage) || !withId) return;
+    if (sending || !withId) return;
+    const sendingImg = overrideText ? "" : pendingImage;
+    const sendingDoc = overrideText ? null : pendingDoc;
+    const sendingLoc = overrideText ? null : pendingLocation;
+    if (!bodyText.trim() && !sendingImg && !sendingDoc && !sendingLoc) return;
+
     setMsgError("");
     nearBottomRef.current = true;
     setSending(true);
     const prevText = text;
-    const img = pendingImage;
-    if (!overrideText) setText("");
-    setPendingImage("");
+    if (!overrideText) {
+      setText("");
+      clearAttachments();
+    }
+    setAttachSheetOpen(false);
     try {
       await api("/api/messages", {
         method: "POST",
-        body: JSON.stringify({ to: withId, content: bodyText, imageUrl: img }),
+        body: JSON.stringify({
+          to: withId,
+          content: bodyText,
+          imageUrl: sendingImg,
+          ...(sendingDoc ? { document: sendingDoc } : {}),
+          ...(sendingLoc ? { location: sendingLoc } : {}),
+        }),
       });
       await Promise.all([loadThread(withId), loadConversations()]);
     } catch (e) {
-      if (!overrideText) setText(prevText);
-      setPendingImage(img);
+      if (!overrideText) {
+        setText(prevText);
+        if (sendingImg) setPendingImage(sendingImg);
+        if (sendingDoc) setPendingDoc(sendingDoc);
+        if (sendingLoc) setPendingLocation(sendingLoc);
+      }
       setMsgError((e as Error).message || "Impossible d'envoyer le message.");
     } finally {
       setSending(false);
@@ -406,17 +521,86 @@ function Messenger() {
 
   async function attachImage(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
+    setAttachSheetOpen(false);
     if (!f) return;
     setMsgError("");
     setUploading(true);
     try {
-      const url = await fileToDataUrl(f, 700, 0.7);
+      const url = await fileToDataUrl(f, 800, 0.72);
+      setPendingDoc(null);
+      setPendingLocation(null);
       setPendingImage(url);
     } catch (ex) {
-      setMsgError((ex as Error).message || "Image invalide ou trop lourde.");
+      setMsgError((ex as Error).message || "Photo invalide ou trop lourde.");
     } finally {
       setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
+      if (galleryRef.current) galleryRef.current.value = "";
+      if (cameraRef.current) cameraRef.current.value = "";
+    }
+  }
+
+  async function attachDocument(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    setAttachSheetOpen(false);
+    if (!f) return;
+    setMsgError("");
+    const mime = (f.type || "").trim().toLowerCase();
+    if (!(ALLOWED_DOCUMENT_MIME_TYPES as readonly string[]).includes(mime)) {
+      setMsgError(
+        "Format de document non supporté. Formats acceptés : PDF, TXT, CSV, DOC, DOCX, XLS, XLSX."
+      );
+      if (docRef.current) docRef.current.value = "";
+      return;
+    }
+    if (f.size <= 0 || f.size > MAX_DOCUMENT_RAW_BYTES) {
+      setMsgError("Le document est trop volumineux (taille maximale : 500 Ko).");
+      if (docRef.current) docRef.current.value = "";
+      return;
+    }
+    setUploading(true);
+    try {
+      const dataUrl = await readFileAsDataUrl(f);
+      const safe = safeDocumentDataUrl(dataUrl, mime);
+      if (!safe) {
+        throw new Error("Document invalide ou corrompu.");
+      }
+      setPendingImage("");
+      setPendingLocation(null);
+      setPendingDoc({
+        name: f.name.slice(0, 160),
+        mimeType: mime,
+        size: f.size,
+        dataUrl: safe,
+      });
+    } catch (ex) {
+      setMsgError((ex as Error).message || "Impossible de joindre ce document.");
+    } finally {
+      setUploading(false);
+      if (docRef.current) docRef.current.value = "";
+    }
+  }
+
+  async function attachCurrentLocation() {
+    if (locating) return;
+    setAttachSheetOpen(false);
+    setMsgError("");
+    setLocating(true);
+    try {
+      const p = await requestLocation(me?.user.id);
+      setPendingImage("");
+      setPendingDoc(null);
+      setPendingLocation({
+        lat: p.lat,
+        lng: p.lng,
+        ...(p.city ? { label: p.city.slice(0, 200) } : {}),
+      });
+    } catch (ex) {
+      setMsgError(
+        (ex as Error).message ||
+          "Impossible de récupérer votre position actuelle. Vérifiez le GPS du téléphone."
+      );
+    } finally {
+      setLocating(false);
     }
   }
 
@@ -432,43 +616,104 @@ function Messenger() {
     const st = m.lifecycleStatus;
     const cfg =
       st === "completed" || st === "reviewed"
-        ? { cls: "border-emerald-200 bg-emerald-50/90 text-emerald-800", icon: st === "reviewed" ? Star : CheckCircle2 }
+        ? {
+            cls: "border-emerald-200 bg-emerald-50 text-emerald-800",
+            icon: st === "reviewed" ? Star : CheckCircle2,
+          }
         : st === "disputed"
-          ? { cls: "border-red-200 bg-red-50/90 text-red-700", icon: AlertTriangle }
+          ? { cls: "border-red-200 bg-red-50 text-red-700", icon: AlertTriangle }
           : st === "pending_validation"
             ? { cls: "border-artisan-300 bg-artisan-50 text-amber-900", icon: Clock }
-            : { cls: "border-client-200 bg-client-50/90 text-client-800", icon: Sparkles };
+            : { cls: "border-client-200 bg-client-50 text-client-800", icon: Sparkles };
     const Icon = cfg.icon;
     return (
-      <div key={m.id} className="animate-pj-fade flex justify-center py-1">
-        <div className={`inline-flex max-w-[92%] items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-semibold shadow-2xs ${cfg.cls}`}>
+      <div key={m.id} className="animate-pj-fade flex justify-center py-1.5">
+        <div
+          className={`inline-flex max-w-[92%] items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-semibold shadow-2xs ${cfg.cls}`}
+        >
           <Icon size={14} aria-hidden="true" className="shrink-0" />
           <span>{m.content}</span>
-          <span className="shrink-0 text-[10px] opacity-70">
-            {new Date(m.createdAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
-          </span>
+          <span className="shrink-0 text-[10px] opacity-70">{formatMsgTime(m.createdAt)}</span>
         </div>
       </div>
     );
   }
 
+  const peerProfileHref = other
+    ? other.isArtisan
+      ? `/client/artisan?id=${encodeURIComponent(other.id)}`
+      : `/utilisateur?id=${encodeURIComponent(other.id)}`
+    : "#";
+
+  const peerSubtitle = peerPresence.online
+    ? "En ligne"
+    : peerPresence.lastSeen
+      ? `Vu ${formatLastSeen(peerPresence.lastSeen)}`
+      : other?.proxyjob_id || "";
+
+  const attachmentActions: Array<{
+    key: "document" | "camera" | "gallery" | "location";
+    label: string;
+    icon: typeof FileText;
+    toneCls: string;
+  }> = [
+    {
+      key: "document",
+      label: "Document",
+      icon: FileText,
+      toneCls: "bg-slate-100 text-slate-800 group-hover:bg-client-50 group-hover:text-client-700",
+    },
+    {
+      key: "camera",
+      label: "Caméra",
+      icon: Camera,
+      toneCls: "bg-slate-100 text-slate-800 group-hover:bg-client-50 group-hover:text-client-700",
+    },
+    {
+      key: "gallery",
+      label: "Photos",
+      icon: ImageIcon,
+      toneCls: "bg-slate-100 text-slate-800 group-hover:bg-client-50 group-hover:text-client-700",
+    },
+    {
+      key: "location",
+      label: "Localisation",
+      icon: MapPin,
+      toneCls: "bg-slate-100 text-slate-800 group-hover:bg-client-50 group-hover:text-client-700",
+    },
+  ];
+
+  function handleAttachmentAction(key: "document" | "camera" | "gallery" | "location") {
+    if (key === "document") {
+      docRef.current?.click();
+      return;
+    }
+    if (key === "camera") {
+      cameraRef.current?.click();
+      return;
+    }
+    if (key === "gallery") {
+      galleryRef.current?.click();
+      return;
+    }
+    void attachCurrentLocation();
+  }
+
   return (
     <div className={withId ? "flex h-full min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"}>
+      {/* En-tête minimaliste liste (inspiré du template — sans barre AppShell au-dessus) */}
       {!withId && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-3xl border border-slate-200/80 bg-white px-3.5 py-2.5 shadow-2xs sm:px-4">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <BackButton fallbackHref={fallbackHome} />
-            <h1 className="font-display text-lg font-bold text-slate-900">
-              Messages <span className="ml-1 font-sans text-sm font-medium text-slate-500">/ Messagerie</span>
-            </h1>
-          </div>
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+            Messages
+          </h1>
           <Link
             href="/securite"
             title="Conseils de sécurité ProxyJob"
             aria-label="Conseils de sécurité ProxyJob"
-            className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100"
+            className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-700 shadow-2xs hover:bg-slate-50"
           >
-            <ShieldCheck size={17} aria-hidden="true" />
+            <ShieldCheck size={19} aria-hidden="true" />
           </Link>
         </div>
       )}
@@ -481,7 +726,10 @@ function Messenger() {
         }
       >
         {loadError && !withId && (
-          <div role="alert" className="md:col-span-12 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+          <div
+            role="alert"
+            className="md:col-span-12 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
+          >
             <span>{loadError}</span>
             <button
               type="button"
@@ -497,31 +745,44 @@ function Messenger() {
           </div>
         )}
 
-        {/* Colonne gauche : Liste conversations */}
+        {/* Colonne gauche : Recherche + En ligne + Liste conversations */}
         <section
           className={`${
             withId
-              ? "hidden h-full min-h-0 flex-col gap-2.5 overflow-hidden md:col-span-4 md:flex"
-              : "flex flex-col gap-2.5 md:col-span-4"
+              ? "hidden h-full min-h-0 flex-col gap-3 overflow-hidden md:col-span-4 md:flex"
+              : "flex flex-col gap-3.5 md:col-span-5 lg:col-span-4"
           }`}
         >
           {withId && (
-            <div className="flex shrink-0 items-center justify-between gap-2 rounded-3xl border border-slate-200/80 bg-white px-3.5 py-2 shadow-2xs">
-              <div className="flex min-w-0 items-center gap-2">
-                <BackButton fallbackHref={fallbackHome} label="Accueil" />
-                <span className="truncate font-display text-sm font-bold text-slate-900">Messages</span>
-              </div>
+            <div className="flex shrink-0 items-center justify-between gap-2 pt-0.5">
+              <Link
+                href="/messagerie"
+                className="font-display text-xl font-bold tracking-tight text-slate-900 hover:text-client-600"
+              >
+                Messages
+              </Link>
+              <Link
+                href={fallbackHome}
+                className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200/80 hover:bg-slate-50"
+              >
+                Accueil
+              </Link>
             </div>
           )}
+
           {conversations.length > 0 && (
             <div className="relative shrink-0">
-              <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
+              <Search
+                size={16}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+              />
               <input
                 aria-label="Rechercher une conversation"
-                placeholder="Rechercher un échange ou un ID (PJ-…)"
+                placeholder="Rechercher un échange ou un ID…"
                 value={convSearch}
                 onChange={(e) => setConvSearch(e.target.value)}
-                className="min-h-11 w-full rounded-2xl border border-slate-200/80 bg-white pl-9 pr-12 text-base text-slate-900 shadow-2xs outline-none transition-[border-color,box-shadow] duration-200 ease-in-out focus:border-client-500 focus:ring-4 focus:ring-client-100/70 sm:text-sm"
+                className="min-h-11 w-full rounded-full border border-transparent bg-slate-200/70 pl-10 pr-11 text-base text-slate-900 placeholder:text-slate-500 outline-none transition-[background-color,border-color,box-shadow] duration-200 focus:border-client-300 focus:bg-white focus:ring-2 focus:ring-client-100 sm:text-sm"
               />
               {convSearch && (
                 <button
@@ -536,8 +797,39 @@ function Messenger() {
             </div>
           )}
 
+          {/* Bandeau contacts en ligne (identique au template) */}
+          {!loading && onlinePeers.length > 0 && (
+            <div className="shrink-0 rounded-3xl border border-slate-200/70 bg-white p-3.5 shadow-2xs">
+              <p className="mb-2.5 text-xs font-semibold text-slate-800">En ligne</p>
+              <div className="no-scrollbar flex gap-3.5 overflow-x-auto pb-0.5">
+                {onlinePeers.map((c) => {
+                  const firstName = c.otherName.split(" ")[0] || c.otherName;
+                  return (
+                    <Link
+                      key={c.otherId}
+                      href={`/messagerie?with=${encodeURIComponent(c.otherId)}`}
+                      className="group flex w-14 shrink-0 flex-col items-center gap-1.5 text-center"
+                    >
+                      <Avatar
+                        name={c.otherName}
+                        src={c.otherAvatar}
+                        size="md"
+                        presenceUserId={c.otherId}
+                        className="transition-transform group-hover:scale-105"
+                      />
+                      <span className="w-full truncate text-[11px] font-medium text-slate-700 group-hover:text-client-600">
+                        {firstName}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Carte Liste des Messages */}
           {loading ? (
-            <SkeletonList count={3} />
+            <SkeletonList count={4} />
           ) : loadError && conversations.length === 0 ? (
             <Empty
               icon={MessageCircle}
@@ -553,66 +845,79 @@ function Messenger() {
               text="Contactez un jobeur ou un client depuis un profil ou une demande."
             />
           ) : filteredConversations.length === 0 ? (
-            <p className="rounded-2xl bg-white p-4 text-center text-xs font-semibold text-slate-500">
+            <p className="rounded-3xl border border-slate-200/70 bg-white p-5 text-center text-xs font-semibold text-slate-500">
               Aucun échange trouvé pour « {convSearch} ».
             </p>
           ) : (
-            <div className={withId ? "min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5" : "space-y-2"}>
-              {filteredConversations.map((c) => {
-                const active = c.otherId === withId;
-                return (
-                  <Link
-                    key={c.otherId}
-                    href={`/messagerie?with=${encodeURIComponent(c.otherId)}`}
-                    className={`pj-interactive flex items-center gap-3 rounded-3xl border p-3.5 ${
-                      active
-                        ? "border-client-400 bg-white shadow-sm ring-2 ring-client-200/75"
-                        : "border-slate-200/80 bg-white shadow-2xs hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm"
-                    }`}
-                  >
-                    <Avatar name={c.otherName} src={c.otherAvatar} size="md" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                          <p className="truncate text-sm font-semibold text-slate-900">{c.otherName}</p>
-                          <PresenceBadge userId={c.otherId} />
-                          {c.otherProxyjobId && (
-                            <span className="font-sans tabular-nums text-[10px] font-semibold text-slate-500">
-                              {c.otherProxyjobId}
+            <div
+              className={
+                withId
+                  ? "min-h-0 flex-1 overflow-y-auto rounded-3xl border border-slate-200/70 bg-white shadow-2xs"
+                  : "overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-2xs"
+              }
+            >
+              <div className="divide-y divide-slate-100/90">
+                {filteredConversations.map((c) => {
+                  const active = c.otherId === withId;
+                  return (
+                    <Link
+                      key={c.otherId}
+                      href={`/messagerie?with=${encodeURIComponent(c.otherId)}`}
+                      className={`flex items-center gap-3 px-3.5 py-3 transition-colors duration-150 ${
+                        active ? "bg-client-50/80" : "hover:bg-slate-50/90"
+                      }`}
+                    >
+                      <Avatar
+                        name={c.otherName}
+                        src={c.otherAvatar}
+                        size="md"
+                        presenceUserId={c.otherId}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate font-display text-sm font-bold text-slate-900">
+                            {c.otherName}
+                          </p>
+                          <p className="shrink-0 text-[11px] font-medium text-slate-500 tabular-nums">
+                            {formatConvDate(c.lastAt)}
+                          </p>
+                        </div>
+                        <div className="mt-0.5 flex items-center justify-between gap-2">
+                          <p
+                            className={`truncate text-xs ${
+                              c.unread > 0 ? "font-semibold text-slate-900" : "text-slate-500"
+                            }`}
+                          >
+                            {c.lastContent}
+                          </p>
+                          {c.unread > 0 && (
+                            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-client-600 px-1.5 text-[10px] font-semibold text-white tabular-nums">
+                              {c.unread > 99 ? "99+" : c.unread}
                             </span>
                           )}
                         </div>
-                        <p className="shrink-0 text-[11px] font-medium text-slate-500">
-                          {formatConvDate(c.lastAt)}
-                        </p>
                       </div>
-                      <p className={`mt-0.5 truncate text-xs sm:text-sm ${c.unread > 0 ? "font-semibold text-slate-900" : "text-slate-500"}`}>
-                        {c.lastContent}
-                      </p>
-                    </div>
-                    {c.unread > 0 && (
-                      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-client-600 px-1.5 text-[10px] font-semibold text-white">
-                        {c.unread}
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
           )}
         </section>
 
-        {/* Colonne droite : Fil de discussion plein écran (en-tête et saisie fixes) */}
+        {/* Colonne droite : Discussion plein écran fidèle au template */}
         <section
           className={`${
-            withId ? "flex h-full min-h-0 flex-1 flex-col overflow-hidden md:col-span-8" : "hidden md:col-span-8 md:block"
+            withId
+              ? "flex h-full min-h-0 flex-1 flex-col overflow-hidden md:col-span-8"
+              : "hidden md:col-span-7 md:block lg:col-span-8"
           }`}
         >
           {withId ? (
-            <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-white md:rounded-3xl md:border md:border-slate-200/80 md:shadow-[var(--shadow-card)]">
-              {/* Barre fixe interlocuteur (remplace la barre supérieure) */}
-              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
-                <div className="flex min-w-0 items-center gap-2">
+            <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-canvas)] md:rounded-3xl md:border md:border-slate-200/80 md:shadow-[var(--shadow-card)]">
+              {/* ── Barre interlocuteur FIXE en haut ── */}
+              <header className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/75 bg-white px-2.5 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
+                <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
                   <button
                     type="button"
                     aria-label="Retour aux conversations"
@@ -620,71 +925,149 @@ function Messenger() {
                       router.push("/messagerie");
                       void loadConversations();
                     }}
-                    className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50 md:hidden"
+                    className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100/85 text-slate-700 hover:bg-slate-200/75 md:hidden"
                   >
-                    <ArrowLeft size={19} aria-hidden="true" />
+                    <ChevronLeft size={21} aria-hidden="true" />
                   </button>
                   {other ? (
                     <Link
-                      href={
-                        other.isArtisan
-                          ? `/client/artisan?id=${encodeURIComponent(other.id)}`
-                          : `/utilisateur?id=${encodeURIComponent(other.id)}`
-                      }
+                      href={peerProfileHref}
                       title={`Voir le profil de ${other.name}`}
-                      className="pj-interactive group -mx-1 flex min-w-0 items-center gap-2.5 rounded-2xl px-1.5 py-1 hover:bg-slate-100/80"
+                      className="group flex min-w-0 items-center gap-2.5 rounded-2xl px-1 py-0.5 transition-colors hover:bg-slate-100/70"
                     >
-                      <Avatar name={other.name} src={other.avatar} size="sm" />
+                      <Avatar
+                        name={other.name}
+                        src={other.avatar}
+                        size="sm"
+                        presenceUserId={other.id}
+                      />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1">
-                          <h1 className="truncate font-display text-sm font-bold text-slate-900 group-hover:text-client-600 sm:text-base">
-                            {other.name}
-                          </h1>
-                          <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:text-client-600" />
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                          <PresenceBadge userId={other.id} showLastSeen />
-                          {other.proxyjob_id && (
-                            <ProxyJobIdBadge proxyjobId={other.proxyjob_id} variant="inline" />
-                          )}
-                        </div>
+                        <h1 className="truncate font-display text-sm font-bold text-slate-900 group-hover:text-client-600 sm:text-base">
+                          {other.name}
+                        </h1>
+                        {peerSubtitle && (
+                          <p
+                            className={`truncate text-[11px] font-medium ${
+                              peerPresence.online ? "text-emerald-600" : "text-slate-500"
+                            }`}
+                          >
+                            {peerSubtitle}
+                          </p>
+                        )}
                       </div>
                     </Link>
                   ) : (
-                    <h1 className="font-display text-base font-bold text-slate-900">Discussion</h1>
+                    <h1 className="truncate font-display text-sm font-bold text-slate-900">
+                      Discussion
+                    </h1>
                   )}
                 </div>
 
+                {/* Boutons circulaires à droite (fidèles au template) */}
                 <div className="flex shrink-0 items-center gap-1.5">
                   {activeMission && (
                     <button
                       type="button"
-                      onClick={() => setMissionPanelOpen((v) => !v)}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setMissionPanelOpen((v) => !v);
+                      }}
+                      aria-expanded={missionPanelOpen}
                       aria-label="Afficher ou masquer le suivi de prestation"
-                      className="pj-interactive inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      title="Suivi de prestation"
+                      className={`pj-interactive relative flex h-11 w-11 items-center justify-center rounded-full border transition-colors ${
+                        missionPanelOpen
+                          ? "border-client-200 bg-client-50 text-client-700"
+                          : "border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
                     >
-                      <Briefcase size={13} className="text-client-600" aria-hidden="true" />
-                      <span className="hidden sm:inline">Suivi prestation</span>
-                      <ChevronDown
-                        size={14}
-                        aria-hidden="true"
-                        className={`transition-transform duration-200 ${missionPanelOpen ? "rotate-180" : ""}`}
-                      />
+                      <Briefcase size={18} aria-hidden="true" />
+                      {activeMission.status === "pending_validation" && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-2 top-2 h-2 w-2 rounded-full bg-artisan-500 ring-2 ring-white"
+                        />
+                      )}
                     </button>
                   )}
-                  <Link
-                    href="/securite"
-                    title="Conseils de sécurité ProxyJob"
-                    aria-label="Conseils de sécurité ProxyJob"
-                    className="pj-interactive flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                  >
-                    <ShieldCheck size={17} aria-hidden="true" />
-                  </Link>
+
+                  <div className="relative">
+                    <button
+                      type="button"
+                      aria-label="Plus d'options"
+                      aria-expanded={moreMenuOpen}
+                      onClick={() => setMoreMenuOpen((v) => !v)}
+                      className="pj-interactive flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50"
+                    >
+                      <MoreHorizontal size={19} aria-hidden="true" />
+                    </button>
+
+                    {moreMenuOpen && (
+                      <>
+                        <div
+                          aria-hidden="true"
+                          onClick={() => setMoreMenuOpen(false)}
+                          className="fixed inset-0 z-30"
+                        />
+                        <div
+                          role="menu"
+                          className="animate-pj-pop absolute right-0 top-12 z-40 w-60 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl"
+                        >
+                          {other && (
+                            <Link
+                              role="menuitem"
+                              href={peerProfileHref}
+                              onClick={() => setMoreMenuOpen(false)}
+                              className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              <UserRound size={15} className="text-client-600" aria-hidden="true" />
+                              Voir le profil
+                            </Link>
+                          )}
+                          {other?.proxyjob_id && (
+                            <div className="px-2 py-1.5">
+                              <ProxyJobIdBadge
+                                proxyjobId={other.proxyjob_id}
+                                variant="compact"
+                                className="w-full justify-between"
+                              />
+                            </div>
+                          )}
+                          {activeMission && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setMissionPanelOpen((v) => !v);
+                                setMoreMenuOpen(false);
+                              }}
+                              className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              <Briefcase size={15} className="text-client-600" aria-hidden="true" />
+                              {missionPanelOpen ? "Masquer le suivi" : "Afficher le suivi"}
+                            </button>
+                          )}
+                          <Link
+                            role="menuitem"
+                            href="/securite"
+                            onClick={() => setMoreMenuOpen(false)}
+                            className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50/70"
+                          >
+                            <ShieldCheck size={15} aria-hidden="true" />
+                            Conseils de sécurité
+                          </Link>
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
+              </header>
 
               {loadError && (
-                <div role="alert" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700">
+                <div
+                  role="alert"
+                  className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700"
+                >
                   <span>{loadError}</span>
                   <button
                     type="button"
@@ -703,7 +1086,7 @@ function Messenger() {
 
               {/* Bandeau Suivi Cycle de vie de prestation intégré à la discussion */}
               {activeMission && missionPanelOpen && (
-                <div className="animate-pj-slide max-h-[38dvh] shrink-0 overflow-y-auto border-b border-slate-100 bg-white/95 p-3 sm:p-4">
+                <div className="animate-pj-slide max-h-[36dvh] shrink-0 overflow-y-auto border-b border-slate-200/70 bg-white p-3 sm:p-4">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-client-50 text-client-600">
@@ -721,7 +1104,7 @@ function Messenger() {
                       </div>
                     </div>
                     {missions.length > 1 && (
-                        <select
+                      <select
                         aria-label="Choisir la prestation liée"
                         value={activeMission.id}
                         onChange={(e) => setSelectedMissionId(e.target.value)}
@@ -750,16 +1133,19 @@ function Messenger() {
               )}
 
               {missionsError && (
-                <div role="status" className="border-b border-amber-200 bg-amber-50/90 px-4 py-2 text-xs font-semibold text-amber-800">
+                <div
+                  role="status"
+                  className="shrink-0 border-b border-amber-200 bg-amber-50/90 px-4 py-2 text-xs font-semibold text-amber-800"
+                >
                   {missionsError}
                 </div>
               )}
 
-              {/* Zone des messages (seule zone scrollable) */}
+              {/* ── Zone des messages (seule zone scrollable) ── */}
               <div
                 ref={listRef}
                 onScroll={handleThreadScroll}
-                className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-[var(--surface-canvas)]/70 px-3.5 py-4 sm:px-5"
+                className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3.5 py-4 sm:px-5"
               >
                 {loadingThread && thread.length === 0 ? (
                   <SkeletonList count={4} />
@@ -768,41 +1154,61 @@ function Messenger() {
                     <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-700">
                       <AlertTriangle size={22} aria-hidden="true" />
                     </span>
-                    <p className="text-sm font-semibold text-slate-700">Discussion momentanément indisponible</p>
-                    <p className="max-w-xs text-xs text-slate-500">Appuyez sur Réessayer ci-dessus pour recharger les messages.</p>
+                    <p className="text-sm font-semibold text-slate-700">
+                      Discussion momentanément indisponible
+                    </p>
+                    <p className="max-w-xs text-xs text-slate-500">
+                      Appuyez sur Réessayer ci-dessus pour recharger les messages.
+                    </p>
                   </div>
                 ) : thread.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-client-50 text-client-600">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-client-600 shadow-xs">
                       <MessageCircle size={22} aria-hidden="true" />
                     </span>
                     <p className="text-sm font-semibold text-slate-700">
                       Démarrez la discussion avec {other?.name ?? "cet utilisateur"}
                     </p>
                     <p className="max-w-xs text-xs text-slate-500">
-                      Conservez vos échanges et photos ici pour sécuriser chaque étape de la prestation.
+                      Partagez vos messages, photos, documents et localisation en toute sécurité.
                     </p>
                   </div>
                 ) : null}
 
                 {thread.map((m, idx) => {
                   const prev = idx > 0 ? thread[idx - 1] : null;
+                  const next = idx < thread.length - 1 ? thread[idx + 1] : null;
                   const dayLabel = formatDayLabel(m.createdAt);
                   const prevDay = prev ? formatDayLabel(prev.createdAt) : null;
+                  const nextDay = next ? formatDayLabel(next.createdAt) : null;
                   const showDay = dayLabel !== prevDay;
                   const mine = m.senderId === me.user.id;
-                  const isGrouped =
+                  const isGroupedTop =
                     !showDay &&
                     prev &&
                     prev.kind !== "lifecycle" &&
                     m.kind !== "lifecycle" &&
                     prev.senderId === m.senderId;
+                  const isGroupEnd =
+                    !next ||
+                    nextDay !== dayLabel ||
+                    next.kind === "lifecycle" ||
+                    next.senderId !== m.senderId;
+
+                  const safeImg = safeImageSrc(m.imageUrl);
+                  const mapsUrl =
+                    m.location && Number.isFinite(m.location.lat) && Number.isFinite(m.location.lng)
+                      ? safeMapsUrl(m.location.lat, m.location.lng)
+                      : "";
+                  const safeDocUrl = m.document
+                    ? safeDocumentDataUrl(m.document.dataUrl, m.document.mimeType)
+                    : "";
 
                   return (
                     <div key={m.id}>
                       {showDay && (
                         <div className="my-3 flex justify-center">
-                          <span className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-slate-500 shadow-2xs ring-1 ring-slate-200/70">
+                          <span className="rounded-full bg-slate-200/80 px-3 py-1 text-[11px] font-medium text-slate-600">
                             {dayLabel}
                           </span>
                         </div>
@@ -812,55 +1218,136 @@ function Messenger() {
                         renderLifecycleCard(m)
                       ) : (
                         <div
-                          className={`animate-pj-fade flex ${mine ? "justify-end" : "justify-start"} ${
-                            isGrouped ? "mt-0.5" : "mt-2"
-                          }`}
+                          className={`animate-pj-fade flex flex-col ${
+                            mine ? "items-end" : "items-start"
+                          } ${isGroupedTop ? "mt-1" : "mt-2.5"}`}
                         >
                           <div
-                            className={`max-w-[84%] rounded-2xl px-3.5 py-2.5 text-sm shadow-2xs sm:max-w-[75%] ${
-                              mine
-                                ? "rounded-br-sm bg-client-600 text-white"
-                                : "rounded-bl-sm border border-slate-200/70 bg-white text-slate-800"
+                            className={`max-w-[82%] overflow-hidden text-sm sm:max-w-[72%] ${
+                              safeImg && !m.content && !mapsUrl && !m.document
+                                ? "rounded-2xl bg-transparent"
+                                : mine
+                                  ? `bg-client-600 text-white shadow-2xs ${
+                                      isGroupEnd ? "rounded-2xl rounded-br-md" : "rounded-2xl"
+                                    }`
+                                  : `bg-white text-slate-900 shadow-2xs ${
+                                      isGroupEnd ? "rounded-2xl rounded-bl-md" : "rounded-2xl"
+                                    }`
                             }`}
                           >
-                            {safeImageSrc(m.imageUrl) && (
+                            {safeImg && (
                               <button
                                 type="button"
                                 aria-label="Agrandir la photo"
-                                onClick={() => setPreview({ src: safeImageSrc(m.imageUrl), alt: "Photo de la conversation" })}
-                                className="mb-1.5 block aspect-video w-60 max-w-full overflow-hidden rounded-xl bg-black/10"
+                                onClick={() =>
+                                  setPreview({ src: safeImg, alt: "Photo de la conversation" })
+                                }
+                                className="block w-60 max-w-full overflow-hidden rounded-2xl bg-black/5"
                               >
                                 <img
-                                  src={safeImageSrc(m.imageUrl)}
+                                  src={safeImg}
                                   alt="Photo envoyée"
                                   loading="lazy"
-                                  className="h-full w-full object-cover transition-transform active:scale-[0.98]"
+                                  className="aspect-[4/3] w-full object-cover transition-transform active:scale-[0.98]"
                                 />
                               </button>
                             )}
-                            {m.content && (
-                              <p className="whitespace-pre-wrap break-words leading-relaxed">{m.content}</p>
+
+                            {m.location && mapsUrl && (
+                              <a
+                                href={mapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={`flex items-center gap-3 px-3.5 py-3 transition-opacity hover:opacity-90 ${
+                                  mine ? "text-white" : "text-slate-900"
+                                }`}
+                              >
+                                <span
+                                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                                    mine
+                                      ? "bg-white/20 text-white"
+                                      : "bg-client-50 text-client-600"
+                                  }`}
+                                >
+                                  <MapPin size={19} aria-hidden="true" />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-xs font-semibold">
+                                    {m.location.label || "Position partagée"}
+                                  </span>
+                                  <span
+                                    className={`block truncate text-[11px] tabular-nums ${
+                                      mine ? "text-client-100" : "text-slate-500"
+                                    }`}
+                                  >
+                                    {m.location.lat.toFixed(4)}, {m.location.lng.toFixed(4)} · Ouvrir
+                                    dans Maps
+                                  </span>
+                                </span>
+                                <ExternalLink size={14} className="shrink-0 opacity-80" aria-hidden="true" />
+                              </a>
                             )}
+
+                            {m.document && safeDocUrl && (
+                              <a
+                                href={safeDocUrl}
+                                download={m.document.name}
+                                className={`flex items-center gap-3 px-3.5 py-3 transition-opacity hover:opacity-90 ${
+                                  mine ? "text-white" : "text-slate-900"
+                                }`}
+                              >
+                                <span
+                                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                                    mine
+                                      ? "bg-white/20 text-white"
+                                      : "bg-slate-100 text-client-600"
+                                  }`}
+                                >
+                                  <FileText size={19} aria-hidden="true" />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-xs font-semibold">
+                                    {m.document.name}
+                                  </span>
+                                  <span
+                                    className={`block text-[11px] tabular-nums ${
+                                      mine ? "text-client-100" : "text-slate-500"
+                                    }`}
+                                  >
+                                    {formatFileSize(m.document.size)} · Télécharger
+                                  </span>
+                                </span>
+                                <Download size={15} className="shrink-0 opacity-80" aria-hidden="true" />
+                              </a>
+                            )}
+
+                            {m.content && (
+                              <p className="whitespace-pre-wrap break-words px-3.5 py-2.5 leading-relaxed">
+                                {m.content}
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Horodatage et coches bleues HORS bulle (identique au template) */}
+                          {isGroupEnd && (
                             <div
-                              className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-                                mine ? "text-client-100" : "text-slate-500"
+                              className={`mt-1 flex items-center gap-1 px-1 text-[11px] font-medium text-slate-500 tabular-nums ${
+                                mine ? "justify-end" : "justify-start"
                               }`}
                             >
-                              <span>
-                                {new Date(m.createdAt).toLocaleTimeString("fr-FR", {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
-                              </span>
-                              {mine && (
-                                m.read ? (
-                                  <CheckCheck size={13} aria-label="Lu" className="text-artisan-300" />
+                              <span>{formatMsgTime(m.createdAt)}</span>
+                              {mine &&
+                                (m.read ? (
+                                  <CheckCheck
+                                    size={14}
+                                    aria-label="Lu"
+                                    className="text-client-600"
+                                  />
                                 ) : (
-                                  <Check size={12} aria-label="Envoyé" />
-                                )
-                              )}
+                                  <Check size={13} aria-label="Envoyé" className="text-slate-400" />
+                                ))}
                             </div>
-                          </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -874,22 +1361,63 @@ function Messenger() {
                   type="button"
                   aria-label="Descendre aux derniers messages"
                   onClick={() => bottomRef.current?.scrollIntoView({ behavior: "smooth" })}
-                  className="pj-btn animate-pj-fade absolute bottom-24 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/80 bg-white text-client-600 shadow-md sm:bottom-28"
+                  className="pj-btn animate-pj-fade absolute bottom-24 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/80 bg-white text-client-600 shadow-md"
                 >
                   <ArrowDown size={17} aria-hidden="true" />
                 </button>
               )}
 
+              {/* Panneau Pièces jointes (bottom sheet identique au template) */}
+              {attachSheetOpen && (
+                <div className="absolute inset-0 z-30 flex flex-col justify-end">
+                  <div
+                    aria-hidden="true"
+                    onClick={() => setAttachSheetOpen(false)}
+                    className="flex-1 bg-slate-950/35 backdrop-blur-[1px]"
+                  />
+                  <div
+                    role="dialog"
+                    aria-label="Joindre un élément"
+                    className="animate-pj-slide rounded-t-3xl bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl"
+                  >
+                    <div aria-hidden="true" className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-200" />
+                    <div className="grid grid-cols-4 gap-3">
+                      {attachmentActions.map((act) => {
+                        const Icon = act.icon;
+                        return (
+                          <button
+                            key={act.key}
+                            type="button"
+                            onClick={() => handleAttachmentAction(act.key)}
+                            disabled={uploading || locating || sending}
+                            className="group flex flex-col items-center gap-2 rounded-2xl py-2 transition-transform active:scale-95 disabled:opacity-50"
+                          >
+                            <span
+                              className={`flex h-13 w-13 items-center justify-center rounded-full transition-colors ${act.toneCls}`}
+                            >
+                              <Icon size={22} aria-hidden="true" />
+                            </span>
+                            <span className="text-[11px] font-semibold text-slate-700">
+                              {act.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Réponses rapides contextuelles */}
-              {!pendingImage && (
-                <div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-slate-100 bg-white px-3.5 py-2">
+              {!hasPendingAttachment && !attachSheetOpen && (
+                <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto bg-white/95 px-3.5 pt-2 pb-1">
                   {quickReplies.map((qr) => (
                     <button
                       key={qr}
                       type="button"
-                      onClick={() => send(qr)}
+                      onClick={() => void send(qr)}
                       disabled={sending}
-                      className="pj-interactive shrink-0 rounded-full border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:-translate-y-0.5 hover:border-client-300 hover:bg-client-50 hover:text-client-700"
+                      className="pj-interactive shrink-0 rounded-full border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-client-300 hover:bg-client-50 hover:text-client-700"
                     >
                       {qr}
                     </button>
@@ -898,15 +1426,36 @@ function Messenger() {
               )}
 
               {msgError && (
-                <p role="alert" className="mx-3.5 mt-2 shrink-0 rounded-2xl bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700">
+                <p
+                  role="alert"
+                  className="mx-3.5 mt-1.5 shrink-0 rounded-2xl bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700"
+                >
                   {msgError}
                 </p>
               )}
 
+              {locating && (
+                <div
+                  role="status"
+                  className="mx-3.5 mt-1.5 flex shrink-0 items-center gap-2 rounded-2xl bg-client-50 px-3.5 py-2 text-xs font-semibold text-client-700"
+                >
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  Récupération de votre position…
+                </div>
+              )}
+
               {pendingImage && (
-                <div className="mx-3.5 mt-2 flex shrink-0 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2">
-                  <img src={pendingImage} alt="Photo à envoyer" width={48} height={48} className="h-12 w-12 rounded-xl object-cover" />
-                  <p className="flex-1 text-xs font-semibold text-slate-600">Photo prête à être envoyée</p>
+                <div className="mx-3.5 mt-1.5 flex shrink-0 items-center gap-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-2">
+                  <img
+                    src={pendingImage}
+                    alt="Photo prête à envoyer"
+                    width={48}
+                    height={48}
+                    className="h-12 w-12 rounded-xl object-cover"
+                  />
+                  <p className="flex-1 text-xs font-semibold text-slate-700">
+                    Photo prête à être envoyée
+                  </p>
                   <button
                     type="button"
                     aria-label="Retirer la photo"
@@ -918,24 +1467,109 @@ function Messenger() {
                 </div>
               )}
 
-              {/* Barre de saisie fixe en bas */}
-              <div className="flex shrink-0 items-end gap-2 border-t border-slate-100 bg-white px-3.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
-                <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={attachImage} />
+              {pendingDoc && (
+                <div className="mx-3.5 mt-1.5 flex shrink-0 items-center gap-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-client-50 text-client-600">
+                    <FileText size={18} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-slate-800">
+                      {pendingDoc.name}
+                    </p>
+                    <p className="text-[11px] text-slate-500 tabular-nums">
+                      {formatFileSize(pendingDoc.size)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Retirer le document"
+                    onClick={() => setPendingDoc(null)}
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-200"
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              {pendingLocation && (
+                <div className="mx-3.5 mt-1.5 flex shrink-0 items-center gap-2.5 rounded-2xl border border-client-200 bg-client-50/70 p-2.5">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-client-600 text-white">
+                    <MapPin size={18} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-slate-900">
+                      {pendingLocation.label || "Position actuelle"}
+                    </p>
+                    <p className="text-[11px] text-slate-600 tabular-nums">
+                      {pendingLocation.lat.toFixed(4)}, {pendingLocation.lng.toFixed(4)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Retirer la localisation"
+                    onClick={() => setPendingLocation(null)}
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-client-100"
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              {/* ── Barre de saisie FIXE en bas (fidèle au template : + | pilule | envoyer) ── */}
+              <div className="flex shrink-0 items-end gap-2 bg-white px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-4">
+                {/* Inputs cachés pour Photos, Caméra, Document */}
+                <input
+                  ref={galleryRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  className="hidden"
+                  onChange={attachImage}
+                />
+                <input
+                  ref={cameraRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={attachImage}
+                />
+                <input
+                  ref={docRef}
+                  type="file"
+                  accept={ALLOWED_DOCUMENT_ACCEPT}
+                  className="hidden"
+                  onChange={attachDocument}
+                />
+
                 <button
                   type="button"
-                  onClick={() => fileRef.current?.click()}
-                  disabled={uploading || sending}
-                  className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-slate-50 text-slate-600 hover:bg-slate-100 disabled:opacity-60"
-                  aria-label="Joindre une photo"
+                  onClick={() => setAttachSheetOpen((v) => !v)}
+                  disabled={uploading || locating || sending}
+                  aria-expanded={attachSheetOpen}
+                  aria-label="Ajouter une pièce jointe (document, caméra, photo, localisation)"
+                  className={`pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-60 ${
+                    attachSheetOpen
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200/80"
+                  }`}
                 >
-                  {uploading ? <Loader2 size={17} aria-hidden="true" className="animate-spin" /> : <ImageIcon size={17} aria-hidden="true" />}
+                  {uploading || locating ? (
+                    <Loader2 size={18} aria-hidden="true" className="animate-spin" />
+                  ) : (
+                    <Plus
+                      size={20}
+                      aria-hidden="true"
+                      className={`transition-transform duration-200 ${attachSheetOpen ? "rotate-45" : ""}`}
+                    />
+                  )}
                 </button>
+
                 <textarea
                   rows={1}
                   maxLength={2000}
                   aria-label="Message à envoyer"
-                  className="max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-slate-200/80 bg-slate-50/75 px-4 py-2.5 text-base text-slate-900 outline-none transition-[border-color,background-color,box-shadow] duration-200 ease-in-out focus:border-client-500 focus:bg-white focus:ring-4 focus:ring-client-100/70 sm:text-sm"
-                  placeholder="Écrivez votre message… (Entrée pour envoyer)"
+                  className="max-h-28 min-h-11 flex-1 resize-none rounded-full border border-transparent bg-slate-100 px-4 py-2.5 text-base text-slate-900 placeholder:text-slate-500 outline-none transition-[background-color,border-color,box-shadow] duration-200 focus:border-client-300 focus:bg-white focus:ring-2 focus:ring-client-100 sm:text-sm"
+                  placeholder="Écrire un message…"
                   value={text}
                   onChange={(e) => {
                     setText(e.target.value);
@@ -944,30 +1578,38 @@ function Messenger() {
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
-                      send();
+                      void send();
                     }
                   }}
                 />
+
                 <button
                   type="button"
                   aria-label="Envoyer le message"
-                  onClick={() => send()}
-                  disabled={sending || (!text.trim() && !pendingImage)}
-                  className="pj-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-client-600 text-white shadow-sm hover:bg-client-700 disabled:opacity-50"
+                  onClick={() => void send()}
+                  disabled={!canSend}
+                  className="pj-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-client-600 text-white shadow-sm hover:bg-client-700 disabled:opacity-45"
                 >
-                  {sending ? <Loader2 size={17} aria-hidden="true" className="animate-spin" /> : <Send size={17} aria-hidden="true" />}
+                  {sending ? (
+                    <Loader2 size={18} aria-hidden="true" className="animate-spin" />
+                  ) : (
+                    <Send size={17} aria-hidden="true" />
+                  )}
                 </button>
               </div>
             </div>
           ) : conversations.length > 0 ? (
-            <div className="soft-card hidden h-[calc(100dvh-10rem)] items-center justify-center p-8 text-center md:flex lg:h-[calc(100dvh-8rem)]">
+            <div className="soft-card hidden h-[calc(100dvh-8rem)] items-center justify-center p-8 text-center md:flex">
               <div className="max-w-xs space-y-2.5">
                 <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-client-50 text-client-600">
                   <MessageCircle size={26} aria-hidden="true" />
                 </span>
-                <p className="font-semibold text-slate-800">Sélectionnez une conversation</p>
+                <p className="font-display font-bold text-slate-900">
+                  Sélectionnez une conversation
+                </p>
                 <p className="text-sm text-slate-500">
-                  Choisissez un échange à gauche pour discuter en temps réel et suivre le cycle de validation des prestations.
+                  Choisissez un échange à gauche pour discuter en temps réel, partager des photos,
+                  documents ou votre position.
                 </p>
               </div>
             </div>
@@ -976,7 +1618,10 @@ function Messenger() {
       </div>
 
       {preview && (
-        <Lightbox images={[{ src: preview.src, alt: preview.alt }]} onClose={() => setPreview(null)} />
+        <Lightbox
+          images={[{ src: preview.src, alt: preview.alt }]}
+          onClose={() => setPreview(null)}
+        />
       )}
     </div>
   );

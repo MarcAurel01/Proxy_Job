@@ -7,7 +7,7 @@ import { BackButton } from "@/components/BackButton";
 import { Avatar, CategoryIcon, Empty, StarRatingInput, Stars } from "@/components/ui";
 import { Lightbox } from "@/components/Lightbox";
 import { PortfolioViewerModal } from "@/components/PortfolioViewerModal";
-import { PresenceBadge } from "@/components/PresenceBadge";
+import { formatLastSeen, useUserPresence } from "@/components/PresenceBadge";
 import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
 import { api } from "@/lib/api-client";
 import { getStoredLocation } from "@/lib/location";
@@ -79,6 +79,7 @@ export function ArtisanProfileSkeleton() {
 
 export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
   const { me, refresh } = useSession();
+  const artisanPresence = useUserPresence(id);
   const [data, setData] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -309,18 +310,22 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                   onClick={() => setAvatarView(true)}
                   className="shrink-0 rounded-full ring-4 ring-white/20 transition-transform hover:scale-[1.03] active:scale-95"
                 >
-                  <Avatar name={a.name} src={a.avatar} size="xl" />
+                  <Avatar name={a.name} src={a.avatar} size="xl" presenceUserId={a.id} />
                 </button>
               ) : (
                 <div className="shrink-0 rounded-full ring-4 ring-white/20">
-                  <Avatar name={a.name} size="xl" />
+                  <Avatar name={a.name} size="xl" presenceUserId={a.id} />
                 </div>
               )}
               <div className="min-w-0 flex-1">
                 <h1 className="max-w-full truncate font-display text-xl font-bold">{a.name}</h1>
-                <div className="mt-1">
-                  <PresenceBadge userId={a.id} showLastSeen inverted />
-                </div>
+                <p className="mt-0.5 text-xs font-medium text-client-100/90">
+                  {artisanPresence.online
+                    ? "En ligne"
+                    : artisanPresence.lastSeen
+                      ? `Vu ${formatLastSeen(artisanPresence.lastSeen)}`
+                      : "Hors ligne"}
+                </p>
                 <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-client-100">
                   <span className="inline-flex items-center gap-1 font-semibold text-white">
                     <CategoryIcon category={a.activity} size={14} /> {a.activity}

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import AppShell, { useSession } from "@/components/AppShell";
 import { BackButton } from "@/components/BackButton";
-import { PresenceBadge } from "@/components/PresenceBadge";
+import { formatLastSeen, useUserPresence } from "@/components/PresenceBadge";
 import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
 import { Avatar, Empty } from "@/components/ui";
 import { Lightbox } from "@/components/Lightbox";
@@ -79,6 +79,7 @@ function PublicProfileContent() {
   const [reportBusy, setReportBusy] = useState(false);
   const [reportMsg, setReportMsg] = useState("");
   const [reportError, setReportError] = useState("");
+  const userPresence = useUserPresence(id);
   const reportTitleId = useId();
   const reportModalRef = useRef<HTMLDivElement>(null);
   const reqIdRef = useRef(0);
@@ -213,11 +214,11 @@ function PublicProfileContent() {
                     aria-label={`Agrandir la photo de ${user.name}`}
                     className="shrink-0 rounded-full ring-4 ring-white/25 transition-transform hover:scale-[1.03] active:scale-95"
                   >
-                    <Avatar name={user.name} src={safeAvatar} size="xl" />
+                    <Avatar name={user.name} src={safeAvatar} size="xl" presenceUserId={user.id} />
                   </button>
                 ) : (
                   <div className="shrink-0 rounded-full ring-4 ring-white/25">
-                    <Avatar name={user.name} size="xl" />
+                    <Avatar name={user.name} size="xl" presenceUserId={user.id} />
                   </div>
                 )}
               </div>
@@ -228,7 +229,13 @@ function PublicProfileContent() {
                     <UserRound size={12} aria-hidden="true" />
                     Client ProxyJob
                   </span>
-                  <PresenceBadge userId={user.id} showLastSeen inverted />
+                  <span className="text-xs font-medium text-client-100/90">
+                    {userPresence.online
+                      ? "En ligne"
+                      : userPresence.lastSeen
+                        ? `Vu ${formatLastSeen(userPresence.lastSeen)}`
+                        : "Hors ligne"}
+                  </span>
                 </div>
 
                 <h1 className="truncate font-display text-2xl font-bold tracking-tight sm:text-3xl">

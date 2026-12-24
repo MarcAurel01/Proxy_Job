@@ -41,7 +41,7 @@ import {
   reverseGeocodeCoords,
   roundPublicCoord,
 } from "./geo";
-import { sanitizeText, validateImageUrl } from "./validation";
+import { sanitizeText, validateDocumentAttachment, validateImageUrl } from "./validation";
 import { matchesCategoryFilter, matchesSearchQuery } from "./search";
 import {
   isProxyjobIdSearchQuery,
@@ -1623,6 +1623,8 @@ type RawMessage = {
   receiverAvatar?: string;
   content: string;
   imageUrl?: string;
+  location?: { lat: number; lng: number; label?: string } | null;
+  document?: { name: string; mimeType: string; size: number; dataUrl: string } | null;
   kind?: ChatMessageKind;
   offerId?: string | null;
   offerTitle?: string | null;
@@ -1706,7 +1708,15 @@ async function getMessages(searchParams: URLSearchParams) {
         otherId,
         otherName: fallbackName,
         otherAvatar: fallbackAvatar,
-        lastContent: m.content || (m.imageUrl ? "Photo jointe" : ""),
+        lastContent:
+          m.content ||
+          (m.kind === "location" || m.location
+            ? `Position partagée${m.location?.label ? ` · ${m.location.label}` : ""}`
+            : m.kind === "document" || m.document
+              ? `Document : ${m.document?.name || "fichier"}`
+              : m.imageUrl
+                ? "Photo jointe"
+                : ""),
         lastAt: m.createdAt,
         unread: (existing?.unread ?? 0) + (m.receiverId === uid && !m.read ? 1 : 0),
       });
@@ -1734,9 +1744,35 @@ async function sendMessage(body: JsonBody) {
   const content = sanitizeText(body.content, 2000);
   const imgCheck = validateImageUrl(body.imageUrl);
   if (!imgCheck.ok) throw new Error(imgCheck.error);
-  if (!to || to === uid || (!content && !imgCheck.value)) {
+
+  let locationPayload: { lat: number; lng: number; label?: string } | null = null;
+  if (body.location && typeof body.location === "object") {
+    const rawLoc = body.location as Record<string, unknown>;
+    const lat = Number(rawLoc.lat);
+    const lng = Number(rawLoc.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !isValidGeoPoint(lat, lng)) {
+      throw new Error("Coordonnées de localisation invalides.");
+    }
+    const label = typeof rawLoc.label === "string" ? sanitizeText(rawLoc.label, 200) : "";
+    locationPayload = label ? { lat, lng, label } : { lat, lng };
+  }
+
+  let documentPayload: { name: string; mimeType: string; size: number; dataUrl: string } | null = null;
+  if (body.document !== undefined && body.document !== null) {
+    const docCheck = validateDocumentAttachment(body.document);
+    if (!docCheck.ok) throw new Error(docCheck.error);
+    documentPayload = docCheck.value;
+  }
+
+  if (!to || to === uid || (!content && !imgCheck.value && !locationPayload && !documentPayload)) {
     throw new Error("Message invalide");
   }
+
+  const kind: ChatMessageKind = locationPayload
+    ? "location"
+    : documentPayload
+      ? "document"
+      : "text";
 
   const peerMap = await fetchPublicPeersMap([to]);
   const peer = peerMap.get(to);
@@ -1752,6 +1788,9 @@ async function sendMessage(body: JsonBody) {
     receiverAvatar,
     content,
     imageUrl: imgCheck.value,
+    kind,
+    ...(locationPayload ? { location: locationPayload } : {}),
+    ...(documentPayload ? { document: documentPayload } : {}),
     read: false,
     createdAt: new Date().toISOString(),
   };

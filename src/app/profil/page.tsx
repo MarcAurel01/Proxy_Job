@@ -108,10 +108,10 @@ function ProfilView() {
                 onClick={() => setAvatarView(true)}
                 className="shrink-0 transition-transform active:scale-95"
               >
-                <Avatar name={me.user.name} src={me.user.avatar} size="xl" />
+                <Avatar name={me.user.name} src={me.user.avatar} size="xl" presenceUserId={me.user.id} />
               </button>
             ) : (
-              <Avatar name={me.user.name} size="xl" />
+              <Avatar name={me.user.name} size="xl" presenceUserId={me.user.id} />
             )}
             <div className="min-w-0 flex-1">
               <p className="truncate font-display text-lg font-bold sm:text-xl">{me.user.name}</p>

@@ -76,7 +76,7 @@ export function ArtisanCard({
   return (
     <div className="soft-card-hover relative p-4 sm:p-5">
       <div className="flex items-start gap-3.5">
-        <Avatar name={artisan.name} src={artisan.avatar} size="lg" />
+        <Avatar name={artisan.name} src={artisan.avatar} size="lg" presenceUserId={artisan.id} />
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -87,7 +87,6 @@ export function ArtisanCard({
                 >
                   {artisan.name}
                 </Link>
-                <PresenceBadge userId={artisan.id} />
               </div>
               <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
                 <span className="inline-flex items-center gap-1 rounded-lg bg-client-50 px-2 py-0.5 text-xs font-semibold text-client-600">
@@ -418,13 +417,12 @@ export function OfferCard({
                       className="flex min-w-0 items-center gap-2.5 rounded-xl transition hover:opacity-85"
                       title={`Voir le profil de ${p.artisanName}`}
                     >
-                      <Avatar name={p.artisanName} size="sm" tone="artisan" />
+                      <Avatar name={p.artisanName} size="sm" tone="artisan" presenceUserId={p.artisanId} />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <p className="truncate text-sm font-semibold text-slate-900 underline decoration-slate-300 underline-offset-2">
                             {p.artisanName}
                           </p>
-                          <PresenceBadge userId={p.artisanId} />
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                           <p className="text-xs text-slate-500">{p.activity}</p>

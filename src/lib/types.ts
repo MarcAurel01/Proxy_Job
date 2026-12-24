@@ -126,7 +126,20 @@ export type OfferItem = {
   createdAt: string;
 };
 
-export type ChatMessageKind = "text" | "lifecycle";
+export type ChatMessageKind = "text" | "lifecycle" | "location" | "document";
+
+export type ChatLocationAttachment = {
+  lat: number;
+  lng: number;
+  label?: string;
+};
+
+export type ChatDocumentAttachment = {
+  name: string;
+  mimeType: string;
+  size: number;
+  dataUrl: string;
+};
 
 export type ChatMessage = {
   id: string;
@@ -134,6 +147,8 @@ export type ChatMessage = {
   receiverId: string;
   content: string;
   imageUrl: string | null;
+  location?: ChatLocationAttachment | null;
+  document?: ChatDocumentAttachment | null;
   read?: boolean;
   kind?: ChatMessageKind;
   offerId?: string | null;

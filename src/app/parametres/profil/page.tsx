@@ -182,10 +182,10 @@ function ParametresProfilView() {
               onClick={() => setAvatarView(true)}
               className="shrink-0 transition-transform active:scale-95"
             >
-              <Avatar name={form.name || me.user.name} src={form.avatar} size="xl" />
+              <Avatar name={form.name || me.user.name} src={form.avatar} size="xl" presenceUserId={me.user.id} />
             </button>
           ) : (
-            <Avatar name={form.name || me.user.name} size="xl" />
+            <Avatar name={form.name || me.user.name} size="xl" presenceUserId={me.user.id} />
           )}
           <div className="min-w-0 flex-1 space-y-2">
             <h2 className="font-display text-sm font-bold text-slate-900">Photo de profil</h2>

@@ -44,6 +44,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Home,
   ImageIcon,
   Loader2,
   MapPin,
@@ -66,6 +67,45 @@ type Peer = {
   avatar?: string | null;
   isArtisan?: boolean;
 };
+
+type AttachmentKey = "document" | "camera" | "gallery" | "location";
+
+const ATTACHMENT_ACTIONS: ReadonlyArray<{
+  key: AttachmentKey;
+  label: string;
+  hint: string;
+  icon: typeof FileText;
+  tileCls: string;
+}> = [
+  {
+    key: "document",
+    label: "Document",
+    hint: "PDF, DOC…",
+    icon: FileText,
+    tileCls: "bg-client-50 text-client-700 ring-1 ring-client-200/80 group-hover:bg-client-100",
+  },
+  {
+    key: "camera",
+    label: "Caméra",
+    hint: "Photo live",
+    icon: Camera,
+    tileCls: "bg-amber-50 text-amber-700 ring-1 ring-amber-200/80 group-hover:bg-amber-100",
+  },
+  {
+    key: "gallery",
+    label: "Photos",
+    hint: "Galerie",
+    icon: ImageIcon,
+    tileCls: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80 group-hover:bg-emerald-100",
+  },
+  {
+    key: "location",
+    label: "Position",
+    hint: "GPS exact",
+    icon: MapPin,
+    tileCls: "bg-rose-50 text-rose-700 ring-1 ring-rose-200/80 group-hover:bg-rose-100",
+  },
+];
 
 function formatDayLabel(iso: string): string {
   const d = new Date(iso);
@@ -111,13 +151,38 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+function renderPreviewSnippet(lastContent: string) {
+  if (lastContent.startsWith("Position partagée")) {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1">
+        <MapPin size={12} aria-hidden="true" className="shrink-0 text-rose-500" />
+        <span className="truncate">{lastContent}</span>
+      </span>
+    );
+  }
+  if (lastContent.startsWith("Document :")) {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1">
+        <FileText size={12} aria-hidden="true" className="shrink-0 text-client-600" />
+        <span className="truncate">{lastContent}</span>
+      </span>
+    );
+  }
+  if (lastContent === "Photo jointe") {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1">
+        <ImageIcon size={12} aria-hidden="true" className="shrink-0 text-emerald-600" />
+        <span className="truncate">Photo</span>
+      </span>
+    );
+  }
+  return <span className="truncate">{lastContent}</span>;
+}
+
 function MessagerieSkeleton() {
   return (
     <div role="status" aria-label="Chargement de la messagerie" className="space-y-4">
-      <div className="flex items-center justify-between gap-2.5">
-        <div className="pj-skeleton h-8 w-36 rounded-2xl" />
-        <div className="pj-skeleton h-11 w-11 rounded-full" />
-      </div>
+      <div className="pj-skeleton h-16 w-full rounded-3xl" />
       <div className="pj-skeleton h-11 w-full rounded-full" />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
         <div className="md:col-span-4">
@@ -211,6 +276,11 @@ function Messenger() {
   const onlinePeers = useMemo(
     () => conversations.filter((c) => presenceMap[c.otherId]?.online),
     [conversations, presenceMap]
+  );
+
+  const totalUnread = useMemo(
+    () => conversations.reduce((sum, c) => sum + (c.unread || 0), 0),
+    [conversations]
   );
 
   useEffect(() => {
@@ -469,12 +539,29 @@ function Messenger() {
 
   const fallbackHome = me.spaces.includes("client") ? "/client" : "/artisan";
   const hasPendingAttachment = Boolean(pendingImage || pendingDoc || pendingLocation);
-  const canSend = !sending && !uploading && !locating && (Boolean(text.trim()) || hasPendingAttachment);
+  const canSend =
+    !sending && !uploading && !locating && (Boolean(text.trim()) || hasPendingAttachment);
 
   function clearAttachments() {
     setPendingImage("");
     setPendingDoc(null);
     setPendingLocation(null);
+  }
+
+  function handleAttachmentAction(key: AttachmentKey) {
+    if (key === "document") {
+      docRef.current?.click();
+      return;
+    }
+    if (key === "camera") {
+      cameraRef.current?.click();
+      return;
+    }
+    if (key === "gallery") {
+      galleryRef.current?.click();
+      return;
+    }
+    void attachCurrentLocation();
   }
 
   async function send(overrideText?: string) {
@@ -617,23 +704,34 @@ function Messenger() {
     const cfg =
       st === "completed" || st === "reviewed"
         ? {
-            cls: "border-emerald-200 bg-emerald-50 text-emerald-800",
+            cls: "border-emerald-200/90 bg-emerald-50/95 text-emerald-800 shadow-[0_2px_10px_-6px_rgba(16,185,129,0.45)]",
             icon: st === "reviewed" ? Star : CheckCircle2,
           }
         : st === "disputed"
-          ? { cls: "border-red-200 bg-red-50 text-red-700", icon: AlertTriangle }
+          ? {
+              cls: "border-red-200/90 bg-red-50/95 text-red-700 shadow-[0_2px_10px_-6px_rgba(239,68,68,0.35)]",
+              icon: AlertTriangle,
+            }
           : st === "pending_validation"
-            ? { cls: "border-artisan-300 bg-artisan-50 text-amber-900", icon: Clock }
-            : { cls: "border-client-200 bg-client-50 text-client-800", icon: Sparkles };
+            ? {
+                cls: "border-artisan-300 bg-artisan-50/95 text-amber-900 shadow-[0_2px_10px_-6px_rgba(245,158,11,0.35)]",
+                icon: Clock,
+              }
+            : {
+                cls: "border-client-200/90 bg-white/95 text-client-800 shadow-[0_2px_10px_-6px_rgba(30,64,175,0.28)]",
+                icon: Sparkles,
+              };
     const Icon = cfg.icon;
     return (
-      <div key={m.id} className="animate-pj-fade flex justify-center py-1.5">
+      <div key={m.id} className="animate-pj-fade flex justify-center py-2">
         <div
-          className={`inline-flex max-w-[92%] items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-semibold shadow-2xs ${cfg.cls}`}
+          className={`inline-flex max-w-[94%] items-center gap-2 rounded-2xl border px-3.5 py-2.5 text-xs font-semibold backdrop-blur-xs ${cfg.cls}`}
         >
           <Icon size={14} aria-hidden="true" className="shrink-0" />
           <span>{m.content}</span>
-          <span className="shrink-0 text-[10px] opacity-70">{formatMsgTime(m.createdAt)}</span>
+          <span className="shrink-0 text-[10px] font-medium opacity-70 tabular-nums">
+            {formatMsgTime(m.createdAt)}
+          </span>
         </div>
       </div>
     );
@@ -645,76 +743,55 @@ function Messenger() {
       : `/utilisateur?id=${encodeURIComponent(other.id)}`
     : "#";
 
-  const peerSubtitle = peerPresence.online
+  const peerStatusText = peerPresence.online
     ? "En ligne"
     : peerPresence.lastSeen
       ? `Vu ${formatLastSeen(peerPresence.lastSeen)}`
-      : other?.proxyjob_id || "";
-
-  const attachmentActions: Array<{
-    key: "document" | "camera" | "gallery" | "location";
-    label: string;
-    icon: typeof FileText;
-    toneCls: string;
-  }> = [
-    {
-      key: "document",
-      label: "Document",
-      icon: FileText,
-      toneCls: "bg-slate-100 text-slate-800 group-hover:bg-client-50 group-hover:text-client-700",
-    },
-    {
-      key: "camera",
-      label: "Caméra",
-      icon: Camera,
-      toneCls: "bg-slate-100 text-slate-800 group-hover:bg-client-50 group-hover:text-client-700",
-    },
-    {
-      key: "gallery",
-      label: "Photos",
-      icon: ImageIcon,
-      toneCls: "bg-slate-100 text-slate-800 group-hover:bg-client-50 group-hover:text-client-700",
-    },
-    {
-      key: "location",
-      label: "Localisation",
-      icon: MapPin,
-      toneCls: "bg-slate-100 text-slate-800 group-hover:bg-client-50 group-hover:text-client-700",
-    },
-  ];
-
-  function handleAttachmentAction(key: "document" | "camera" | "gallery" | "location") {
-    if (key === "document") {
-      docRef.current?.click();
-      return;
-    }
-    if (key === "camera") {
-      cameraRef.current?.click();
-      return;
-    }
-    if (key === "gallery") {
-      galleryRef.current?.click();
-      return;
-    }
-    void attachCurrentLocation();
-  }
+      : "";
 
   return (
     <div className={withId ? "flex h-full min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"}>
-      {/* En-tête minimaliste liste (inspiré du template — sans barre AppShell au-dessus) */}
+      {/* ── En-tête ProxyJob Clean & Soft de la liste des messages ── */}
       {!withId && (
-        <div className="flex items-center justify-between gap-3 pt-1">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            Messages
-          </h1>
-          <Link
-            href="/securite"
-            title="Conseils de sécurité ProxyJob"
-            aria-label="Conseils de sécurité ProxyJob"
-            className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-700 shadow-2xs hover:bg-slate-50"
-          >
-            <ShieldCheck size={19} aria-hidden="true" />
-          </Link>
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-client-600 via-client-700 to-client-800 p-4 text-white shadow-[var(--shadow-float-client)] sm:p-5">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/10 blur-2xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-10 left-1/3 h-28 w-28 rounded-full bg-artisan-400/20 blur-2xl"
+          />
+          <div className="relative flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-white ring-1 ring-white/25 backdrop-blur-xs">
+                <MessageCircle size={20} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="font-display text-xl font-bold tracking-tight sm:text-2xl">
+                    Messages
+                  </h1>
+                  {totalUnread > 0 && (
+                    <span className="rounded-full bg-artisan-500 px-2.5 py-0.5 text-[11px] font-semibold text-slate-950 shadow-2xs tabular-nums">
+                      {totalUnread} non lu{totalUnread > 1 ? "s" : ""}
+                    </span>
+                  )}
+                </div>
+                <p className="truncate text-xs text-client-100/95">
+                  Échanges directs, partage de position et suivi des prestations
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/securite"
+              title="Conseils de sécurité ProxyJob"
+              aria-label="Conseils de sécurité ProxyJob"
+              className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 text-white backdrop-blur-xs hover:bg-white/25"
+            >
+              <ShieldCheck size={19} aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       )}
 
@@ -745,7 +822,7 @@ function Messenger() {
           </div>
         )}
 
-        {/* Colonne gauche : Recherche + En ligne + Liste conversations */}
+        {/* ── Colonne gauche : Recherche + Contacts en ligne + Liste ── */}
         <section
           className={`${
             withId
@@ -754,18 +831,28 @@ function Messenger() {
           }`}
         >
           {withId && (
-            <div className="flex shrink-0 items-center justify-between gap-2 pt-0.5">
+            <div className="flex shrink-0 items-center justify-between gap-2 rounded-3xl border border-slate-200/80 bg-white px-3.5 py-2.5 shadow-[var(--shadow-card)]">
               <Link
                 href="/messagerie"
-                className="font-display text-xl font-bold tracking-tight text-slate-900 hover:text-client-600"
+                className="flex min-w-0 items-center gap-2 font-display text-base font-bold tracking-tight text-slate-900 hover:text-client-600"
               >
-                Messages
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-client-50 text-client-600">
+                  <MessageCircle size={16} aria-hidden="true" />
+                </span>
+                <span className="truncate">Messages</span>
+                {totalUnread > 0 && (
+                  <span className="rounded-full bg-client-600 px-2 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                    {totalUnread}
+                  </span>
+                )}
               </Link>
               <Link
                 href={fallbackHome}
-                className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200/80 hover:bg-slate-50"
+                aria-label="Accueil"
+                title="Retour à l'accueil"
+                className="pj-interactive flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
               >
-                Accueil
+                <Home size={16} aria-hidden="true" />
               </Link>
             </div>
           )}
@@ -775,21 +862,21 @@ function Messenger() {
               <Search
                 size={16}
                 aria-hidden="true"
-                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
               />
               <input
                 aria-label="Rechercher une conversation"
-                placeholder="Rechercher un échange ou un ID…"
+                placeholder="Rechercher un échange ou un ID (PJ-…)"
                 value={convSearch}
                 onChange={(e) => setConvSearch(e.target.value)}
-                className="min-h-11 w-full rounded-full border border-transparent bg-slate-200/70 pl-10 pr-11 text-base text-slate-900 placeholder:text-slate-500 outline-none transition-[background-color,border-color,box-shadow] duration-200 focus:border-client-300 focus:bg-white focus:ring-2 focus:ring-client-100 sm:text-sm"
+                className="min-h-11 w-full rounded-full border border-slate-200/85 bg-white pl-10 pr-11 text-base text-slate-900 shadow-xs placeholder:text-slate-400 outline-none transition-[border-color,box-shadow] duration-200 focus:border-client-500 focus:ring-4 focus:ring-client-100/80 sm:text-sm"
               />
               {convSearch && (
                 <button
                   type="button"
                   aria-label="Effacer la recherche"
                   onClick={() => setConvSearch("")}
-                  className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-slate-600 hover:text-slate-900"
+                  className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 hover:text-slate-900"
                 >
                   <X size={15} />
                 </button>
@@ -797,11 +884,19 @@ function Messenger() {
             </div>
           )}
 
-          {/* Bandeau contacts en ligne (identique au template) */}
+          {/* Bandeau contacts en ligne (fidèle au template + finition ProxyJob) */}
           {!loading && onlinePeers.length > 0 && (
-            <div className="shrink-0 rounded-3xl border border-slate-200/70 bg-white p-3.5 shadow-2xs">
-              <p className="mb-2.5 text-xs font-semibold text-slate-800">En ligne</p>
-              <div className="no-scrollbar flex gap-3.5 overflow-x-auto pb-0.5">
+            <div className="shrink-0 rounded-3xl border border-slate-200/80 bg-white p-3.5 shadow-[var(--shadow-card)]">
+              <div className="mb-2.5 flex items-center justify-between gap-2 px-0.5">
+                <p className="inline-flex items-center gap-1.5 font-display text-xs font-bold text-slate-900">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-emerald-100" aria-hidden="true" />
+                  En ligne
+                </p>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80 tabular-nums">
+                  {onlinePeers.length}
+                </span>
+              </div>
+              <div className="no-scrollbar flex gap-3 overflow-x-auto px-0.5 py-1">
                 {onlinePeers.map((c) => {
                   const firstName = c.otherName.split(" ")[0] || c.otherName;
                   return (
@@ -815,7 +910,7 @@ function Messenger() {
                         src={c.otherAvatar}
                         size="md"
                         presenceUserId={c.otherId}
-                        className="transition-transform group-hover:scale-105"
+                        className="ring-2 ring-emerald-100 transition-transform duration-200 group-hover:scale-105"
                       />
                       <span className="w-full truncate text-[11px] font-medium text-slate-700 group-hover:text-client-600">
                         {firstName}
@@ -827,7 +922,7 @@ function Messenger() {
             </div>
           )}
 
-          {/* Carte Liste des Messages */}
+          {/* Carte Liste des conversations */}
           {loading ? (
             <SkeletonList count={4} />
           ) : loadError && conversations.length === 0 ? (
@@ -845,17 +940,23 @@ function Messenger() {
               text="Contactez un jobeur ou un client depuis un profil ou une demande."
             />
           ) : filteredConversations.length === 0 ? (
-            <p className="rounded-3xl border border-slate-200/70 bg-white p-5 text-center text-xs font-semibold text-slate-500">
+            <p className="rounded-3xl border border-slate-200/80 bg-white p-5 text-center text-xs font-semibold text-slate-500 shadow-xs">
               Aucun échange trouvé pour « {convSearch} ».
             </p>
           ) : (
             <div
               className={
                 withId
-                  ? "min-h-0 flex-1 overflow-y-auto rounded-3xl border border-slate-200/70 bg-white shadow-2xs"
-                  : "overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-2xs"
+                  ? "min-h-0 flex-1 overflow-y-auto rounded-3xl border border-slate-200/80 bg-white shadow-[var(--shadow-card)]"
+                  : "overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[var(--shadow-card)]"
               }
             >
+              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
+                <p className="font-display text-xs font-bold text-slate-700">Discussions</p>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 tabular-nums">
+                  {filteredConversations.length}
+                </span>
+              </div>
               <div className="divide-y divide-slate-100/90">
                 {filteredConversations.map((c) => {
                   const active = c.otherId === withId;
@@ -863,10 +964,18 @@ function Messenger() {
                     <Link
                       key={c.otherId}
                       href={`/messagerie?with=${encodeURIComponent(c.otherId)}`}
-                      className={`flex items-center gap-3 px-3.5 py-3 transition-colors duration-150 ${
-                        active ? "bg-client-50/80" : "hover:bg-slate-50/90"
+                      className={`relative flex items-center gap-3 px-4 py-3.5 transition-colors duration-150 ${
+                        active
+                          ? "bg-client-50/75"
+                          : "hover:bg-slate-50/90 active:bg-slate-100/70"
                       }`}
                     >
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-client-600"
+                        />
+                      )}
                       <Avatar
                         name={c.otherName}
                         src={c.otherAvatar}
@@ -875,25 +984,39 @@ function Messenger() {
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="truncate font-display text-sm font-bold text-slate-900">
-                            {c.otherName}
-                          </p>
-                          <p className="shrink-0 text-[11px] font-medium text-slate-500 tabular-nums">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <p className="truncate font-display text-sm font-bold text-slate-900">
+                              {c.otherName}
+                            </p>
+                          </div>
+                          <p
+                            className={`shrink-0 text-[11px] tabular-nums ${
+                              c.unread > 0
+                                ? "font-semibold text-client-600"
+                                : "font-medium text-slate-500"
+                            }`}
+                          >
                             {formatConvDate(c.lastAt)}
                           </p>
                         </div>
                         <div className="mt-0.5 flex items-center justify-between gap-2">
                           <p
-                            className={`truncate text-xs ${
-                              c.unread > 0 ? "font-semibold text-slate-900" : "text-slate-500"
+                            className={`min-w-0 flex-1 truncate text-xs ${
+                              c.unread > 0 ? "font-semibold text-slate-800" : "text-slate-500"
                             }`}
                           >
-                            {c.lastContent}
+                            {renderPreviewSnippet(c.lastContent)}
                           </p>
-                          {c.unread > 0 && (
-                            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-client-600 px-1.5 text-[10px] font-semibold text-white tabular-nums">
+                          {c.unread > 0 ? (
+                            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-client-600 px-1.5 text-[10px] font-semibold text-white shadow-xs tabular-nums">
                               {c.unread > 99 ? "99+" : c.unread}
                             </span>
+                          ) : (
+                            c.otherProxyjobId && (
+                              <span className="hidden shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 tabular-nums sm:inline">
+                                {c.otherProxyjobId}
+                              </span>
+                            )
                           )}
                         </div>
                       </div>
@@ -905,7 +1028,7 @@ function Messenger() {
           )}
         </section>
 
-        {/* Colonne droite : Discussion plein écran fidèle au template */}
+        {/* ── Colonne droite : Discussion plein écran ProxyJob x Template ── */}
         <section
           className={`${
             withId
@@ -914,10 +1037,10 @@ function Messenger() {
           }`}
         >
           {withId ? (
-            <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-canvas)] md:rounded-3xl md:border md:border-slate-200/80 md:shadow-[var(--shadow-card)]">
+            <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-white md:rounded-3xl md:border md:border-slate-200/80 md:shadow-[var(--shadow-card)]">
               {/* ── Barre interlocuteur FIXE en haut ── */}
-              <header className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/75 bg-white px-2.5 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
-                <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <header className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-2.5 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] shadow-[0_2px_14px_-8px_rgba(15,23,42,0.12)] backdrop-blur-md sm:px-4">
+                <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
                   <button
                     type="button"
                     aria-label="Retour aux conversations"
@@ -925,7 +1048,7 @@ function Messenger() {
                       router.push("/messagerie");
                       void loadConversations();
                     }}
-                    className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100/85 text-slate-700 hover:bg-slate-200/75 md:hidden"
+                    className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100/90 text-slate-700 ring-1 ring-slate-200/70 hover:bg-slate-200/75 md:hidden"
                   >
                     <ChevronLeft size={21} aria-hidden="true" />
                   </button>
@@ -933,27 +1056,34 @@ function Messenger() {
                     <Link
                       href={peerProfileHref}
                       title={`Voir le profil de ${other.name}`}
-                      className="group flex min-w-0 items-center gap-2.5 rounded-2xl px-1 py-0.5 transition-colors hover:bg-slate-100/70"
+                      className="group flex min-w-0 items-center gap-2.5 rounded-2xl px-1.5 py-1 transition-colors hover:bg-slate-100/75"
                     >
                       <Avatar
                         name={other.name}
                         src={other.avatar}
-                        size="sm"
+                        size="md"
                         presenceUserId={other.id}
                       />
                       <div className="min-w-0">
                         <h1 className="truncate font-display text-sm font-bold text-slate-900 group-hover:text-client-600 sm:text-base">
                           {other.name}
                         </h1>
-                        {peerSubtitle && (
-                          <p
-                            className={`truncate text-[11px] font-medium ${
-                              peerPresence.online ? "text-emerald-600" : "text-slate-500"
-                            }`}
-                          >
-                            {peerSubtitle}
-                          </p>
-                        )}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium">
+                          {peerStatusText && (
+                            <span
+                              className={
+                                peerPresence.online ? "font-semibold text-emerald-600" : "text-slate-500"
+                              }
+                            >
+                              {peerStatusText}
+                            </span>
+                          )}
+                          {other.proxyjob_id && (
+                            <span className="truncate rounded-md bg-slate-100 px-1.5 py-px text-[10px] font-semibold text-slate-600 tabular-nums">
+                              {other.proxyjob_id}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </Link>
                   ) : (
@@ -963,7 +1093,7 @@ function Messenger() {
                   )}
                 </div>
 
-                {/* Boutons circulaires à droite (fidèles au template) */}
+                {/* Actions circulaires fixes */}
                 <div className="flex shrink-0 items-center gap-1.5">
                   {activeMission && (
                     <button
@@ -977,15 +1107,15 @@ function Messenger() {
                       title="Suivi de prestation"
                       className={`pj-interactive relative flex h-11 w-11 items-center justify-center rounded-full border transition-colors ${
                         missionPanelOpen
-                          ? "border-client-200 bg-client-50 text-client-700"
-                          : "border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50"
+                          ? "border-client-200 bg-client-50 text-client-700 ring-2 ring-client-100/80"
+                          : "border-slate-200/85 bg-slate-50 text-slate-700 hover:bg-slate-100"
                       }`}
                     >
                       <Briefcase size={18} aria-hidden="true" />
                       {activeMission.status === "pending_validation" && (
                         <span
                           aria-hidden="true"
-                          className="absolute right-2 top-2 h-2 w-2 rounded-full bg-artisan-500 ring-2 ring-white"
+                          className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-artisan-500 ring-2 ring-white"
                         />
                       )}
                     </button>
@@ -997,7 +1127,7 @@ function Messenger() {
                       aria-label="Plus d'options"
                       aria-expanded={moreMenuOpen}
                       onClick={() => setMoreMenuOpen((v) => !v)}
-                      className="pj-interactive flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50"
+                      className="pj-interactive flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/85 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     >
                       <MoreHorizontal size={19} aria-hidden="true" />
                     </button>
@@ -1011,7 +1141,7 @@ function Messenger() {
                         />
                         <div
                           role="menu"
-                          className="animate-pj-pop absolute right-0 top-12 z-40 w-60 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl"
+                          className="animate-pj-pop absolute right-0 top-12 z-40 w-64 overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-1.5 shadow-xl"
                         >
                           {other && (
                             <Link
@@ -1086,17 +1216,17 @@ function Messenger() {
 
               {/* Bandeau Suivi Cycle de vie de prestation intégré à la discussion */}
               {activeMission && missionPanelOpen && (
-                <div className="animate-pj-slide max-h-[36dvh] shrink-0 overflow-y-auto border-b border-slate-200/70 bg-white p-3 sm:p-4">
+                <div className="animate-pj-slide max-h-[36dvh] shrink-0 overflow-y-auto border-b border-slate-200/80 bg-gradient-to-b from-client-50/45 to-white p-3 sm:p-4">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-client-50 text-client-600">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-client-600 text-white shadow-2xs">
                         <Briefcase size={14} aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-slate-900 sm:text-sm">
+                        <p className="truncate font-display text-xs font-bold text-slate-900 sm:text-sm">
                           {activeMission.title}
                         </p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] font-medium text-slate-600">
                           {activeMission.clientId === me.user.id
                             ? `Prestataire : ${activeMission.acceptedArtisanName || other?.name || "Jobeur"}`
                             : `Client : ${activeMission.clientName}`}
@@ -1108,7 +1238,7 @@ function Messenger() {
                         aria-label="Choisir la prestation liée"
                         value={activeMission.id}
                         onChange={(e) => setSelectedMissionId(e.target.value)}
-                        className="min-h-11 max-w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base font-semibold text-slate-700 outline-none focus:border-client-500 sm:text-xs"
+                        className="min-h-11 max-w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base font-semibold text-slate-700 shadow-2xs outline-none focus:border-client-500 sm:text-xs"
                       >
                         {missions.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -1141,20 +1271,20 @@ function Messenger() {
                 </div>
               )}
 
-              {/* ── Zone des messages (seule zone scrollable) ── */}
+              {/* ── Zone des messages (texturée, seule zone scrollable) ── */}
               <div
                 ref={listRef}
                 onScroll={handleThreadScroll}
-                className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3.5 py-4 sm:px-5"
+                className="min-h-0 flex-1 space-y-1 overflow-y-auto bg-[#F0F3F8] bg-[radial-gradient(rgba(30,64,175,0.055)_1px,transparent_1px)] [background-size:18px_18px] px-3.5 py-4 sm:px-5"
               >
                 {loadingThread && thread.length === 0 ? (
                   <SkeletonList count={4} />
                 ) : loadError && thread.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-700">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-700 shadow-xs">
                       <AlertTriangle size={22} aria-hidden="true" />
                     </span>
-                    <p className="text-sm font-semibold text-slate-700">
+                    <p className="font-display text-sm font-bold text-slate-800">
                       Discussion momentanément indisponible
                     </p>
                     <p className="max-w-xs text-xs text-slate-500">
@@ -1162,15 +1292,16 @@ function Messenger() {
                     </p>
                   </div>
                 ) : thread.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-client-600 shadow-xs">
-                      <MessageCircle size={22} aria-hidden="true" />
+                  <div className="flex h-full flex-col items-center justify-center gap-2.5 py-10 text-center">
+                    <span className="flex h-14 w-14 items-center justify-center rounded-3xl bg-white text-client-600 shadow-sm ring-1 ring-slate-200/70">
+                      <MessageCircle size={25} aria-hidden="true" />
                     </span>
-                    <p className="text-sm font-semibold text-slate-700">
+                    <p className="font-display text-sm font-bold text-slate-800">
                       Démarrez la discussion avec {other?.name ?? "cet utilisateur"}
                     </p>
-                    <p className="max-w-xs text-xs text-slate-500">
-                      Partagez vos messages, photos, documents et localisation en toute sécurité.
+                    <p className="max-w-xs text-xs leading-relaxed text-slate-500">
+                      Échangez vos messages, photos, documents PDF/Word ou votre localisation GPS en
+                      toute sécurité.
                     </p>
                   </div>
                 ) : null}
@@ -1207,8 +1338,8 @@ function Messenger() {
                   return (
                     <div key={m.id}>
                       {showDay && (
-                        <div className="my-3 flex justify-center">
-                          <span className="rounded-full bg-slate-200/80 px-3 py-1 text-[11px] font-medium text-slate-600">
+                        <div className="my-4 flex justify-center">
+                          <span className="rounded-full bg-white/95 px-3.5 py-1 text-[11px] font-semibold text-slate-600 shadow-xs ring-1 ring-slate-200/80 backdrop-blur-xs">
                             {dayLabel}
                           </span>
                         </div>
@@ -1220,17 +1351,17 @@ function Messenger() {
                         <div
                           className={`animate-pj-fade flex flex-col ${
                             mine ? "items-end" : "items-start"
-                          } ${isGroupedTop ? "mt-1" : "mt-2.5"}`}
+                          } ${isGroupedTop ? "mt-1" : "mt-3"}`}
                         >
                           <div
-                            className={`max-w-[82%] overflow-hidden text-sm sm:max-w-[72%] ${
+                            className={`max-w-[84%] overflow-hidden text-sm sm:max-w-[72%] ${
                               safeImg && !m.content && !mapsUrl && !m.document
-                                ? "rounded-2xl bg-transparent"
+                                ? "rounded-2xl bg-transparent ring-2 ring-white shadow-sm"
                                 : mine
-                                  ? `bg-client-600 text-white shadow-2xs ${
+                                  ? `bg-gradient-to-br from-client-600 to-client-700 text-white shadow-[0_3px_10px_-3px_rgba(30,64,175,0.42)] ${
                                       isGroupEnd ? "rounded-2xl rounded-br-md" : "rounded-2xl"
                                     }`
-                                  : `bg-white text-slate-900 shadow-2xs ${
+                                  : `bg-white text-slate-900 ring-1 ring-slate-200/80 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.12)] ${
                                       isGroupEnd ? "rounded-2xl rounded-bl-md" : "rounded-2xl"
                                     }`
                             }`}
@@ -1242,13 +1373,13 @@ function Messenger() {
                                 onClick={() =>
                                   setPreview({ src: safeImg, alt: "Photo de la conversation" })
                                 }
-                                className="block w-60 max-w-full overflow-hidden rounded-2xl bg-black/5"
+                                className="block w-64 max-w-full overflow-hidden bg-black/5"
                               >
                                 <img
                                   src={safeImg}
                                   alt="Photo envoyée"
                                   loading="lazy"
-                                  className="aspect-[4/3] w-full object-cover transition-transform active:scale-[0.98]"
+                                  className="aspect-[4/3] w-full object-cover transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]"
                                 />
                               </button>
                             )}
@@ -1258,33 +1389,49 @@ function Messenger() {
                                 href={mapsUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className={`flex items-center gap-3 px-3.5 py-3 transition-opacity hover:opacity-90 ${
+                                className={`block min-w-56 overflow-hidden transition-opacity hover:opacity-95 ${
                                   mine ? "text-white" : "text-slate-900"
                                 }`}
                               >
-                                <span
-                                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                                <div
+                                  className={`flex items-center gap-3 px-3.5 py-3 ${
                                     mine
-                                      ? "bg-white/20 text-white"
-                                      : "bg-client-50 text-client-600"
+                                      ? "bg-white/10"
+                                      : "bg-gradient-to-br from-client-50/90 to-sky-50/70"
                                   }`}
                                 >
-                                  <MapPin size={19} aria-hidden="true" />
-                                </span>
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-xs font-semibold">
-                                    {m.location.label || "Position partagée"}
-                                  </span>
                                   <span
-                                    className={`block truncate text-[11px] tabular-nums ${
-                                      mine ? "text-client-100" : "text-slate-500"
+                                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl shadow-2xs ${
+                                      mine
+                                        ? "bg-white text-client-700"
+                                        : "bg-rose-500 text-white"
                                     }`}
                                   >
-                                    {m.location.lat.toFixed(4)}, {m.location.lng.toFixed(4)} · Ouvrir
-                                    dans Maps
+                                    <MapPin size={20} aria-hidden="true" />
                                   </span>
-                                </span>
-                                <ExternalLink size={14} className="shrink-0 opacity-80" aria-hidden="true" />
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block truncate font-display text-xs font-bold">
+                                      {m.location.label || "Position partagée"}
+                                    </span>
+                                    <span
+                                      className={`mt-0.5 block truncate text-[11px] tabular-nums ${
+                                        mine ? "text-client-100" : "text-slate-600"
+                                      }`}
+                                    >
+                                      {m.location.lat.toFixed(4)}, {m.location.lng.toFixed(4)}
+                                    </span>
+                                  </span>
+                                </div>
+                                <div
+                                  className={`flex items-center justify-between px-3.5 py-2 text-[11px] font-semibold ${
+                                    mine
+                                      ? "border-t border-white/15 text-white"
+                                      : "border-t border-slate-100 text-client-700"
+                                  }`}
+                                >
+                                  <span>Ouvrir dans Maps</span>
+                                  <ExternalLink size={13} aria-hidden="true" />
+                                </div>
                               </a>
                             )}
 
@@ -1292,32 +1439,38 @@ function Messenger() {
                               <a
                                 href={safeDocUrl}
                                 download={m.document.name}
-                                className={`flex items-center gap-3 px-3.5 py-3 transition-opacity hover:opacity-90 ${
+                                className={`flex min-w-56 items-center gap-3 px-3.5 py-3 transition-opacity hover:opacity-95 ${
                                   mine ? "text-white" : "text-slate-900"
                                 }`}
                               >
                                 <span
-                                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
                                     mine
-                                      ? "bg-white/20 text-white"
-                                      : "bg-slate-100 text-client-600"
+                                      ? "bg-white/20 text-white ring-1 ring-white/25"
+                                      : "bg-client-50 text-client-700 ring-1 ring-client-200/70"
                                   }`}
                                 >
-                                  <FileText size={19} aria-hidden="true" />
+                                  <FileText size={20} aria-hidden="true" />
                                 </span>
                                 <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-xs font-semibold">
+                                  <span className="block truncate font-display text-xs font-bold">
                                     {m.document.name}
                                   </span>
                                   <span
-                                    className={`block text-[11px] tabular-nums ${
+                                    className={`mt-0.5 block text-[11px] tabular-nums ${
                                       mine ? "text-client-100" : "text-slate-500"
                                     }`}
                                   >
                                     {formatFileSize(m.document.size)} · Télécharger
                                   </span>
                                 </span>
-                                <Download size={15} className="shrink-0 opacity-80" aria-hidden="true" />
+                                <span
+                                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                                    mine ? "bg-white/15" : "bg-slate-100 text-slate-700"
+                                  }`}
+                                >
+                                  <Download size={14} aria-hidden="true" />
+                                </span>
                               </a>
                             )}
 
@@ -1361,28 +1514,34 @@ function Messenger() {
                   type="button"
                   aria-label="Descendre aux derniers messages"
                   onClick={() => bottomRef.current?.scrollIntoView({ behavior: "smooth" })}
-                  className="pj-btn animate-pj-fade absolute bottom-24 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/80 bg-white text-client-600 shadow-md"
+                  className="pj-btn animate-pj-fade absolute bottom-28 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/90 bg-white text-client-600 shadow-lg"
                 >
                   <ArrowDown size={17} aria-hidden="true" />
                 </button>
               )}
 
-              {/* Panneau Pièces jointes (bottom sheet identique au template) */}
+              {/* Panneau Pièces jointes (bottom sheet stylé ProxyJob x Template) */}
               {attachSheetOpen && (
                 <div className="absolute inset-0 z-30 flex flex-col justify-end">
                   <div
                     aria-hidden="true"
                     onClick={() => setAttachSheetOpen(false)}
-                    className="flex-1 bg-slate-950/35 backdrop-blur-[1px]"
+                    className="flex-1 bg-slate-950/35 backdrop-blur-[2px]"
                   />
                   <div
                     role="dialog"
                     aria-label="Joindre un élément"
-                    className="animate-pj-slide rounded-t-3xl bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl"
+                    className="animate-pj-slide rounded-t-3xl border-t border-slate-200/70 bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl"
                   >
-                    <div aria-hidden="true" className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-200" />
-                    <div className="grid grid-cols-4 gap-3">
-                      {attachmentActions.map((act) => {
+                    <div
+                      aria-hidden="true"
+                      className="mx-auto mb-3 h-1 w-11 rounded-full bg-slate-200"
+                    />
+                    <p className="mb-3 text-center font-display text-xs font-bold text-slate-700">
+                      Joindre à la discussion
+                    </p>
+                    <div className="grid grid-cols-4 gap-2.5 sm:gap-4">
+                      {ATTACHMENT_ACTIONS.map((act) => {
                         const Icon = act.icon;
                         return (
                           <button
@@ -1390,15 +1549,18 @@ function Messenger() {
                             type="button"
                             onClick={() => handleAttachmentAction(act.key)}
                             disabled={uploading || locating || sending}
-                            className="group flex flex-col items-center gap-2 rounded-2xl py-2 transition-transform active:scale-95 disabled:opacity-50"
+                            className="group flex flex-col items-center gap-1.5 rounded-2xl py-2 transition-transform active:scale-95 disabled:opacity-50"
                           >
                             <span
-                              className={`flex h-13 w-13 items-center justify-center rounded-full transition-colors ${act.toneCls}`}
+                              className={`flex h-14 w-14 items-center justify-center rounded-2xl shadow-2xs transition-all duration-200 ${act.tileCls}`}
                             >
-                              <Icon size={22} aria-hidden="true" />
+                              <Icon size={23} aria-hidden="true" />
                             </span>
-                            <span className="text-[11px] font-semibold text-slate-700">
+                            <span className="text-xs font-semibold text-slate-800">
                               {act.label}
+                            </span>
+                            <span className="text-[10px] font-medium text-slate-500">
+                              {act.hint}
                             </span>
                           </button>
                         );
@@ -1408,208 +1570,209 @@ function Messenger() {
                 </div>
               )}
 
-              {/* Réponses rapides contextuelles */}
-              {!hasPendingAttachment && !attachSheetOpen && (
-                <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto bg-white/95 px-3.5 pt-2 pb-1">
-                  {quickReplies.map((qr) => (
-                    <button
-                      key={qr}
-                      type="button"
-                      onClick={() => void send(qr)}
-                      disabled={sending}
-                      className="pj-interactive shrink-0 rounded-full border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-client-300 hover:bg-client-50 hover:text-client-700"
-                    >
-                      {qr}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {/* Zone inférieure fixe : Réponses rapides + aperçu + saisie */}
+              <div className="shrink-0 border-t border-slate-200/80 bg-white/95 shadow-[0_-4px_20px_-8px_rgba(15,23,42,0.1)] backdrop-blur-md">
+                {!hasPendingAttachment && !attachSheetOpen && (
+                  <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3.5 pt-2.5 pb-1 sm:px-4">
+                    {quickReplies.map((qr) => (
+                      <button
+                        key={qr}
+                        type="button"
+                        onClick={() => void send(qr)}
+                        disabled={sending}
+                        className="pj-interactive shrink-0 rounded-full border border-slate-200/90 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs hover:border-client-300 hover:bg-client-50 hover:text-client-700"
+                      >
+                        {qr}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
-              {msgError && (
-                <p
-                  role="alert"
-                  className="mx-3.5 mt-1.5 shrink-0 rounded-2xl bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700"
-                >
-                  {msgError}
-                </p>
-              )}
-
-              {locating && (
-                <div
-                  role="status"
-                  className="mx-3.5 mt-1.5 flex shrink-0 items-center gap-2 rounded-2xl bg-client-50 px-3.5 py-2 text-xs font-semibold text-client-700"
-                >
-                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  Récupération de votre position…
-                </div>
-              )}
-
-              {pendingImage && (
-                <div className="mx-3.5 mt-1.5 flex shrink-0 items-center gap-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-2">
-                  <img
-                    src={pendingImage}
-                    alt="Photo prête à envoyer"
-                    width={48}
-                    height={48}
-                    className="h-12 w-12 rounded-xl object-cover"
-                  />
-                  <p className="flex-1 text-xs font-semibold text-slate-700">
-                    Photo prête à être envoyée
+                {msgError && (
+                  <p
+                    role="alert"
+                    className="mx-3.5 mt-2 rounded-2xl border border-red-200/80 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700"
+                  >
+                    {msgError}
                   </p>
-                  <button
-                    type="button"
-                    aria-label="Retirer la photo"
-                    onClick={() => setPendingImage("")}
-                    className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-200"
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                </div>
-              )}
+                )}
 
-              {pendingDoc && (
-                <div className="mx-3.5 mt-1.5 flex shrink-0 items-center gap-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-client-50 text-client-600">
-                    <FileText size={18} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold text-slate-800">
-                      {pendingDoc.name}
-                    </p>
-                    <p className="text-[11px] text-slate-500 tabular-nums">
-                      {formatFileSize(pendingDoc.size)}
-                    </p>
+                {locating && (
+                  <div
+                    role="status"
+                    className="mx-3.5 mt-2 flex items-center gap-2 rounded-2xl border border-client-200/70 bg-client-50 px-3.5 py-2 text-xs font-semibold text-client-700"
+                  >
+                    <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                    Récupération de votre position…
                   </div>
-                  <button
-                    type="button"
-                    aria-label="Retirer le document"
-                    onClick={() => setPendingDoc(null)}
-                    className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-200"
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                </div>
-              )}
+                )}
 
-              {pendingLocation && (
-                <div className="mx-3.5 mt-1.5 flex shrink-0 items-center gap-2.5 rounded-2xl border border-client-200 bg-client-50/70 p-2.5">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-client-600 text-white">
-                    <MapPin size={18} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold text-slate-900">
-                      {pendingLocation.label || "Position actuelle"}
-                    </p>
-                    <p className="text-[11px] text-slate-600 tabular-nums">
-                      {pendingLocation.lat.toFixed(4)}, {pendingLocation.lng.toFixed(4)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="Retirer la localisation"
-                    onClick={() => setPendingLocation(null)}
-                    className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-client-100"
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                </div>
-              )}
-
-              {/* ── Barre de saisie FIXE en bas (fidèle au template : + | pilule | envoyer) ── */}
-              <div className="flex shrink-0 items-end gap-2 bg-white px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-4">
-                {/* Inputs cachés pour Photos, Caméra, Document */}
-                <input
-                  ref={galleryRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
-                  className="hidden"
-                  onChange={attachImage}
-                />
-                <input
-                  ref={cameraRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={attachImage}
-                />
-                <input
-                  ref={docRef}
-                  type="file"
-                  accept={ALLOWED_DOCUMENT_ACCEPT}
-                  className="hidden"
-                  onChange={attachDocument}
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setAttachSheetOpen((v) => !v)}
-                  disabled={uploading || locating || sending}
-                  aria-expanded={attachSheetOpen}
-                  aria-label="Ajouter une pièce jointe (document, caméra, photo, localisation)"
-                  className={`pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-60 ${
-                    attachSheetOpen
-                      ? "bg-slate-900 text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200/80"
-                  }`}
-                >
-                  {uploading || locating ? (
-                    <Loader2 size={18} aria-hidden="true" className="animate-spin" />
-                  ) : (
-                    <Plus
-                      size={20}
-                      aria-hidden="true"
-                      className={`transition-transform duration-200 ${attachSheetOpen ? "rotate-45" : ""}`}
+                {pendingImage && (
+                  <div className="mx-3.5 mt-2 flex items-center gap-2.5 rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-2">
+                    <img
+                      src={pendingImage}
+                      alt="Photo prête à envoyer"
+                      width={48}
+                      height={48}
+                      className="h-12 w-12 rounded-xl object-cover ring-1 ring-white"
                     />
-                  )}
-                </button>
+                    <p className="flex-1 text-xs font-semibold text-slate-800">
+                      Photo prête à être envoyée
+                    </p>
+                    <button
+                      type="button"
+                      aria-label="Retirer la photo"
+                      onClick={() => setPendingImage("")}
+                      className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-white"
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
 
-                <textarea
-                  rows={1}
-                  maxLength={2000}
-                  aria-label="Message à envoyer"
-                  className="max-h-28 min-h-11 flex-1 resize-none rounded-full border border-transparent bg-slate-100 px-4 py-2.5 text-base text-slate-900 placeholder:text-slate-500 outline-none transition-[background-color,border-color,box-shadow] duration-200 focus:border-client-300 focus:bg-white focus:ring-2 focus:ring-client-100 sm:text-sm"
-                  placeholder="Écrire un message…"
-                  value={text}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                    if (msgError) setMsgError("");
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      void send();
-                    }
-                  }}
-                />
+                {pendingDoc && (
+                  <div className="mx-3.5 mt-2 flex items-center gap-2.5 rounded-2xl border border-client-200/80 bg-client-50/60 p-2.5">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-client-600 text-white shadow-2xs">
+                      <FileText size={18} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-slate-900">
+                        {pendingDoc.name}
+                      </p>
+                      <p className="text-[11px] font-medium text-slate-600 tabular-nums">
+                        {formatFileSize(pendingDoc.size)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Retirer le document"
+                      onClick={() => setPendingDoc(null)}
+                      className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-white"
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
 
-                <button
-                  type="button"
-                  aria-label="Envoyer le message"
-                  onClick={() => void send()}
-                  disabled={!canSend}
-                  className="pj-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-client-600 text-white shadow-sm hover:bg-client-700 disabled:opacity-45"
-                >
-                  {sending ? (
-                    <Loader2 size={18} aria-hidden="true" className="animate-spin" />
-                  ) : (
-                    <Send size={17} aria-hidden="true" />
-                  )}
-                </button>
+                {pendingLocation && (
+                  <div className="mx-3.5 mt-2 flex items-center gap-2.5 rounded-2xl border border-rose-200/80 bg-rose-50/60 p-2.5">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white shadow-2xs">
+                      <MapPin size={18} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-slate-900">
+                        {pendingLocation.label || "Position actuelle"}
+                      </p>
+                      <p className="text-[11px] font-medium text-slate-600 tabular-nums">
+                        {pendingLocation.lat.toFixed(4)}, {pendingLocation.lng.toFixed(4)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Retirer la localisation"
+                      onClick={() => setPendingLocation(null)}
+                      className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-white"
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Barre de saisie (+ | pilule | envoyer) */}
+                <div className="flex items-end gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">
+                  <input
+                    ref={galleryRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    className="hidden"
+                    onChange={attachImage}
+                  />
+                  <input
+                    ref={cameraRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={attachImage}
+                  />
+                  <input
+                    ref={docRef}
+                    type="file"
+                    accept={ALLOWED_DOCUMENT_ACCEPT}
+                    className="hidden"
+                    onChange={attachDocument}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => setAttachSheetOpen((v) => !v)}
+                    disabled={uploading || locating || sending}
+                    aria-expanded={attachSheetOpen}
+                    aria-label="Ajouter une pièce jointe (document, caméra, photo, localisation)"
+                    className={`pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all disabled:opacity-60 ${
+                      attachSheetOpen
+                        ? "bg-slate-900 text-white shadow-sm"
+                        : "bg-slate-100 text-slate-700 ring-1 ring-slate-200/80 hover:bg-slate-200/80"
+                    }`}
+                  >
+                    {uploading || locating ? (
+                      <Loader2 size={18} aria-hidden="true" className="animate-spin" />
+                    ) : (
+                      <Plus
+                        size={20}
+                        aria-hidden="true"
+                        className={`transition-transform duration-200 ${attachSheetOpen ? "rotate-45" : ""}`}
+                      />
+                    )}
+                  </button>
+
+                  <textarea
+                    rows={1}
+                    maxLength={2000}
+                    aria-label="Message à envoyer"
+                    className="max-h-28 min-h-11 flex-1 resize-none rounded-full border border-slate-200/85 bg-slate-100/85 px-4 py-2.5 text-base text-slate-900 placeholder:text-slate-500 outline-none transition-[background-color,border-color,box-shadow] duration-200 focus:border-client-400 focus:bg-white focus:ring-2 focus:ring-client-100 sm:text-sm"
+                    placeholder="Écrire un message…"
+                    value={text}
+                    onChange={(e) => {
+                      setText(e.target.value);
+                      if (msgError) setMsgError("");
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        void send();
+                      }
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    aria-label="Envoyer le message"
+                    onClick={() => void send()}
+                    disabled={!canSend}
+                    className="pj-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-client-600 to-client-700 text-white shadow-[0_3px_12px_-3px_rgba(30,64,175,0.5)] hover:brightness-105 disabled:opacity-45"
+                  >
+                    {sending ? (
+                      <Loader2 size={18} aria-hidden="true" className="animate-spin" />
+                    ) : (
+                      <Send size={17} aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           ) : conversations.length > 0 ? (
-            <div className="soft-card hidden h-[calc(100dvh-8rem)] items-center justify-center p-8 text-center md:flex">
-              <div className="max-w-xs space-y-2.5">
-                <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-client-50 text-client-600">
-                  <MessageCircle size={26} aria-hidden="true" />
+            <div className="soft-card hidden h-[calc(100dvh-10rem)] items-center justify-center bg-gradient-to-b from-white to-slate-50/70 p-8 text-center md:flex">
+              <div className="max-w-xs space-y-3">
+                <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-client-50 text-client-600 shadow-xs ring-1 ring-client-100">
+                  <MessageCircle size={28} aria-hidden="true" />
                 </span>
-                <p className="font-display font-bold text-slate-900">
+                <p className="font-display text-base font-bold text-slate-900">
                   Sélectionnez une conversation
                 </p>
-                <p className="text-sm text-slate-500">
+                <p className="text-sm leading-relaxed text-slate-500">
                   Choisissez un échange à gauche pour discuter en temps réel, partager des photos,
-                  documents ou votre position.
+                  des documents ou votre position GPS.
                 </p>
               </div>
             </div>

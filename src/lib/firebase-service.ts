@@ -1203,8 +1203,45 @@ export type PresenceState = {
   lastSeen: number | null;
 };
 
+let serverTimeOffsetMs = 0;
+let offsetSubscribed = false;
+let rtdbConnected = false;
+
+function ensureRtdbMetaListeners(): void {
+  if (offsetSubscribed || typeof window === "undefined") return;
+  offsetSubscribed = true;
+  try {
+    onValue(
+      ref(rtdb, ".info/serverTimeOffset"),
+      (snap) => {
+        const val = snap.val();
+        if (typeof val === "number" && Number.isFinite(val)) {
+          serverTimeOffsetMs = val;
+        }
+      },
+      () => {}
+    );
+    onValue(
+      ref(rtdb, ".info/connected"),
+      (snap) => {
+        rtdbConnected = snap.val() === true;
+      },
+      () => {
+        rtdbConnected = false;
+      }
+    );
+  } catch {
+    offsetSubscribed = false;
+  }
+}
+
+export function getServerNowMs(): number {
+  return Date.now() + serverTimeOffsetMs;
+}
+
 export function subscribePresenceSession(uid: string): () => void {
   if (!uid || typeof window === "undefined") return () => {};
+  ensureRtdbMetaListeners();
   const userPresenceRef = ref(rtdb, `presence/${uid}`);
   const connectedRef = ref(rtdb, ".info/connected");
 
@@ -1215,9 +1252,12 @@ export function subscribePresenceSession(uid: string): () => void {
   writeOnline();
   const unsub = onValue(connectedRef, (snap) => {
     if (snap.val() === true) {
+      rtdbConnected = true;
       onDisconnect(userPresenceRef)
         .set({ online: false, lastSeen: serverTimestamp() })
         .then(writeOnline, writeOnline);
+    } else {
+      rtdbConnected = false;
     }
   });
 
@@ -1242,24 +1282,34 @@ export function subscribeUserPresence(
     cb({ online: false, lastSeen: null });
     return () => {};
   }
+  ensureRtdbMetaListeners();
   const userRef = ref(rtdb, `presence/${userId}`);
-  return onValue(
+  const unsub = onValue(
     userRef,
     (snap) => {
       const val = snap.val() as { online?: unknown; lastSeen?: unknown } | null;
       if (!val || typeof val !== "object") {
-        cb({ online: false, lastSeen: null });
+        const isSelfConnected = Boolean(auth.currentUser?.uid === userId && rtdbConnected);
+        cb({ online: isSelfConnected, lastSeen: null });
         return;
       }
       const lastSeen = typeof val.lastSeen === "number" ? val.lastSeen : null;
-      const stale = lastSeen !== null && Date.now() - lastSeen > 3 * 60_000;
+      const nowMs = getServerNowMs();
+      const stale = lastSeen !== null && nowMs - lastSeen > 3 * 60_000;
+      const isOnline =
+        (val.online === true && !stale) ||
+        Boolean(auth.currentUser?.uid === userId && rtdbConnected && val.online !== false);
       cb({
-        online: val.online === true && !stale,
+        online: isOnline,
         lastSeen,
       });
     },
-    () => cb({ online: false, lastSeen: null })
+    () => {
+      const isSelfConnected = Boolean(auth.currentUser?.uid === userId && rtdbConnected);
+      cb({ online: isSelfConnected, lastSeen: null });
+    }
   );
+  return unsub;
 }
 
 // ── Déconnexion ─────────────────────────────────────────────

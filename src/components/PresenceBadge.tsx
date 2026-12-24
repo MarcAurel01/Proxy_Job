@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { subscribeUserPresence, type PresenceState } from "@/lib/firebase-service";
+import { getServerNowMs, subscribeUserPresence, type PresenceState } from "@/lib/firebase-service";
 
 export function formatLastSeen(ts: number): string {
-  const diffMin = Math.max(1, Math.round((Date.now() - ts) / 60_000));
+  const diffMin = Math.max(1, Math.round((getServerNowMs() - ts) / 60_000));
   if (diffMin < 60) return `il y a ${diffMin} min`;
   const diffH = Math.round(diffMin / 60);
   if (diffH < 24) return `il y a ${diffH} h`;
@@ -70,7 +70,7 @@ export function AvatarPresenceDot({
     sm: "h-2.5 w-2.5 ring-2 bottom-0 right-0",
     md: "h-3 w-3 ring-2 bottom-0 right-0",
     lg: "h-3.5 w-3.5 ring-2 bottom-0.5 right-0.5",
-    xl: "h-4 w-4 ring-[3px] bottom-1 right-1",
+    xl: "h-4.5 w-4.5 ring-[3px] bottom-0.5 right-0.5",
   }[size];
 
   return (
@@ -78,7 +78,7 @@ export function AvatarPresenceDot({
       role="status"
       aria-label="En ligne"
       title="En ligne"
-      className={`pointer-events-none absolute ${dotCls} rounded-full bg-emerald-500 ring-white shadow-2xs`}
+      className={`pointer-events-none absolute z-10 ${dotCls} rounded-full bg-emerald-500 ring-white shadow-xs`}
     />
   );
 }

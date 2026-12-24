@@ -6,6 +6,7 @@ import { getSessionUser } from "@/lib/auth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { haversineKm } from "@/lib/distance";
 import { AUTRES, DEFAULT_LOCATION, isStandardCategory } from "@/lib/constants";
+import { matchesCategoryFilter, matchesSearchQuery } from "@/lib/search";
 import { isProxyjobIdSearchQuery, normalizeProxyjobIdSearch } from "@/lib/proxyjob-id";
 import type { ArtisanListItem } from "@/lib/types";
 
@@ -23,7 +24,6 @@ export async function GET(req: NextRequest) {
   const category = url.searchParams.get("category") || "";
   const radius = Number(url.searchParams.get("radius") || 25);
   const rawQ = (url.searchParams.get("q") || "").trim();
-  const q = rawQ.toLowerCase();
   const qId = normalizeProxyjobIdSearch(rawQ);
   const isIdSearch = isProxyjobIdSearchQuery(rawQ);
   const latParam = url.searchParams.get("lat");
@@ -98,15 +98,14 @@ export async function GET(req: NextRequest) {
       } satisfies ArtisanListItem;
     })
     .filter((a) => (isIdSearch ? true : a.distanceKm !== null && a.distanceKm <= radius))
+    .filter((a) => matchesCategoryFilter(a.activity, category, isStandardCategory, AUTRES))
     .filter((a) => {
-      if (!category || category === "Tous") return true;
-      if (category === AUTRES) return !isStandardCategory(a.activity);
-      return a.activity.toLowerCase() === category.toLowerCase();
-    })
-    .filter((a) => {
-      if (!q) return true;
+      if (!rawQ) return true;
       if (qId && a.proxyjob_id === qId) return true;
-      return `${a.name} ${a.activity} ${a.proxyjob_id} ${(a.skills || []).join(" ")}`.toLowerCase().includes(q);
+      return matchesSearchQuery(
+        [a.name, a.activity, a.companyName, a.description, a.city, a.proxyjob_id, a.skills],
+        rawQ
+      );
     });
 
   const distVal = (d: number | null) => d ?? Number.MAX_SAFE_INTEGER;

@@ -16,8 +16,9 @@ import { CATEGORIES } from "@/lib/constants";
 import { formatMoney } from "@/lib/currency";
 import { useCurrency } from "@/lib/use-currency";
 import { getStoredLocation, LOCATION_EVENT, type StoredLocation } from "@/lib/location";
+import { isProxyjobIdSearchQuery, normalizeProxyjobIdSearch } from "@/lib/proxyjob-id";
 import type { OfferItem, OfferStatus } from "@/lib/types";
-import { Inbox, MapPin, MessageCircle, Send, Zap } from "lucide-react";
+import { Inbox, MapPin, MessageCircle, Search, Send, X, Zap } from "lucide-react";
 
 type Tab = "offres" | "candidatures";
 
@@ -64,7 +65,10 @@ function OffresView() {
   const [tab, setTab] = useState<Tab>("offres");
   const [radius, setRadius] = useState(25);
   const [debouncedRadius, setDebouncedRadius] = useState(25);
+  const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [category, setCategory] = useState("Tous");
+  const [debouncedCategory, setDebouncedCategory] = useState("Tous");
   const [offers, setOffers] = useState<OfferItem[]>(() => initOffers?.offers ?? []);
   const [proposals, setProposals] = useState<MyProposal[]>(() => initProps?.proposals ?? []);
   const [loading, setLoading] = useState(() => !(initProps && (!initPos || initOffers)));
@@ -89,10 +93,31 @@ function OffresView() {
     return () => window.clearTimeout(t);
   }, [radius]);
 
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQ(q), 280);
+    return () => window.clearTimeout(t);
+  }, [q]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedCategory(category), 220);
+    return () => window.clearTimeout(t);
+  }, [category]);
+
+  const isIdSearch = isProxyjobIdSearchQuery(debouncedQ);
+  const normalizedIdSearch = normalizeProxyjobIdSearch(debouncedQ);
+  const customOfferCategories = Array.from(
+    new Set(
+      offers
+        .map((o) => o.category?.trim())
+        .filter((c): c is string => Boolean(c) && !CATEGORIES.some((s) => s.name.toLowerCase() === c.toLowerCase()))
+    )
+  );
+  const activitySuggestions = [...CATEGORIES.map((c) => c.name), ...customOfferCategories];
+
   const loadOffers = useCallback(async () => {
     if (!posReady) return;
     const reqId = ++offersReqIdRef.current;
-    if (!pos) {
+    if (!pos && !isIdSearch) {
       setOffers([]);
       setLoading(false);
       return;
@@ -102,10 +127,16 @@ function OffresView() {
     try {
       const params = new URLSearchParams({
         radius: String(debouncedRadius),
-        lat: String(pos.lat),
-        lng: String(pos.lng),
       });
-      if (category !== "Tous") params.set("category", category);
+      if (pos) {
+        params.set("lat", String(pos.lat));
+        params.set("lng", String(pos.lng));
+      }
+      const cleanCat = debouncedCategory.trim();
+      if (cleanCat && cleanCat.toLowerCase() !== "tous" && cleanCat.toLowerCase() !== "toutes") {
+        params.set("category", cleanCat);
+      }
+      if (debouncedQ.trim()) params.set("q", debouncedQ.trim());
       const res = await api<{ offers: OfferItem[] }>(`/api/offers?${params.toString()}`);
       if (reqId === offersReqIdRef.current) {
         setOffers(res.offers);
@@ -119,7 +150,7 @@ function OffresView() {
         setLoading(false);
       }
     }
-  }, [debouncedRadius, category, pos, posReady]);
+  }, [debouncedRadius, debouncedCategory, debouncedQ, isIdSearch, pos, posReady]);
 
   const loadProposals = useCallback(async (): Promise<boolean> => {
     const reqId = ++proposalsReqIdRef.current;
@@ -223,37 +254,89 @@ function OffresView() {
       {tab === "offres" ? (
         <>
           <div className="soft-card space-y-3 p-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative">
+              <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
+              <input
+                aria-label="Rechercher une mission ou une activité"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50/70 py-3 pl-11 pr-12 text-base text-slate-900 outline-none transition-[border-color,background-color,box-shadow] duration-200 ease-in-out focus:border-artisan-500 focus:bg-white focus:ring-2 focus:ring-artisan-100 sm:text-sm"
+                placeholder="Rechercher (activité, compétence, mot-clé, ville, ID PJ-…)"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+              {q && (
+                <button
+                  type="button"
+                  aria-label="Effacer la recherche"
+                  onClick={() => {
+                    setQ("");
+                    setDebouncedQ("");
+                  }}
+                  className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900 active:scale-90"
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="min-w-0 flex-1">
                 <RadiusSlider value={radius} onChange={setRadius} tone="artisan" />
               </div>
-              <select
-                aria-label="Filtrer par catégorie"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-base font-semibold text-slate-700 outline-none focus:border-artisan-500 focus:ring-2 focus:ring-artisan-100 sm:text-xs"
-              >
-                <option value="Tous">Toutes catégories</option>
-                {CATEGORIES.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="relative w-full sm:w-64">
+                <input
+                  type="text"
+                  list="missions-activity-list"
+                  aria-label="Type d'activité (tapez ou sélectionnez)"
+                  placeholder="Type d'activité (ex. Plomberie, Serrurerie…)"
+                  value={category === "Tous" ? "" : category}
+                  onChange={(e) => setCategory(e.target.value ? e.target.value : "Tous")}
+                  className="min-h-11 w-full rounded-2xl border border-slate-200 bg-white pl-3.5 pr-11 text-base font-medium text-slate-800 outline-none focus:border-artisan-500 focus:ring-2 focus:ring-artisan-100 sm:text-xs"
+                />
+                <datalist id="missions-activity-list">
+                  {activitySuggestions.map((act) => (
+                    <option key={act} value={act} />
+                  ))}
+                </datalist>
+                {category !== "Tous" && (
+                  <button
+                    type="button"
+                    aria-label="Réinitialiser le type d'activité"
+                    onClick={() => {
+                      setCategory("Tous");
+                      setDebouncedCategory("Tous");
+                    }}
+                    className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             </div>
             <div className="border-t border-slate-100 pt-3">
               <LocationBar tone="artisan" />
             </div>
           </div>
 
+          <p className="text-xs font-semibold text-slate-600 sm:text-sm">
+            {loading
+              ? "Recherche en cours…"
+              : loadError && offers.length === 0
+                ? "Impossible de charger les demandes pour le moment."
+                : isIdSearch
+                  ? `${offers.length} demande${offers.length > 1 ? "s" : ""} trouvée${offers.length > 1 ? "s" : ""} pour l'identifiant ${normalizedIdSearch ?? debouncedQ.trim()}`
+                  : !pos
+                    ? "Sélectionnez votre position ou ville pour afficher les demandes proches"
+                    : `${offers.length} demande${offers.length > 1 ? "s" : ""} trouvée${offers.length > 1 ? "s" : ""} dans un rayon de ${debouncedRadius} km`}
+          </p>
+
           {loading ? (
             <SkeletonList count={4} />
-          ) : !pos ? (
+          ) : !pos && !isIdSearch ? (
             <Empty
               icon={MapPin}
               tone="artisan"
               title="Définissez votre zone"
-              text="Activez votre position GPS ou saisissez votre ville ci-dessus pour afficher les demandes clients dans votre rayon."
+              text="Activez votre position GPS ou saisissez votre ville ci-dessus pour afficher les demandes clients dans votre rayon, ou recherchez directement un identifiant PJ-XXXXXXXX."
             />
           ) : loadError && offers.length === 0 ? (
             <Empty
@@ -263,12 +346,40 @@ function OffresView() {
               text="Appuyez sur Réessayer ci-dessus pour actualiser les demandes proches."
             />
           ) : offers.length === 0 ? (
-            <Empty
-              icon={Inbox}
-              tone="artisan"
-              title="Aucune demande dans ce rayon"
-              text="Élargissez le rayon de recherche pour découvrir plus de demandes."
-            />
+            <div className="space-y-3">
+              <Empty
+                icon={Inbox}
+                tone="artisan"
+                title="Aucune demande trouvée"
+                text="Essayez d'élargir le rayon ou de rechercher dans tous les types d'activités."
+              />
+              <div className="flex flex-wrap justify-center gap-2">
+                {debouncedCategory !== "Tous" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategory("Tous");
+                      setDebouncedCategory("Tous");
+                    }}
+                    className="pj-btn min-h-11 rounded-2xl bg-white px-4 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                  >
+                    Toutes les activités
+                  </button>
+                )}
+                {debouncedRadius < 150 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRadius(150);
+                      setDebouncedRadius(150);
+                    }}
+                    className="pj-btn min-h-11 rounded-2xl bg-artisan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-artisan-400"
+                  >
+                    Élargir à 150 km
+                  </button>
+                )}
+              </div>
+            </div>
           ) : (
             <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
               {offers.map((o) => (

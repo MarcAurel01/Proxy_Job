@@ -94,6 +94,13 @@ function SearchView() {
 
   const isIdSearch = isProxyjobIdSearchQuery(debouncedQ);
   const normalizedIdSearch = normalizeProxyjobIdSearch(debouncedQ);
+  const searchSuggestions = Array.from(
+    new Set([
+      ...CATEGORIES.filter((c) => c.name !== "Autres").map((c) => c.name),
+      ...artisans.map((a) => a.activity).filter(Boolean),
+      ...artisans.flatMap((a) => a.skills ?? []).filter(Boolean),
+    ])
+  ).slice(0, 40);
 
   const load = useCallback(async () => {
     if (!posReady) return;
@@ -142,12 +149,18 @@ function SearchView() {
         <div className="relative">
           <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
           <input
+            list="artisans-search-suggestions"
             aria-label="Rechercher un jobeur ou un service"
             className="w-full rounded-2xl border border-slate-200 bg-slate-50/70 py-3 pl-11 pr-12 text-base text-slate-900 outline-none transition-[border-color,background-color,box-shadow] duration-200 ease-in-out focus:border-client-500 focus:bg-white focus:ring-2 focus:ring-client-100 sm:text-sm"
             placeholder="Rechercher (nom, activité, compétence, ID PJ-…)"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
+          <datalist id="artisans-search-suggestions">
+            {searchSuggestions.map((s) => (
+              <option key={s} value={s} />
+            ))}
+          </datalist>
           {q && (
             <button
               type="button"
@@ -258,16 +271,41 @@ function SearchView() {
           text="Appuyez sur Réessayer ci-dessus pour relancer la recherche."
         />
       ) : artisans.length === 0 ? (
-        <Empty
-          icon={Search}
-          tone="client"
-          title="Aucun résultat"
-          text={
-            isIdSearch
-              ? "Aucun jobeur trouvé pour cet identifiant ProxyJob. Vérifiez les 8 chiffres ou sélectionnez la catégorie « Tous »."
-              : "Essayez d'élargir le rayon ou de changer de catégorie."
-          }
-        />
+        <div className="space-y-3">
+          <Empty
+            icon={Search}
+            tone="client"
+            title="Aucun résultat"
+            text={
+              isIdSearch
+                ? "Aucun jobeur trouvé pour cet identifiant ProxyJob. Vérifiez les 8 chiffres ou sélectionnez la catégorie « Tous »."
+                : "Essayez d'élargir le rayon ou de rechercher dans « Tous » pour inclure les activités personnalisées et compétences."
+            }
+          />
+          <div className="flex flex-wrap justify-center gap-2">
+            {category !== "Tous" && (
+              <button
+                type="button"
+                onClick={() => setCategory("Tous")}
+                className="pj-btn min-h-11 rounded-2xl bg-white px-4 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+              >
+                Rechercher dans « Tous »
+              </button>
+            )}
+            {!isIdSearch && debouncedRadius < 150 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRadius(150);
+                  setDebouncedRadius(150);
+                }}
+                className="pj-btn min-h-11 rounded-2xl bg-client-600 px-4 py-2 text-xs font-semibold text-white hover:bg-client-700"
+              >
+                Élargir à 150 km
+              </button>
+            )}
+          </div>
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
           {artisans.map((a) => (

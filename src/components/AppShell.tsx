@@ -162,13 +162,17 @@ function Shell({
   space,
   title,
   allowAnySpace = false,
+  hideHeader = false,
   hideMobileNav = false,
+  fullHeight = false,
   children,
 }: {
   space: Space;
   title?: string;
   allowAnySpace?: boolean;
+  hideHeader?: boolean;
   hideMobileNav?: boolean;
+  fullHeight?: boolean;
   children: ReactNode;
 }) {
   const { me, loading, logout } = useSession();
@@ -511,7 +515,8 @@ function Shell({
       </aside>
 
       {/* ── Zone principale (Navbar supérieure + Contenu) ── */}
-      <div className="lg:pl-64">
+      <div className={fullHeight ? "flex h-dvh flex-col overflow-hidden lg:pl-64" : "lg:pl-64"}>
+        {!hideHeader && (
         <header className="sticky top-0 z-30 border-b border-slate-200/75 bg-white/85 backdrop-blur-xl">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-1.5 px-3 py-2 sm:px-5 lg:px-6 lg:py-3">
             {/* Gauche : Marque sur mobile/tablette, Fil d'Ariane sur Desktop */}
@@ -685,12 +690,17 @@ function Shell({
             })}
           </nav>
         </header>
+        )}
 
         <main
           id="main-content"
-          className={`animate-pj-fade mx-auto w-full max-w-6xl px-4 pt-5 sm:px-6 lg:pt-7 ${
-            hideMobileNav ? "pb-4 lg:pb-10" : "pb-28 lg:pb-12"
-          }`}
+          className={
+            fullHeight
+              ? "animate-pj-fade mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden p-0 md:px-4 md:py-3"
+              : `animate-pj-fade mx-auto w-full max-w-6xl px-4 sm:px-6 ${
+                  hideHeader ? "pt-3 lg:pt-6" : "pt-5 lg:pt-7"
+                } ${hideMobileNav ? "pb-4 lg:pb-10" : "pb-28 lg:pb-12"}`
+          }
         >
           {publicCfg?.globalAnnouncement && !announcementDismissed && (
             <div
@@ -781,18 +791,29 @@ export default function AppShell({
   space,
   title,
   allowAnySpace = false,
+  hideHeader = false,
   hideMobileNav = false,
+  fullHeight = false,
   children,
 }: {
   space: Space;
   title?: string;
   allowAnySpace?: boolean;
+  hideHeader?: boolean;
   hideMobileNav?: boolean;
+  fullHeight?: boolean;
   children: ReactNode;
 }) {
   return (
     <SessionProvider>
-      <Shell space={space} title={title} allowAnySpace={allowAnySpace} hideMobileNav={hideMobileNav}>
+      <Shell
+        space={space}
+        title={title}
+        allowAnySpace={allowAnySpace}
+        hideHeader={hideHeader}
+        hideMobileNav={hideMobileNav}
+        fullHeight={fullHeight}
+      >
         {children}
       </Shell>
     </SessionProvider>

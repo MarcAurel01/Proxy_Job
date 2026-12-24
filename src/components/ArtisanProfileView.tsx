@@ -317,14 +317,7 @@ export function ArtisanProfileView({ id }: { id: string | null | undefined }) {
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <h1 className="max-w-full truncate font-display text-xl font-bold">{a.name}</h1>
-                  {a.emailVerified && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-artisan-500/20 px-2 py-0.5 text-[10px] font-semibold text-artisan-200 ring-1 ring-artisan-300/30">
-                      <CheckCircle2 size={11} aria-hidden="true" /> Vérifié
-                    </span>
-                  )}
-                </div>
+                <h1 className="max-w-full truncate font-display text-xl font-bold">{a.name}</h1>
                 <div className="mt-1">
                   <PresenceBadge userId={a.id} showLastSeen inverted />
                 </div>

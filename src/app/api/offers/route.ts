@@ -7,6 +7,8 @@ import { hasSpace } from "@/lib/spaces";
 import { haversineKm } from "@/lib/distance";
 import { roundPublicCoord } from "@/lib/geo";
 import { AUTRES, DEFAULT_LOCATION, isStandardCategory } from "@/lib/constants";
+import { matchesCategoryFilter, matchesSearchQuery } from "@/lib/search";
+import { isProxyjobIdSearchQuery, normalizeProxyjobIdSearch } from "@/lib/proxyjob-id";
 import { notify } from "@/lib/notify";
 import { sanitizeText, validateImageUrl } from "@/lib/validation";
 import type { OfferItem, ProposalItem } from "@/lib/types";
@@ -22,6 +24,9 @@ export async function GET(req: NextRequest) {
   const status = url.searchParams.get("status") || "";
   const radius = Number(url.searchParams.get("radius") || 25);
   const category = url.searchParams.get("category") || "";
+  const rawQ = (url.searchParams.get("q") || "").trim();
+  const qId = normalizeProxyjobIdSearch(rawQ);
+  const isIdSearch = isProxyjobIdSearchQuery(rawQ);
   const lat = Number(url.searchParams.get("lat") || me.lat || DEFAULT_LOCATION.lat);
   const lng = Number(url.searchParams.get("lng") || me.lng || DEFAULT_LOCATION.lng);
 
@@ -124,11 +129,15 @@ export async function GET(req: NextRequest) {
         createdAt: r.createdAt.toISOString(),
       };
     })
-    .filter((o) => o.distanceKm <= radius)
+    .filter((o) => (isIdSearch ? true : o.distanceKm <= radius))
+    .filter((o) => matchesCategoryFilter(o.category, category, isStandardCategory, AUTRES))
     .filter((o) => {
-      if (!category || category === "Tous") return true;
-      if (category === AUTRES) return !isStandardCategory(o.category);
-      return o.category.toLowerCase() === category.toLowerCase();
+      if (!rawQ) return true;
+      if (qId && o.clientProxyjobId === qId) return true;
+      return matchesSearchQuery(
+        [o.title, o.description, o.category, o.clientName, o.clientProxyjobId],
+        rawQ
+      );
     });
 
   list.sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0));

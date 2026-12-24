@@ -42,6 +42,7 @@ import {
   roundPublicCoord,
 } from "./geo";
 import { sanitizeText, validateImageUrl } from "./validation";
+import { matchesCategoryFilter, matchesSearchQuery } from "./search";
 import {
   isProxyjobIdSearchQuery,
   isValidProxyjobId,
@@ -320,17 +321,14 @@ async function listArtisans(searchParams: URLSearchParams) {
       if (isIdSearch) return true;
       return a.distanceKm !== null && a.distanceKm <= radius;
     })
-    .filter((a) => {
-      if (!category || category === "Tous") return true;
-      if (category === AUTRES) return !isStandardCategory(a.activity);
-      return a.activity.toLowerCase() === category.toLowerCase();
-    })
+    .filter((a) => matchesCategoryFilter(a.activity, category, isStandardCategory, AUTRES))
     .filter((a) => {
       if (!q) return true;
       if (qId && a.proxyjob_id === qId) return true;
-      return `${a.name} ${a.activity} ${a.proxyjob_id} ${(a.skills || []).join(" ")}`
-        .toLowerCase()
-        .includes(q);
+      return matchesSearchQuery(
+        [a.name, a.activity, a.companyName, a.description, a.city, a.proxyjob_id, a.skills],
+        rawQ
+      );
     });
 
   list.sort((a, b) =>
@@ -575,6 +573,9 @@ async function listOffers(searchParams: URLSearchParams) {
   const status = searchParams.get("status") || "";
   const radius = parseRadiusParam(searchParams.get("radius"));
   const category = searchParams.get("category") || "";
+  const rawQ = (searchParams.get("q") || "").trim();
+  const qId = normalizeProxyjobIdSearch(rawQ);
+  const isIdSearch = isProxyjobIdSearchQuery(rawQ);
   const viewer = resolveOptionalCoords(
     searchParams.get("lat"),
     searchParams.get("lng"),
@@ -669,7 +670,7 @@ async function listOffers(searchParams: URLSearchParams) {
     return { offers: list };
   }
 
-  if (!viewer) {
+  if (!viewer && !isIdSearch) {
     return { offers: [], locationRequired: true };
   }
 
@@ -699,12 +700,12 @@ async function listOffers(searchParams: URLSearchParams) {
   const list: OfferItem[] = rawFeedOffers
     .map((r) => {
       const oCoords = resolveOptionalCoords(r.lat, r.lng);
-      if (!oCoords) return null;
-      const distanceKm = haversineKm(viewer.lat, viewer.lng, oCoords.lat, oCoords.lng);
+      if (!oCoords && !isIdSearch) return null;
+      const distanceKm =
+        viewer && oCoords ? haversineKm(viewer.lat, viewer.lng, oCoords.lat, oCoords.lng) : null;
       const city =
         (r.city || "").trim() ||
-        nearestKnownCity(oCoords.lat, oCoords.lng, 30)?.city ||
-        "";
+        (oCoords ? nearestKnownCity(oCoords.lat, oCoords.lng, 30)?.city || "" : "");
       return {
         id: r.id,
         clientId: r.clientId,
@@ -729,14 +730,18 @@ async function listOffers(searchParams: URLSearchParams) {
       } satisfies OfferItem;
     })
     .filter((o): o is NonNullable<typeof o> => o !== null)
-    .filter((o) => (o.distanceKm ?? 0) <= radius)
+    .filter((o) => (isIdSearch ? true : o.distanceKm !== null && o.distanceKm <= radius))
+    .filter((o) => matchesCategoryFilter(o.category, category, isStandardCategory, AUTRES))
     .filter((o) => {
-      if (!category || category === "Tous") return true;
-      if (category === AUTRES) return !isStandardCategory(o.category);
-      return o.category.toLowerCase() === category.toLowerCase();
+      if (!rawQ) return true;
+      if (qId && o.clientProxyjobId === qId) return true;
+      return matchesSearchQuery(
+        [o.title, o.description, o.category, o.city, o.clientName, o.clientProxyjobId],
+        rawQ
+      );
     });
 
-  list.sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
+  list.sort((a, b) => (a.distanceKm ?? Number.MAX_SAFE_INTEGER) - (b.distanceKm ?? Number.MAX_SAFE_INTEGER));
   return { offers: list, locationRequired: false };
 }
 

@@ -11,6 +11,7 @@ import {
   formatFileSize,
   MAX_DOCUMENT_RAW_BYTES,
   safeDocumentDataUrl,
+  safeDownloadFilename,
   safeImageSrc,
   safeMapsUrl,
 } from "@/lib/validation";
@@ -1438,7 +1439,7 @@ function Messenger() {
                             {m.document && safeDocUrl && (
                               <a
                                 href={safeDocUrl}
-                                download={m.document.name}
+                                download={safeDownloadFilename(m.document.name)}
                                 className={`flex min-w-56 items-center gap-3 px-3.5 py-3 transition-opacity hover:opacity-95 ${
                                   mine ? "text-white" : "text-slate-900"
                                 }`}

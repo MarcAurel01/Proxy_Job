@@ -31,6 +31,16 @@ export function safeDocumentDataUrl(raw: unknown, mimeType?: string): string {
   return val;
 }
 
+export function safeDownloadFilename(raw: unknown, fallback = "document"): string {
+  const cleaned = sanitizeText(raw, 160)
+    .replace(/[\/\\<>:"|?*]/g, "_")
+    .replace(/\.{2,}/g, ".")
+    .replace(/^[.\s]+|[.\s]+$/g, "")
+    .slice(0, 160);
+  if (!cleaned || /^[._\s-]+$/.test(cleaned)) return fallback;
+  return cleaned;
+}
+
 export function validateDocumentAttachment(input: unknown):
   | { ok: true; value: { name: string; mimeType: string; size: number; dataUrl: string } }
   | { ok: false; error: string } {
@@ -38,7 +48,7 @@ export function validateDocumentAttachment(input: unknown):
     return { ok: false, error: "Document invalide." };
   }
   const obj = input as Record<string, unknown>;
-  const name = sanitizeText(obj.name, 160);
+  const name = safeDownloadFilename(obj.name, "");
   const mimeType = typeof obj.mimeType === "string" ? obj.mimeType.trim().toLowerCase() : "";
   const size = typeof obj.size === "number" ? Math.round(obj.size) : Number(obj.size);
   if (!name) return { ok: false, error: "Nom de document invalide." };

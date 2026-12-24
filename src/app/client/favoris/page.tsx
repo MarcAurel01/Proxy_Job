@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import { ArtisanCard } from "@/components/cards";
+import { PageHeroHeader } from "@/components/PageHeroHeader";
 import { Empty, SkeletonList } from "@/components/ui";
 import { api, peekApi } from "@/lib/api-client";
 import type { ArtisanListItem } from "@/lib/types";
@@ -11,7 +12,7 @@ import { Heart, Search } from "lucide-react";
 
 export default function FavorisPage() {
   return (
-    <AppShell space="client" title="Favoris">
+    <AppShell space="client" hideHeader title="Favoris">
       <FavorisView />
     </AppShell>
   );
@@ -45,7 +46,29 @@ function FavorisView() {
 
   return (
     <div className="space-y-5">
-      <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">Mes jobeurs favoris</h1>
+      <PageHeroHeader
+        title="Favoris"
+        subtitle="Retrouvez et recontactez vos jobeurs préférés en un clic"
+        icon={Heart}
+        tone="client"
+        badge={
+          !loading && !loadError ? (
+            <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-semibold text-white ring-1 ring-white/25 tabular-nums">
+              {artisans.length}
+            </span>
+          ) : null
+        }
+        right={
+          <Link
+            href="/client/recherche"
+            aria-label="Explorer plus de jobeurs"
+            title="Explorer plus de jobeurs"
+            className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 text-white backdrop-blur-xs hover:bg-white/25"
+          >
+            <Search size={18} aria-hidden="true" />
+          </Link>
+        }
+      />
 
       {loadError && (
         <div role="alert" className="animate-pj-pop flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
@@ -62,26 +85,6 @@ function FavorisView() {
           </button>
         </div>
       )}
-
-      <div className="soft-card flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
-        <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-500">
-            <Heart size={18} aria-hidden="true" className="fill-red-500" />
-          </span>
-          <div>
-            <p className="font-display text-sm font-bold text-slate-900">
-              Vos jobeurs favoris{!loading && !loadError ? ` (${artisans.length})` : ""}
-            </p>
-            <p className="text-xs text-slate-600">Retrouvez et recontactez vos prestataires préférés en un clic.</p>
-          </div>
-        </div>
-        <Link
-          href="/client/recherche"
-          className="pj-btn min-h-11 rounded-xl bg-client-50 px-3.5 py-2 text-xs font-semibold text-client-700 hover:bg-client-100"
-        >
-          <Search size={14} aria-hidden="true" /> Explorer plus de jobeurs
-        </Link>
-      </div>
 
       {loading ? (
         <SkeletonList count={4} />

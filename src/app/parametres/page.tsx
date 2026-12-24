@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import AppShell, { useSession } from "@/components/AppShell";
+import { PageHeroHeader } from "@/components/PageHeroHeader";
 import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
-import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { CURRENCY_OPTIONS } from "@/lib/currency";
 import { useCurrency } from "@/lib/use-currency";
 import {
@@ -20,7 +20,7 @@ import {
 
 export default function ParametresPage() {
   return (
-    <AppShell space="client" allowAnySpace title="Paramètres">
+    <AppShell space="client" allowAnySpace hideHeader title="Paramètres">
       <ParametresHubView />
     </AppShell>
   );
@@ -77,10 +77,11 @@ function ParametresHubView() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <SettingsPageHeader
+      <PageHeroHeader
         title="Paramètres"
-        subtitle="Sélectionnez une rubrique pour modifier vos informations et préférences."
+        subtitle="Sélectionnez une rubrique pour modifier vos informations et préférences"
         icon={Settings}
+        tone="settings"
         backHref="/profil"
         backLabel="Mon compte"
       />

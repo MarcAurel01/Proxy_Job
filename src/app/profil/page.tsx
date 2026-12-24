@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SessionProvider, useSession } from "@/components/AppShell";
-import { BackButton } from "@/components/BackButton";
 import { Lightbox } from "@/components/Lightbox";
+import { PageHeroHeader } from "@/components/PageHeroHeader";
 import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
 import { Avatar } from "@/components/ui";
 import { api } from "@/lib/api-client";
@@ -85,22 +85,26 @@ function ProfilView() {
 
   return (
     <div className="min-h-dvh bg-[var(--surface-canvas)]">
-      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <BackButton fallbackHref={fallbackHref} />
-            <h1 className="font-display text-lg font-bold tracking-tight text-slate-900">Mon compte</h1>
-          </div>
-          <Link href={fallbackHref} className="pj-interactive flex shrink-0 items-center gap-2 rounded-xl p-1">
-            <img src="/images/proxyjob-icon.webp" alt="ProxyJob" width={28} height={28} className="h-7 w-7 object-contain" />
-          </Link>
-        </div>
-      </header>
-
-      <main id="main-content" className="animate-pj-fade mx-auto max-w-4xl space-y-5 px-4 py-6 pb-16 sm:px-6">
-        {/* Identité */}
-        <section className="rounded-3xl bg-gradient-to-br from-client-600 via-client-700 to-client-800 p-5 text-white shadow-[var(--shadow-float-client)] sm:p-6">
-          <div className="flex flex-wrap items-center gap-4">
+      <main id="main-content" className="animate-pj-fade mx-auto max-w-4xl space-y-5 px-4 py-4 pb-16 sm:px-6 sm:py-6">
+        {/* Identité intégrée à l'en-tête hero (sans barre supérieure) */}
+        <PageHeroHeader
+          title="Mon compte"
+          subtitle="Votre identité ProxyJob, vos espaces et vos préférences"
+          icon={Settings}
+          tone="client"
+          backHref={fallbackHref}
+          backLabel="Retour"
+          right={
+            <Link
+              href={fallbackHref}
+              className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 p-2 backdrop-blur-xs hover:bg-white/25"
+              aria-label="Accueil ProxyJob"
+            >
+              <img src="/images/proxyjob-icon.webp" alt="ProxyJob" width={26} height={26} className="h-6 w-6 object-contain" />
+            </Link>
+          }
+        >
+          <div className="flex flex-wrap items-center gap-4 border-t border-white/15 pt-4">
             {me.user.avatar ? (
               <button
                 type="button"
@@ -143,7 +147,7 @@ function ProfilView() {
               Voir mon aperçu public
             </Link>
           </div>
-        </section>
+        </PageHeroHeader>
 
         {/* Espaces activés */}
         <section className="soft-card p-5">

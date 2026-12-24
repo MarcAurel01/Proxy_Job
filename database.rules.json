@@ -5,6 +5,12 @@
         ".read": "auth != null && auth.token.suspended !== true && (auth.token.email_verified == true || auth.token.phone_number != null)",
         ".write": "auth != null && auth.uid == $userId && auth.token.suspended !== true && (auth.token.email_verified == true || auth.token.phone_number != null)",
         ".validate": "newData.exists() && newData.hasChildren(['online', 'lastSeen']) && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber() && newData.child('lastSeen').val() >= now - 60000 && newData.child('lastSeen').val() <= now + 5000",
+        "online": {
+          ".validate": "newData.isBoolean()"
+        },
+        "lastSeen": {
+          ".validate": "newData.isNumber() && newData.val() >= now - 60000 && newData.val() <= now + 5000"
+        },
         "$other": {
           ".validate": false
         }

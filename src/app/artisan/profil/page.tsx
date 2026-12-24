@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import AppShell, { useSession } from "@/components/AppShell";
+import { PageHeroHeader } from "@/components/PageHeroHeader";
 import { Empty } from "@/components/ui";
 import { PortfolioViewerModal } from "@/components/PortfolioViewerModal";
 import { PhotoPicker } from "@/components/PhotoPicker";
@@ -16,7 +17,7 @@ const MAX_GALLERY_PHOTOS = 10;
 
 export default function ArtisanProfilPage() {
   return (
-    <AppShell space="artisan" title="Profil pro">
+    <AppShell space="artisan" hideHeader title="Profil pro">
       <ProfilEditor />
     </AppShell>
   );
@@ -312,7 +313,14 @@ function ProfilEditor() {
 
   return (
     <div className="grid grid-cols-1 items-start gap-5 pb-4 lg:grid-cols-12">
-      <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl lg:col-span-12">Profil professionnel</h1>
+      <div className="lg:col-span-12">
+        <PageHeroHeader
+          title="Profil pro"
+          subtitle="Présentez votre activité, vos compétences et votre portfolio"
+          icon={Briefcase}
+          tone="artisan"
+        />
+      </div>
       <div className="space-y-4 lg:col-span-7">
         {(profile?.proxyjob_id || me?.user?.proxyjob_id) && (
           <ProxyJobIdBadge proxyjobId={profile?.proxyjob_id || me?.user?.proxyjob_id} />

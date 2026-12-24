@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import { ArtisanCard } from "@/components/cards";
 import { LocationBar } from "@/components/LocationBar";
+import { PageHeroHeader } from "@/components/PageHeroHeader";
 import { RadiusSlider } from "@/components/RadiusSlider";
 import { CategoryIcon, Empty, SkeletonList } from "@/components/ui";
 import { api, peekApi } from "@/lib/api-client";
@@ -16,7 +17,7 @@ import { MapPin, Search, X } from "lucide-react";
 
 export default function RecherchePage() {
   return (
-    <AppShell space="client" title="Recherche">
+    <AppShell space="client" hideHeader title="Recherche">
       <Suspense fallback={<SkeletonList count={4} />}>
         <SearchView />
       </Suspense>
@@ -144,7 +145,19 @@ function SearchView() {
 
   return (
     <div className="space-y-5">
-      <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">Rechercher un jobeur</h1>
+      <PageHeroHeader
+        title="Rechercher un jobeur"
+        subtitle="Trouvez par nom, métier, activité personnalisée, compétence ou ID PJ-…"
+        icon={Search}
+        tone="client"
+        badge={
+          !loading && (pos || isIdSearch) && !(loadError && artisans.length === 0) ? (
+            <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-semibold text-white ring-1 ring-white/25 tabular-nums">
+              {artisans.length}
+            </span>
+          ) : null
+        }
+      />
       <div className="soft-card p-4 sm:p-5">
         <div className="relative">
           <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />

@@ -7,6 +7,7 @@ import AppShell, { useSession } from "@/components/AppShell";
 import { OfferCard } from "@/components/cards";
 import { LocationBar } from "@/components/LocationBar";
 import { OfferLifecycleStepper } from "@/components/OfferLifecycleStepper";
+import { PageHeroHeader } from "@/components/PageHeroHeader";
 import { PresenceBadge } from "@/components/PresenceBadge";
 import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
 import { RadiusSlider } from "@/components/RadiusSlider";
@@ -18,7 +19,7 @@ import { useCurrency } from "@/lib/use-currency";
 import { getStoredLocation, LOCATION_EVENT, type StoredLocation } from "@/lib/location";
 import { isProxyjobIdSearchQuery, normalizeProxyjobIdSearch } from "@/lib/proxyjob-id";
 import type { OfferItem, OfferStatus } from "@/lib/types";
-import { Inbox, MapPin, MessageCircle, Search, Send, X, Zap } from "lucide-react";
+import { Briefcase, Inbox, MapPin, MessageCircle, Search, Send, X, Zap } from "lucide-react";
 
 type Tab = "offres" | "candidatures";
 
@@ -44,7 +45,7 @@ type MyProposal = {
 
 export default function ArtisanOffresPage() {
   return (
-    <AppShell space="artisan" title="Missions">
+    <AppShell space="artisan" hideHeader title="Missions">
       <Suspense fallback={<SkeletonList count={4} />}>
         <OffresView />
       </Suspense>
@@ -205,7 +206,19 @@ function OffresView() {
 
   return (
     <div className="space-y-5">
-      <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 sm:text-xl">Missions et candidatures</h1>
+      <PageHeroHeader
+        title="Missions & candidatures"
+        subtitle="Explorez les demandes proches et suivez vos propositions"
+        icon={Briefcase}
+        tone="artisan"
+        badge={
+          pending > 0 ? (
+            <span className="rounded-full bg-slate-950/15 px-2.5 py-0.5 text-[11px] font-semibold text-slate-950 ring-1 ring-slate-950/15 tabular-nums">
+              {pending} en attente
+            </span>
+          ) : null
+        }
+      />
       <div role="tablist" aria-label="Missions et candidatures" className="soft-card mx-auto grid max-w-xl grid-cols-2 bg-slate-100/90 p-1.5">
         {(
           [

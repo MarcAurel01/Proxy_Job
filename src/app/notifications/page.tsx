@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AppShell, { useSession } from "@/components/AppShell";
-import { BackButton } from "@/components/BackButton";
+import { PageHeroHeader } from "@/components/PageHeroHeader";
 import { Empty, SkeletonList } from "@/components/ui";
 import { api, cacheMe, peekApi } from "@/lib/api-client";
 import { sanitizeInternalPath } from "@/lib/validation";
@@ -29,7 +29,7 @@ const ICON_MAP: Record<string, { icon: LucideIcon; cls: string }> = {
 
 export default function NotificationsPage() {
   return (
-    <AppShell space="client" allowAnySpace title="Notifications">
+    <AppShell space="client" allowAnySpace hideHeader title="Notifications">
       <NotificationsView />
     </AppShell>
   );
@@ -159,28 +159,31 @@ function NotificationsView() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <BackButton fallbackHref={me.spaces.includes("client") ? "/client" : "/artisan"} />
-          <div className="min-w-0">
-            <h1 className="font-display truncate text-xl font-bold tracking-tight text-slate-900">
-              Notifications
-            </h1>
-            <p className="text-xs font-semibold text-slate-600">
+      <PageHeroHeader
+        title="Notifications"
+        subtitle="Restez informé de vos demandes, propositions et validations"
+        icon={Bell}
+        tone="client"
+        backHref={me.spaces.includes("client") ? "/client" : "/artisan"}
+        badge={
+          unreadCount > 0 ? (
+            <span className="rounded-full bg-artisan-500 px-2.5 py-0.5 text-[11px] font-semibold text-slate-950 shadow-2xs tabular-nums">
               {unreadCount} non lue{unreadCount > 1 ? "s" : ""}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={readAll}
-          disabled={markingAll || unreadCount === 0}
-          className="pj-btn min-h-11 shrink-0 rounded-2xl bg-client-50 px-3.5 py-2 text-xs font-semibold text-client-700 ring-1 ring-client-200/80 hover:bg-client-100 disabled:opacity-50"
-        >
-          <CheckCheck size={15} aria-hidden="true" />
-          {markingAll ? "En cours…" : "Tout lire"}
-        </button>
-      </div>
+            </span>
+          ) : null
+        }
+        right={
+          <button
+            type="button"
+            onClick={readAll}
+            disabled={markingAll || unreadCount === 0}
+            className="pj-btn min-h-11 shrink-0 rounded-2xl border border-white/25 bg-white/15 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xs hover:bg-white/25 disabled:opacity-45"
+          >
+            <CheckCheck size={15} aria-hidden="true" />
+            <span className="hidden sm:inline">{markingAll ? "En cours…" : "Tout lire"}</span>
+          </button>
+        }
+      />
       <div className="space-y-3">
         {loadError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">

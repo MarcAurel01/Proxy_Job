@@ -24,16 +24,18 @@ import {
 import { validateContact, validatePassword, validatePhone } from "@/lib/validation";
 import { AUTRES, CATEGORIES } from "@/lib/constants";
 import type { Space } from "@/lib/types";
-import { BackButton } from "@/components/BackButton";
+import { PageHeroHeader } from "@/components/PageHeroHeader";
 import {
   ArrowRight,
   CheckCircle2,
   Eye,
   EyeOff,
   Home,
+  LogIn,
   MailCheck,
   ShieldCheck,
   Smartphone,
+  UserPlus,
   Users,
   Wrench,
 } from "lucide-react";
@@ -289,7 +291,11 @@ function AuthView() {
       setRequiresEmailCheck(Boolean(res.emailVerificationRequired && contactCheck.kind === "email"));
       setEmailConfirmed(!res.emailVerificationRequired);
       setStep3PhoneVerified(contactCheck.kind === "phone" && !res.emailVerificationRequired);
-      setVerifyError("");
+      setVerifyError(
+        res.emailVerificationRequired && res.verificationEmailSent === false
+          ? "Votre compte est créé, mais l'email de confirmation n'a pas pu être envoyé automatiquement. Cliquez sur « Renvoyer l'email » ci-dessous."
+          : ""
+      );
       setVerifyMessage("");
       setLoading(false);
       setStep(3);
@@ -527,21 +533,37 @@ function AuthView() {
 
   return (
     <div className="min-h-dvh bg-[var(--surface-canvas)]">
-      <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <BackButton fallbackHref="/bienvenue" />
-            <h1 className="font-display text-lg font-bold text-slate-900">
-              {mode === "login" ? "Connexion" : "Inscription"}
-            </h1>
-          </div>
-          <Link href="/bienvenue" className="hidden transition-transform duration-200 hover:scale-[1.02] sm:block">
-            <img src="/images/proxyjob-full.webp" alt="ProxyJob" width={120} height={40} className="h-7 w-auto object-contain" />
-          </Link>
-        </div>
-      </header>
+      <div className="mx-auto max-w-5xl px-4 pt-4 sm:px-6 sm:pt-6">
+        <PageHeroHeader
+          title={mode === "login" ? "Connexion" : "Inscription"}
+          subtitle={
+            mode === "login"
+              ? "Accédez à vos espaces Client et Jobeur en toute sécurité"
+              : "Créez votre compte ProxyJob en quelques secondes"
+          }
+          icon={mode === "login" ? LogIn : UserPlus}
+          tone="client"
+          backHref="/bienvenue"
+          backLabel="Retour"
+          right={
+            <Link
+              href="/bienvenue"
+              className="pj-interactive flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 p-2 backdrop-blur-xs hover:bg-white/25"
+              aria-label="Accueil ProxyJob"
+            >
+              <img
+                src="/images/proxyjob-icon.webp"
+                alt="ProxyJob"
+                width={26}
+                height={26}
+                className="h-6 w-6 object-contain"
+              />
+            </Link>
+          }
+        />
+      </div>
 
-      <main id="main-content" className="animate-pj-fade mx-auto grid max-w-5xl grid-cols-1 items-start gap-8 px-4 py-6 pb-16 sm:px-6 lg:grid-cols-12 lg:py-10">
+      <main id="main-content" className="animate-pj-fade mx-auto grid max-w-5xl grid-cols-1 items-start gap-8 px-4 py-6 pb-16 sm:px-6 lg:grid-cols-12 lg:py-8">
         {/* Panneau marque latéral desktop */}
         <aside className="soft-card-hover hidden p-7 lg:col-span-5 lg:block">
           <div className="flex items-center gap-3.5">
@@ -1104,6 +1126,15 @@ function AuthView() {
                             {showSignupPwd ? <EyeOff size={18} /> : <Eye size={18} />}
                           </button>
                         </div>
+                        <p
+                          className={`mt-1 text-xs font-medium ${
+                            form.password.length >= 8 ? "text-emerald-700" : "text-slate-500"
+                          }`}
+                        >
+                          {form.password.length >= 8
+                            ? "Longueur valide (8 caractères minimum atteints)."
+                            : `${form.password.length}/8 caractères minimum.`}
+                        </p>
                       </div>
                     )}
 

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { SessionProvider, useSession } from "@/components/AppShell";
+import AppShell, { useSession } from "@/components/AppShell";
 import { Lightbox } from "@/components/Lightbox";
 import { PageHeroHeader } from "@/components/PageHeroHeader";
 import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
@@ -24,44 +24,21 @@ import {
 
 export default function ProfilPage() {
   return (
-    <SessionProvider>
+    <AppShell space="client" allowAnySpace hideHeader>
       <ProfilView />
-    </SessionProvider>
+    </AppShell>
   );
 }
 
 function ProfilView() {
   const router = useRouter();
-  const { me, loading: sessionLoading, loggingOut, refresh, logout } = useSession();
+  const { me, loggingOut, refresh, logout } = useSession();
 
   const [activating, setActivating] = useState<Space | null>(null);
   const [spaceError, setSpaceError] = useState("");
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [avatarView, setAvatarView] = useState(false);
 
-  useEffect(() => {
-    if (!sessionLoading && (!me || me.emailVerificationRequired)) {
-      router.replace(me?.emailVerificationRequired ? "/auth?verify=1" : "/auth");
-    }
-  }, [me, sessionLoading, router]);
-
-  if (sessionLoading && !me) {
-    return (
-      <div role="status" aria-label="Chargement du compte" className="min-h-dvh bg-[var(--surface-canvas)]">
-        <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
-          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <div className="pj-skeleton h-9 w-36 rounded-2xl" />
-            <div className="pj-skeleton h-8 w-8 rounded-xl" />
-          </div>
-        </header>
-        <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6">
-          <div className="pj-skeleton h-40 rounded-3xl" />
-          <div className="pj-skeleton h-32 rounded-3xl" />
-          <div className="pj-skeleton h-20 rounded-3xl" />
-        </div>
-      </div>
-    );
-  }
   if (!me || me.emailVerificationRequired) return null;
 
   const hasClient = me.spaces.includes("client");
@@ -84,8 +61,7 @@ function ProfilView() {
   }
 
   return (
-    <div className="min-h-dvh bg-[var(--surface-canvas)]">
-      <main id="main-content" className="animate-pj-fade mx-auto max-w-4xl space-y-5 px-4 py-4 pb-16 sm:px-6 sm:py-6">
+    <div className="animate-pj-fade space-y-5 pb-8">
         {/* Identité intégrée à l'en-tête hero (sans barre supérieure) */}
         <PageHeroHeader
           title="Mon compte"
@@ -344,7 +320,6 @@ function ProfilView() {
             </button>
           )}
         </section>
-      </main>
 
       {avatarView && me.user.avatar && (
         <Lightbox images={[{ src: me.user.avatar, alt: me.user.name }]} onClose={() => setAvatarView(false)} />

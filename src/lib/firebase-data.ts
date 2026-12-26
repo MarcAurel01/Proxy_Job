@@ -699,7 +699,13 @@ async function listOffers(searchParams: URLSearchParams) {
 
   const list: OfferItem[] = rawFeedOffers
     .map((r) => {
-      const oCoords = resolveOptionalCoords(r.lat, r.lng);
+      const fallbackCity = !isValidGeoPoint(r.lat, r.lng) ? lookupCityCoords(r.city) : null;
+      const oCoords = resolveOptionalCoords(
+        r.lat,
+        r.lng,
+        fallbackCity?.lat,
+        fallbackCity?.lng
+      );
       if (!oCoords && !isIdSearch) return null;
       const distanceKm =
         viewer && oCoords ? haversineKm(viewer.lat, viewer.lng, oCoords.lat, oCoords.lng) : null;

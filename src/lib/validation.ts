@@ -100,7 +100,6 @@ export type ContactValidationResult =
 
 const SYNTHETIC_PHONE_DOMAIN = "@phone.proxijob.app";
 const EMAIL_RE = /^[^\s@]+@(?:[^\s@.]+\.)+[^\s@.]{2,}$/;
-const FR_NATIONAL_RE = /^0[1-9]\d{8}$/;
 const FR_INTL_RE = /^\+33[1-9]\d{8}$/;
 const E164_RE = /^\+[1-9]\d{7,14}$/;
 
@@ -180,16 +179,14 @@ export function validatePhone(raw: string): ValidationResult {
     cleaned = `+${cleaned.slice(2)}`;
   }
 
-  // Vérification format local 10 chiffres (0…) ou international E.164 (+indicatif…)
+  // Vérification internationale stricte E.164 (+indicatif…) sans supposer la France (+33)
   let subscriberDigits = "";
   if (cleaned.startsWith("0")) {
-    if (!FR_NATIONAL_RE.test(cleaned)) {
-      return {
-        ok: false,
-        error: "Numéro local invalide : 10 chiffres requis (ou format international +indicatif, ex. +229 01 97 00 00 00).",
-      };
-    }
-    subscriberDigits = cleaned.slice(2);
+    return {
+      ok: false,
+      error:
+        "Ajoutez l'indicatif de votre pays devant le numéro (ex. +229 01 97 00 00 00, +225 07 00 00 00 00, +33 6 12 34 56 78).",
+    };
   } else if (cleaned.startsWith("+33")) {
     if (!FR_INTL_RE.test(cleaned)) {
       return {

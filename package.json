@@ -4,10 +4,11 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "build:hosting": "node scripts/sync-public.mjs --prebuild && next build && node scripts/sync-public.mjs",
+    "build:hosting": "npm run verify:invariants && node scripts/sync-public.mjs --prebuild && next build && node scripts/sync-public.mjs",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "verify:invariants": "tsx scripts/verify-app-invariants.ts",
     "backup:firestore": "tsx scripts/backup-firestore.ts",
     "restore:firestore": "tsx scripts/restore-firestore.ts"
   },

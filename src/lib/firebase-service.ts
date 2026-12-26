@@ -426,11 +426,13 @@ export async function registerFirebase(params: {
   const token = await fbUser.getIdToken();
 
   // Envoi réel de l'email de vérification uniquement pour les comptes email
+  let verificationEmailSent = contactCheck.kind !== "email";
   if (contactCheck.kind === "email") {
     try {
       await sendEmailVerification(fbUser);
+      verificationEmailSent = true;
     } catch {
-      // Ne bloque pas la création du compte si le quota d'envoi email est atteint
+      verificationEmailSent = false;
     }
   }
 
@@ -505,6 +507,7 @@ export async function registerFirebase(params: {
     token,
     spaces,
     emailVerificationRequired,
+    verificationEmailSent,
   };
 }
 
@@ -562,6 +565,8 @@ export async function loginFirebase(contact: string, password: string): Promise<
     const cleanEmail = isSyntheticPhoneEmail(fbUser.email) ? "" : fbUser.email || "";
     const fallbackName =
       fbUser.displayName || (cleanEmail ? cleanEmail.split("@")[0] : contactCheck.value);
+    const avatarCheck = validateImageUrl(fbUser.photoURL ?? "");
+    const safeAvatar = avatarCheck.ok ? avatarCheck.value : "";
     userDoc = await persistUserAtomic({
       uid: fbUser.uid,
       fbUser,
@@ -571,7 +576,7 @@ export async function loginFirebase(contact: string, password: string): Promise<
         name: fallbackName,
         phone: contactCheck.kind === "phone" ? contactCheck.value : fbUser.phoneNumber || "",
         bio: "",
-        avatar: fbUser.photoURL || "",
+        avatar: safeAvatar,
         city: "",
         lat: null,
         lng: null,

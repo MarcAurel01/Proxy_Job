@@ -53,6 +53,7 @@ export type AuthResult = {
   isNewUser?: boolean;
   needsProfileCompletion?: boolean;
   emailVerificationRequired?: boolean;
+  verificationEmailSent?: boolean;
 };
 
 export type ArtisanListItem = {

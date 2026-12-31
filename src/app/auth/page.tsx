@@ -288,6 +288,12 @@ function AuthView() {
       }
       setCreatedContact({ kind: contactCheck.kind, value: contactCheck.value });
       setRegisteredSpaces(res.spaces);
+      try {
+        window.sessionStorage.setItem("pj_show_install_after_signup", "1");
+        window.sessionStorage.removeItem("pj_pwa_dismissed_session");
+      } catch {
+        // Ignorer
+      }
       setRequiresEmailCheck(Boolean(res.emailVerificationRequired && contactCheck.kind === "email"));
       setEmailConfirmed(!res.emailVerificationRequired);
       setStep3PhoneVerified(contactCheck.kind === "phone" && !res.emailVerificationRequired);
@@ -408,6 +414,12 @@ function AuthView() {
           : { kind: "email", value: res.user.email || googleEmail }
       );
       setRegisteredSpaces(res.spaces);
+      try {
+        window.sessionStorage.setItem("pj_show_install_after_signup", "1");
+        window.sessionStorage.removeItem("pj_pwa_dismissed_session");
+      } catch {
+        // Ignorer
+      }
       setLoading(false);
       setStep(3);
     } catch (e) {

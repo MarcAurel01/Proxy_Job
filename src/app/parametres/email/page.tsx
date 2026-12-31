@@ -4,6 +4,7 @@ import { useState } from "react";
 import AppShell, { useSession } from "@/components/AppShell";
 import { SETTINGS_INPUT_CLS, SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { api } from "@/lib/api-client";
+import { triggerAccountEventNotif } from "@/lib/push-notifications";
 import { validateEmail } from "@/lib/validation";
 import { CheckCircle2, Mail } from "lucide-react";
 
@@ -50,6 +51,7 @@ function ParametresEmailView() {
           ? `Un lien de confirmation vient d'être envoyé à ${res.email}. Cliquez dessus pour finaliser le changement d'adresse.`
           : `Adresse email mise à jour : ${res.email}.`
       );
+      void triggerAccountEventNotif("email_change_requested", res.email);
       await refresh();
     } catch (e) {
       setError((e as Error).message || "Impossible de modifier l'adresse email.");

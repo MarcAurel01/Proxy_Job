@@ -7,6 +7,7 @@ import { PhotoPicker } from "@/components/PhotoPicker";
 import { SETTINGS_INPUT_CLS, SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { Avatar } from "@/components/ui";
 import { api } from "@/lib/api-client";
+import { triggerAccountEventNotif } from "@/lib/push-notifications";
 import {
   clearStoredLocation,
   geocodeCity,
@@ -117,6 +118,7 @@ function ParametresProfilView() {
       });
       setPhotoDirty(false);
       setSaved(true);
+      void triggerAccountEventNotif("profile_updated");
       if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
       savedTimerRef.current = window.setTimeout(() => setSaved(false), 3000);
       await refresh();

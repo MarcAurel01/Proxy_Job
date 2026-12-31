@@ -171,4 +171,39 @@ check("Centre Notifications Admin + Bienvenue serveur présents", () => {
   assert.match(shellTxt, /triggerWelcomeOnce/, "triggerWelcomeOnce non branché dans AppShell");
 });
 
+check("Notifications temps réel, SW, manifest PWA et pop-up installation présents", () => {
+  assert.ok(fs.existsSync(path.join(root, "public/manifest.webmanifest")), "manifest.webmanifest manquant");
+  assert.ok(fs.existsSync(path.join(root, "public/sw.js")), "public/sw.js manquant");
+  assert.ok(fs.existsSync(path.join(root, "public/icons/icon-192.png")), "icon-192.png manquante");
+  assert.ok(fs.existsSync(path.join(root, "public/icons/icon-512.png")), "icon-512.png manquante");
+  assert.ok(fs.existsSync(path.join(root, "public/icons/icon-maskable-512.png")), "icon-maskable-512.png manquante");
+  assert.ok(
+    fs.existsSync(path.join(root, "src/app/api/public/account-event/route.ts")),
+    "Route /api/public/account-event manquante"
+  );
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "public/manifest.webmanifest"), "utf8"));
+  assert.equal(manifest.display, "standalone", "manifest display doit être standalone");
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2, "manifest icons incomplet");
+
+  const swTxt = fs.readFileSync(path.join(root, "public/sw.js"), "utf8");
+  assert.match(swTxt, /sanitizeInternalUrl/, "public/sw.js doit sanitiser les URLs notificationclick");
+  assert.match(swTxt, /notificationclick/, "public/sw.js doit gérer notificationclick");
+
+  const pwaTxt = fs.readFileSync(path.join(root, "src/components/PwaInstallPrompt.tsx"), "utf8");
+  assert.match(pwaTxt, /beforeinstallprompt/, "PwaInstallPrompt doit capturer beforeinstallprompt");
+  assert.match(pwaTxt, /appinstalled/, "PwaInstallPrompt doit écouter appinstalled");
+  assert.match(pwaTxt, /startsWith\("\/auth"\)/, "PwaInstallPrompt ne doit pas masquer /auth");
+
+  const fbDataTxt = fs.readFileSync(path.join(root, "src/lib/firebase-data.ts"), "utf8");
+  assert.match(fbDataTxt, /"message",\s*\n\s*previewText/, "sendMessage doit créer une notification message");
+
+  const shellTxt = fs.readFileSync(path.join(root, "src/components/AppShell.tsx"), "utf8");
+  assert.match(shellTxt, /onSnapshot/, "AppShell doit écouter les notifications en temps réel");
+  assert.match(shellTxt, /showDeviceNotification/, "AppShell doit afficher les notifications sur l'appareil");
+
+  const layoutTxt = fs.readFileSync(path.join(root, "src/app/layout.tsx"), "utf8");
+  assert.match(layoutTxt, /manifest:\s*"\/manifest\.webmanifest"/, "layout.tsx doit déclarer le manifest");
+  assert.match(layoutTxt, /PwaInstallPrompt/, "layout.tsx doit monter PwaInstallPrompt");
+});
+
 console.log(`\nALL_APP_INVARIANTS_PASSED (${passed}/${passed})`);

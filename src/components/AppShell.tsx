@@ -19,10 +19,15 @@ import {
   getMemoryMe,
   clearCachedMe,
 } from "@/lib/api-client";
-import { doc, getDoc } from "firebase/firestore";
+import { collection, doc, getDoc, limit, onSnapshot, query, where } from "firebase/firestore";
 import { firestore } from "@/lib/firebase";
 import { clearStoredLocation, syncLocationFromUser } from "@/lib/location";
 import { subscribePresenceSession, triggerWelcomeOnce } from "@/lib/firebase-service";
+import {
+  getNotifTitleForType,
+  registerAppServiceWorker,
+  showDeviceNotification,
+} from "@/lib/push-notifications";
 import type { MeResponse, Space } from "@/lib/types";
 import { Avatar, SkeletonAppLayout } from "@/components/ui";
 import {
@@ -116,8 +121,73 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const presenceUid = me && !me.emailVerificationRequired ? me.user?.id : undefined;
   useEffect(() => {
     if (!presenceUid) return;
+    void registerAppServiceWorker();
     void triggerWelcomeOnce();
-    return subscribePresenceSession(presenceUid);
+    const unsubPresence = subscribePresenceSession(presenceUid);
+
+    let initialLoaded = false;
+    const seenIds = new Set<string>();
+    const notifQ = query(
+      collection(firestore, "notifications"),
+      where("userId", "==", presenceUid),
+      limit(50)
+    );
+    const unsubNotifs = onSnapshot(
+      notifQ,
+      (snap) => {
+        let unreadCount = 0;
+        const freshUnread: Array<{ id: string; type: string; content: string; link: string }> = [];
+        snap.docs.forEach((d) => {
+          const data = d.data() as Record<string, unknown>;
+          if (data.read !== true) unreadCount += 1;
+          if (!initialLoaded) {
+            seenIds.add(d.id);
+          } else if (!seenIds.has(d.id)) {
+            seenIds.add(d.id);
+            if (data.read !== true && typeof data.content === "string" && data.content.trim()) {
+              freshUnread.push({
+                id: d.id,
+                type: typeof data.type === "string" ? data.type : "system",
+                content: data.content,
+                link: typeof data.link === "string" ? data.link : "/notifications",
+              });
+            }
+          }
+        });
+
+        setMe((prev) => {
+          if (!prev || prev.counts.notifications === unreadCount) return prev;
+          const next = {
+            ...prev,
+            counts: { ...prev.counts, notifications: unreadCount },
+          };
+          cacheMe(next);
+          return next;
+        });
+
+        if (initialLoaded) {
+          window.dispatchEvent(new CustomEvent("pj:notifications-updated"));
+          freshUnread.slice(0, 3).forEach((n) => {
+            void showDeviceNotification({
+              title: getNotifTitleForType(n.type),
+              body: n.content,
+              link: n.link,
+              tag: `pj-notif-${n.id}`,
+            });
+          });
+        } else {
+          initialLoaded = true;
+        }
+      },
+      () => {
+        // Erreur temps réel non bloquante (le chargement standard via refresh() reste actif)
+      }
+    );
+
+    return () => {
+      unsubPresence();
+      unsubNotifs();
+    };
   }, [presenceUid]);
 
   const logout = useCallback(async () => {

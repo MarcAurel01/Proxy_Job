@@ -7,8 +7,28 @@ import AppShell, { useSession } from "@/components/AppShell";
 import { PageHeroHeader } from "@/components/PageHeroHeader";
 import { Empty, SkeletonList } from "@/components/ui";
 import { api, cacheMe, peekApi } from "@/lib/api-client";
+import {
+  getNotificationPermissionState,
+  isDeviceNotificationsEnabled,
+  requestPhoneNotificationPermission,
+  setDeviceNotificationsPref,
+  showDeviceNotification,
+  type NotificationPermissionState,
+} from "@/lib/push-notifications";
 import { sanitizeInternalPath } from "@/lib/validation";
-import { Bell, BellOff, CheckCheck, CheckCircle2, Mail, Megaphone, Star, type LucideIcon } from "lucide-react";
+import {
+  Bell,
+  BellOff,
+  BellRing,
+  CheckCheck,
+  CheckCircle2,
+  Mail,
+  Megaphone,
+  MessageCircle,
+  Smartphone,
+  Star,
+  type LucideIcon,
+} from "lucide-react";
 
 type Notif = {
   id: string;
@@ -20,6 +40,7 @@ type Notif = {
 };
 
 const ICON_MAP: Record<string, { icon: LucideIcon; cls: string }> = {
+  message: { icon: MessageCircle, cls: "bg-client-50 text-client-700" },
   proposal: { icon: Mail, cls: "bg-client-50 text-client-600" },
   offer: { icon: Megaphone, cls: "bg-artisan-100 text-amber-800" },
   review: { icon: Star, cls: "bg-amber-50 text-amber-600" },
@@ -44,7 +65,16 @@ function NotificationsView() {
   const [loadError, setLoadError] = useState("");
   const [markingAll, setMarkingAll] = useState(false);
   const [recentlyReadIds, setRecentlyReadIds] = useState<Set<string>>(() => new Set());
+  const [permState, setPermState] = useState<NotificationPermissionState>("default");
+  const [deviceEnabled, setDeviceEnabled] = useState(false);
+  const [permBusy, setPermBusy] = useState(false);
+  const [permFeedback, setPermFeedback] = useState("");
   const reqIdRef = useRef(0);
+
+  useEffect(() => {
+    setPermState(getNotificationPermissionState());
+    setDeviceEnabled(isDeviceNotificationsEnabled());
+  }, []);
 
   const load = useCallback(async () => {
     const reqId = ++reqIdRef.current;
@@ -91,8 +121,61 @@ function NotificationsView() {
       return;
     }
     load();
+    const onLiveUpdate = () => {
+      void load();
+    };
+    window.addEventListener("pj:notifications-updated", onLiveUpdate);
+    return () => window.removeEventListener("pj:notifications-updated", onLiveUpdate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionLoading, me?.user?.id, me?.emailVerificationRequired, router]);
+
+  async function enableDeviceAlerts() {
+    if (permBusy) return;
+    setPermBusy(true);
+    setPermFeedback("");
+    try {
+      const next = await requestPhoneNotificationPermission();
+      setPermState(next);
+      const enabled = next === "granted";
+      setDeviceEnabled(enabled);
+      if (enabled) {
+        setPermFeedback("Notifications activées sur cet appareil !");
+        await showDeviceNotification({
+          title: "ProxyJob",
+          body: "Les alertes s'afficheront désormais ici dans votre barre de notification.",
+          link: "/notifications",
+          tag: "pj-notif-welcome-test",
+        });
+      } else if (next === "denied") {
+        setPermFeedback("Autorisation bloquée dans les réglages du navigateur.");
+      }
+    } finally {
+      setPermBusy(false);
+    }
+  }
+
+  function toggleDeviceAlerts() {
+    const next = !deviceEnabled;
+    setDeviceNotificationsPref(next);
+    setDeviceEnabled(next);
+    setPermFeedback(
+      next ? "Alertes sur cet appareil réactivées." : "Alertes sur cet appareil mises en pause."
+    );
+  }
+
+  async function sendTestDeviceAlert() {
+    const ok = await showDeviceNotification({
+      title: "Test ProxyJob",
+      body: "Parfait ! Vos notifications s'affichent bien sur cet appareil.",
+      link: "/notifications",
+      tag: `pj-test-${Date.now()}`,
+    });
+    setPermFeedback(
+      ok
+        ? "Notification de test envoyée dans votre barre système."
+        : "Impossible d'afficher la notification système sur ce navigateur."
+    );
+  }
 
   function markOneRead(notifId: string) {
     const previous = notifs;
@@ -185,6 +268,74 @@ function NotificationsView() {
         }
       />
       <div className="space-y-3">
+        {permState !== "unsupported" && (
+          <section
+            aria-label="Notifications sur l'appareil"
+            className="soft-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                  deviceEnabled
+                    ? "bg-emerald-50 text-emerald-700"
+                    : permState === "denied"
+                      ? "bg-red-50 text-red-600"
+                      : "bg-client-50 text-client-600"
+                }`}
+              >
+                {deviceEnabled ? <BellRing size={18} /> : <Smartphone size={18} />}
+              </span>
+              <div className="min-w-0">
+                <p className="font-display text-sm font-bold text-slate-900">
+                  Barre de notification du téléphone &amp; PC
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                  {deviceEnabled
+                    ? "Actif : les nouveaux messages, missions, validations et changements de compte s'affichent dans votre barre de notification tant que ProxyJob est ouvert ou en arrière-plan."
+                    : permState === "denied"
+                      ? "Les notifications sont bloquées par votre navigateur. Autorisez-les dans les paramètres du site pour les recevoir sur votre appareil."
+                      : "Recevez vos nouveaux messages, missions et alertes de sécurité directement dans la barre de notification de votre téléphone."}
+                </p>
+                {permFeedback && (
+                  <p role="status" className="mt-1.5 text-xs font-semibold text-client-700">
+                    {permFeedback}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {permState !== "granted" ? (
+                <button
+                  type="button"
+                  disabled={permBusy || permState === "denied"}
+                  onClick={() => void enableDeviceAlerts()}
+                  className="pj-btn min-h-11 rounded-2xl bg-client-600 px-4 py-2 text-xs font-semibold text-white hover:bg-client-700 disabled:opacity-50"
+                >
+                  {permBusy ? "Activation…" : "Activer"}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void sendTestDeviceAlert()}
+                    className="pj-btn min-h-11 rounded-2xl border border-client-200 bg-client-50 px-3.5 py-2 text-xs font-semibold text-client-700 hover:bg-client-100"
+                  >
+                    Tester
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleDeviceAlerts}
+                    className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    {deviceEnabled ? "Désactiver" : "Réactiver"}
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+        )}
+
         {loadError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
             <span>{loadError}</span>

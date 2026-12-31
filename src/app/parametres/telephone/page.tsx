@@ -8,6 +8,7 @@ import {
   confirmPhoneVerificationFirebase,
   startPhoneVerificationFirebase,
 } from "@/lib/firebase-service";
+import { triggerAccountEventNotif } from "@/lib/push-notifications";
 import { validatePhone } from "@/lib/validation";
 import { CheckCircle2, MessageSquareCode, Phone } from "lucide-react";
 
@@ -61,6 +62,7 @@ function ParametresTelephoneView() {
       setSaved(trimmed ? "Numéro de téléphone mis à jour." : "Numéro de téléphone retiré.");
       setOtpStep(null);
       setOtpCode("");
+      void triggerAccountEventNotif("phone_changed", trimmed || undefined);
       await refresh();
     } catch (e) {
       setError((e as Error).message || "Impossible de mettre à jour le téléphone.");
@@ -106,6 +108,7 @@ function ParametresTelephoneView() {
       setOtpStep(null);
       setOtpCode("");
       setSaved(`Numéro ${res.phone} vérifié par SMS avec succès !`);
+      void triggerAccountEventNotif("phone_verified", res.phone);
       await refresh();
     } catch (e) {
       setError((e as Error).message || "Impossible de confirmer le code SMS.");

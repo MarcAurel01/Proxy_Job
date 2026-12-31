@@ -803,6 +803,50 @@ async function createOffer(body: JsonBody) {
     createdAt: now,
   };
   const ref = await addDoc(collection(firestore, "offers"), payload);
+  // Alerte non bloquante des jobeurs proches / pertinents (max 12)
+  void (async () => {
+    try {
+      const artSnap = await getDocs(query(collection(firestore, "artisanProfiles"), limit(40)));
+      const catLower = category.toLowerCase();
+      const candidates = artSnap.docs
+        .map((d) => ({ id: d.id, data: d.data() as ArtisanProfileDoc }))
+        .filter((item) => item.id && item.id !== uid && item.data.visible !== false)
+        .map((item) => {
+          const itemCat = (item.data.activity || "").toLowerCase();
+          const itemSkills = Array.isArray(item.data.skills)
+            ? item.data.skills.join(" ").toLowerCase()
+            : "";
+          const catMatch =
+            itemCat === catLower || itemCat.includes(catLower) || itemSkills.includes(catLower);
+          const distKm =
+            typeof item.data.lat === "number" && typeof item.data.lng === "number"
+              ? haversineKm(offerCoords.lat, offerCoords.lng, item.data.lat, item.data.lng)
+              : null;
+          return { id: item.id, catMatch, distKm };
+        })
+        .filter((item) => item.catMatch || (item.distKm !== null && item.distKm <= 50))
+        .sort((a, b) => {
+          if (a.catMatch !== b.catMatch) return a.catMatch ? -1 : 1;
+          return (a.distKm ?? 9999) - (b.distKm ?? 9999);
+        })
+        .slice(0, 12);
+
+      const cityTag = resolvedCity ? ` à ${resolvedCity}` : "";
+      await Promise.all(
+        candidates.map((c) =>
+          createNotif(
+            c.id,
+            "offer",
+            `Nouvelle mission « ${title} » (${category})${cityTag}.`,
+            "/artisan/offres",
+            uid
+          )
+        )
+      );
+    } catch {
+      // Non bloquant pour la publication de la demande
+    }
+  })();
   return { offer: { id: ref.id, ...payload } };
 }
 
@@ -987,6 +1031,21 @@ async function updateOffer(offerId: string, body: JsonBody) {
       `${me.name} a accepté votre proposition pour « ${offer.title} ».`,
       `/messagerie?with=${encodeURIComponent(uid)}`,
       uid
+    );
+    const declinedArtisans = allOfferProps.docs
+      .filter((d) => d.id !== proposalId)
+      .map((d) => (d.data() as RawProposal).artisanId)
+      .filter((aid) => aid && aid !== prop.artisanId);
+    await Promise.all(
+      declinedArtisans.map((aid) =>
+        createNotif(
+          aid,
+          "offer",
+          `La demande « ${offer.title} » a été attribuée à un autre jobeur.`,
+          "/artisan/offres",
+          uid
+        )
+      )
     );
     await postLifecycleEvent({
       senderUid: uid,
@@ -1845,6 +1904,20 @@ async function sendMessage(body: JsonBody) {
     createdAt: new Date().toISOString(),
   };
   const ref = await addDoc(collection(firestore, "messages"), msg);
+  const previewText = content
+    ? `${me.name} : ${content.slice(0, 120)}${content.length > 120 ? "…" : ""}`
+    : locationPayload
+      ? `${me.name} vous a envoyé sa localisation.`
+      : documentPayload
+        ? `${me.name} vous a envoyé un document (${documentPayload.name}).`
+        : `${me.name} vous a envoyé une photo.`;
+  void createNotif(
+    to,
+    "message",
+    previewText,
+    `/messagerie?with=${encodeURIComponent(uid)}`,
+    uid
+  );
   return { message: { id: ref.id, ...msg } };
 }
 

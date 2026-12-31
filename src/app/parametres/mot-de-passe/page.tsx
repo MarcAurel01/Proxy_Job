@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import AppShell, { useSession } from "@/components/AppShell";
 import { SETTINGS_INPUT_CLS, SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { api } from "@/lib/api-client";
+import { triggerAccountEventNotif } from "@/lib/push-notifications";
 import { validateEmail } from "@/lib/validation";
 import { CheckCircle2, LockKeyhole } from "lucide-react";
 
@@ -47,6 +48,7 @@ function ParametresMotDePasseView() {
         body: JSON.stringify({ contact: check.value }),
       });
       setSuccess(`Un e-mail de réinitialisation de mot de passe a été envoyé à ${check.value}.`);
+      void triggerAccountEventNotif("password_reset_requested");
     } catch (e) {
       setError((e as Error).message || "Impossible d'envoyer le lien de réinitialisation.");
     } finally {

@@ -12,6 +12,7 @@ import {
   Lock,
   LogOut,
   Menu,
+  MessageSquareHeart,
   Search,
   Settings2,
   ShieldCheck,
@@ -23,6 +24,7 @@ import type { AdminSessionProfile } from "@/lib/admin-client";
 import type { AdminPermission } from "@/lib/admin-security";
 import { AdminAuthGate } from "@/components/admin/AdminAuthGate";
 import { AdminDashboardView } from "@/components/admin/AdminDashboardView";
+import { AdminFeedbackView } from "@/components/admin/AdminFeedbackView";
 import {
   AdminOffersView,
   AdminReportsView,
@@ -40,6 +42,7 @@ type AdminSection =
   | "dashboard"
   | "users"
   | "reports"
+  | "feedback"
   | "offers"
   | "finance"
   | "config"
@@ -58,6 +61,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { id: "dashboard", label: "Vue d'ensemble", icon: LayoutDashboard, requiredPerm: "dashboard.read" },
   { id: "users", label: "Utilisateurs", icon: Users, requiredPerm: "users.read" },
   { id: "reports", label: "Signalements", icon: Flag, requiredPerm: "reports.read" },
+  { id: "feedback", label: "Avis & bugs", icon: MessageSquareHeart, requiredPerm: "reports.read" },
   { id: "offers", label: "Prestations", icon: Briefcase, requiredPerm: "offers.read" },
   { id: "finance", label: "Finances", icon: Coins, requiredPerm: "finance.read" },
   { id: "config", label: "Configuration", icon: Settings2, requiredPerm: "config.read" },
@@ -238,6 +242,7 @@ function AdminBackofficeShell({
             />
           )}
           {section === "reports" && <AdminReportsView profile={profile} />}
+          {section === "feedback" && <AdminFeedbackView profile={profile} />}
           {section === "offers" && <AdminOffersView profile={profile} />}
           {section === "finance" && (
             <AdminFinanceView profile={profile} onRequireReauth={triggerReauth} />

@@ -95,6 +95,7 @@ const heroPages = [
   "src/app/notifications/page.tsx",
   "src/app/profil/page.tsx",
   "src/app/parametres/page.tsx",
+  "src/app/parametres/avis/page.tsx",
   "src/app/client/favoris/page.tsx",
   "src/app/client/recherche/page.tsx",
   "src/app/artisan/offres/page.tsx",
@@ -150,6 +151,14 @@ check("safeDownloadFilename bloque la traversée de chemin et les caractères bi
   assert.equal(safeDownloadFilename("../../etc/passwd"), "_._etc_passwd");
   assert.equal(safeDownloadFilename("\u202Efacture.pdf"), "facture.pdf");
   assert.equal(safeDownloadFilename("///"), "document");
+});
+
+check("Module Avis & recommandations + graphe illimité présents", () => {
+  const rulesTxt = fs.readFileSync(path.join(root, "firestore.rules"), "utf8");
+  assert.match(rulesTxt, /match \/appFeedback\/\{feedbackId\}/, "Règle appFeedback manquante dans firestore.rules");
+  const dashTxt = fs.readFileSync(path.join(root, "src/lib/admin-ops.server.ts"), "utf8");
+  assert.match(dashTxt, /resolveDashboardPeriod/, "resolveDashboardPeriod manquant dans admin-ops.server.ts");
+  assert.match(dashTxt, /listAdminFeedback/, "listAdminFeedback manquant dans admin-ops.server.ts");
 });
 
 console.log(`\nALL_APP_INVARIANTS_PASSED (${passed}/${passed})`);

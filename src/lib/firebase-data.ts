@@ -1619,6 +1619,50 @@ async function createReport(body: JsonBody) {
   return { ok: true };
 }
 
+async function submitAppFeedback(body: JsonBody) {
+  const { uid, doc: me } = await requireUser();
+  const kind = String(body.kind ?? "").trim();
+  if (kind !== "avis" && kind !== "recommandation" && kind !== "bug") {
+    throw new Error("Type de retour invalide.");
+  }
+  const title = sanitizeText(body.title, 120);
+  const message = sanitizeText(body.message, 2000);
+  if (title.length < 3) throw new Error("Le titre doit contenir au moins 3 caractères.");
+  if (message.length < 10) throw new Error("Le message doit contenir au moins 10 caractères.");
+
+  let rating: number | null = null;
+  if (kind === "avis") {
+    const r = Number(body.rating);
+    if (!Number.isInteger(r) || r < 1 || r > 5) {
+      throw new Error("Veuillez sélectionner une note entre 1 et 5 étoiles.");
+    }
+    rating = r;
+  }
+
+  const page = typeof body.page === "string" && body.page.trim() ? sanitizeText(body.page, 160) : null;
+  const deviceInfo =
+    typeof body.deviceInfo === "string" && body.deviceInfo.trim()
+      ? sanitizeText(body.deviceInfo, 160)
+      : null;
+
+  const ref = doc(collection(firestore, "appFeedback"));
+  await setDoc(ref, {
+    id: ref.id,
+    userId: uid,
+    userName: sanitizeText(me.name || "Utilisateur", 150) || "Utilisateur",
+    userProxyjobId: isValidProxyjobId(me.proxyjob_id) ? me.proxyjob_id : "",
+    kind,
+    rating,
+    title,
+    message,
+    page,
+    deviceInfo,
+    status: "nouveau",
+    createdAt: new Date().toISOString(),
+  });
+  return { ok: true, id: ref.id };
+}
+
 // ── Messagerie & Notifications ──────────────────────────────
 type RawMessage = {
   senderId: string;
@@ -2088,6 +2132,9 @@ export async function dispatchFirebaseApi<T = unknown>(
     }
     if (pathname === "/api/report" && method === "POST") {
       return await createReport(body);
+    }
+    if (pathname === "/api/feedback" && method === "POST") {
+      return await submitAppFeedback(body);
     }
 
     throw new Error(`Endpoint non supporté : ${pathname}`);

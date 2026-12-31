@@ -28,6 +28,7 @@ export interface AdminAuditWriteInput {
     | "user_account"
     | "admin_session"
     | "report"
+    | "feedback"
     | "offer"
     | "financial_wallet"
     | "app_config"

@@ -110,6 +110,24 @@ rules_version = '2';
 //   Client create-only abuse reports; all reads/updates/deletes denied to clients
 //   (served exclusively via Admin SDK /api/admin/reports).
 //
+// Collection: appFeedback/{feedbackId}
+//   Client create-only user feedback ("Avis et recommandations" in Settings:
+//   reviews, recommendations, bug reports); all reads/updates/deletes denied to
+//   clients (triaged exclusively via Admin SDK / ProxyJob Admin).
+//   Fields:
+//     - id: string (required, == feedbackId)
+//     - userId: string (required, == auth.uid)
+//     - userName: string (required, 1..150)
+//     - userProxyjobId: string (optional, '' or ^PJ-[0-9]{8}$ matching users/{uid}.proxyjob_id)
+//     - kind: string (required, in ['avis', 'recommandation', 'bug'])
+//     - rating: int|null (optional, 1..5 if present and non-null)
+//     - title: string (required, 3..120)
+//     - message: string (required, 10..2000)
+//     - page: string|null (optional, <= 160)
+//     - deviceInfo: string|null (optional, <= 160)
+//     - status: string (required, == 'nouveau')
+//     - createdAt: timestamp|ISO-8601 (required)
+//
 // Collection: reviews/{reviewId}
 //   Deterministic ID `${offerId}_${clientId}`, write-once rating (int 1..5) for
 //   a completed offer where clientId == auth.uid and acceptedArtisanId == artisanId.
@@ -1041,6 +1059,35 @@ service cloud.firestore {
         && isValidTimestampOrIso(d.createdAt);
     }
 
+    // --- App Feedback ---
+    function isValidAppFeedbackCreate(d, feedbackId, uid) {
+      return d.keys().hasOnly([
+          'id', 'userId', 'userName', 'userProxyjobId', 'kind', 'rating',
+          'title', 'message', 'page', 'deviceInfo', 'status', 'createdAt'
+        ])
+        && d.keys().hasAll([
+          'id', 'userId', 'userName', 'kind', 'title', 'message', 'status', 'createdAt'
+        ])
+        && d.id == feedbackId
+        && d.userId == uid
+        && d.userName is string && d.userName.size() >= 1 && d.userName.size() <= 150
+        && (!('userProxyjobId' in d)
+            || d.userProxyjobId == ''
+            || (isValidProxyjobId(d.userProxyjobId)
+                && exists(/databases/$(database)/documents/users/$(uid))
+                && d.userProxyjobId == get(/databases/$(database)/documents/users/$(uid)).data.get('proxyjob_id', '')))
+        && d.kind in ['avis', 'recommandation', 'bug']
+        && (!('rating' in d)
+            || d.rating == null
+            || (d.rating is int && d.rating >= 1 && d.rating <= 5))
+        && d.title is string && d.title.size() >= 3 && d.title.size() <= 120
+        && d.message is string && d.message.size() >= 10 && d.message.size() <= 2000
+        && (!('page' in d) || d.page == null || (d.page is string && d.page.size() <= 160))
+        && (!('deviceInfo' in d) || d.deviceInfo == null || (d.deviceInfo is string && d.deviceInfo.size() <= 160))
+        && d.status == 'nouveau'
+        && isValidTimestampOrIso(d.createdAt);
+    }
+
     // --- Reviews ---
     function isValidCompletedOfferForReview(data, uid) {
       let offerPath = /databases/$(database)/documents/offers/$(data.offerId);
@@ -1373,6 +1420,13 @@ service cloud.firestore {
     match /categories/{categoryId} {
       allow read: if true;
       allow write: if false;
+    }
+
+    // ── AVIS & RECOMMANDATIONS (triage exclusif via Admin SDK / ProxyJob Admin) ──
+    match /appFeedback/{feedbackId} {
+      allow read, update, delete: if false;
+      allow create: if isActiveVerifiedUser()
+        && isValidAppFeedbackCreate(request.resource.data, feedbackId, request.auth.uid);
     }
 
     // ── BLOCAGE PAR DÉFAUT (DEFAULT DENY CATCH-ALL) ──

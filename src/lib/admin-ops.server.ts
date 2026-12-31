@@ -75,13 +75,201 @@ async function clearPresenceBestEffort(uid: string): Promise<void> {
 // MODULE 1 : TABLEAU DE BORD (DONNÉES RÉELLES FIRESTORE)
 // ---------------------------------------------------------------------------
 
+export type DashboardGranularity = "day" | "week" | "month" | "quarter" | "year";
+
+const SHORT_MONTHS_FR = [
+  "janv.",
+  "févr.",
+  "mars",
+  "avr.",
+  "mai",
+  "juin",
+  "juil.",
+  "août",
+  "sept.",
+  "oct.",
+  "nov.",
+  "déc.",
+];
+
+function computeIsoWeekKey(d: Date): { key: string; label: string; fullLabel: string } {
+  const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const dayNum = start.getUTCDay() || 7;
+  start.setUTCDate(start.getUTCDate() - dayNum + 1);
+  const y = start.getUTCFullYear();
+  const m = String(start.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(start.getUTCDate()).padStart(2, "0");
+  return {
+    key: `${y}-${m}-${dd}`,
+    label: `${start.getUTCDate()} ${SHORT_MONTHS_FR[start.getUTCMonth()]}`,
+    fullLabel: `Semaine du ${start.getUTCDate()} ${SHORT_MONTHS_FR[start.getUTCMonth()]} ${y}`,
+  };
+}
+
+function bucketMeta(
+  ms: number,
+  granularity: DashboardGranularity
+): { key: string; label: string; fullLabel: string } {
+  const d = new Date(ms);
+  const y = d.getUTCFullYear();
+  const mIdx = d.getUTCMonth();
+  const dd = d.getUTCDate();
+  if (granularity === "day") {
+    const key = d.toISOString().slice(0, 10);
+    return {
+      key,
+      label: `${dd} ${SHORT_MONTHS_FR[mIdx]}`,
+      fullLabel: `${dd} ${SHORT_MONTHS_FR[mIdx]} ${y}`,
+    };
+  }
+  if (granularity === "week") {
+    return computeIsoWeekKey(d);
+  }
+  if (granularity === "month") {
+    const m = String(mIdx + 1).padStart(2, "0");
+    return {
+      key: `${y}-${m}`,
+      label: `${SHORT_MONTHS_FR[mIdx]} ${String(y).slice(2)}`,
+      fullLabel: `${SHORT_MONTHS_FR[mIdx]} ${y}`,
+    };
+  }
+  if (granularity === "quarter") {
+    const q = Math.floor(mIdx / 3) + 1;
+    return {
+      key: `${y}-Q${q}`,
+      label: `T${q} ${String(y).slice(2)}`,
+      fullLabel: `${q === 1 ? "1er" : `${q}e`} trimestre ${y}`,
+    };
+  }
+  return { key: String(y), label: String(y), fullLabel: `Année ${y}` };
+}
+
+function chooseGranularity(rangeDays: number): DashboardGranularity {
+  if (rangeDays <= 45) return "day";
+  if (rangeDays <= 210) return "week";
+  if (rangeDays <= 1150) return "month";
+  if (rangeDays <= 2200) return "quarter";
+  return "year";
+}
+
+function computeDeltaPct(current: number, previous: number): number | null {
+  if (previous <= 0) return current > 0 ? 100 : 0;
+  return Math.round(((current - previous) / previous) * 100);
+}
+
+function resolveDashboardPeriod(
+  options: { rangeDays?: number; period?: string; value?: number; unit?: "day" | "month" | "year" },
+  nowMs: number,
+  earliestMs: number | null
+): { rangeDays: number; isAllTime: boolean; periodLabel: string; startMs: number } {
+  const dayMs = 86_400_000;
+  const startOfToday = new Date(nowMs);
+  startOfToday.setUTCHours(0, 0, 0, 0);
+  const todayMs = startOfToday.getTime();
+
+  if (options.period === "all") {
+    const baseMs = earliestMs !== null && earliestMs < todayMs ? earliestMs : todayMs - 29 * dayMs;
+    const rawDays = Math.max(7, Math.ceil((todayMs - baseMs) / dayMs) + 1);
+    const cappedDays = Math.min(rawDays, 36_500);
+    return {
+      rangeDays: cappedDays,
+      isAllTime: true,
+      periodLabel: "Tout l'historique",
+      startMs: todayMs - (cappedDays - 1) * dayMs,
+    };
+  }
+
+  if (
+    typeof options.value === "number" &&
+    Number.isFinite(options.value) &&
+    options.value >= 1 &&
+    options.unit
+  ) {
+    const v = Math.min(Math.round(options.value), 1000);
+    if (options.unit === "day") {
+      return {
+        rangeDays: v,
+        isAllTime: false,
+        periodLabel: v === 1 ? "Dernières 24 h" : `${v} derniers jours`,
+        startMs: todayMs - (v - 1) * dayMs,
+      };
+    }
+    if (options.unit === "month") {
+      const approxDays = Math.min(Math.round(v * 30.4375), 36_500);
+      return {
+        rangeDays: approxDays,
+        isAllTime: false,
+        periodLabel: v === 1 ? "Dernier mois" : `${v} derniers mois`,
+        startMs: todayMs - (approxDays - 1) * dayMs,
+      };
+    }
+    const approxDays = Math.min(Math.round(v * 365.25), 36_500);
+    return {
+      rangeDays: approxDays,
+      isAllTime: false,
+      periodLabel: v === 1 ? "1 dernière année" : `${v} dernières années`,
+      startMs: todayMs - (approxDays - 1) * dayMs,
+    };
+  }
+
+  const rawDays =
+    typeof options.rangeDays === "number" && Number.isFinite(options.rangeDays) && options.rangeDays >= 1
+      ? Math.min(Math.round(options.rangeDays), 36_500)
+      : 30;
+  let periodLabel = `${rawDays} derniers jours`;
+  if (rawDays === 365 || rawDays === 366) periodLabel = "1 dernière année";
+  else if (rawDays % 365 === 0 && rawDays >= 730) periodLabel = `${rawDays / 365} dernières années`;
+  else if (rawDays >= 540 && rawDays <= 560) periodLabel = "18 derniers mois";
+  return {
+    rangeDays: rawDays,
+    isAllTime: false,
+    periodLabel,
+    startMs: todayMs - (rawDays - 1) * dayMs,
+  };
+}
+
+function advanceBucketCursor(ms: number, granularity: DashboardGranularity): number {
+  const d = new Date(ms);
+  if (granularity === "day") return ms + 86_400_000;
+  if (granularity === "week") return ms + 7 * 86_400_000;
+  if (granularity === "month") {
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+  }
+  if (granularity === "quarter") {
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 3, 1);
+  }
+  return Date.UTC(d.getUTCFullYear() + 1, 0, 1);
+}
+
+function alignBucketStart(ms: number, granularity: DashboardGranularity): number {
+  const d = new Date(ms);
+  if (granularity === "day") return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  if (granularity === "week") {
+    const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const dayNum = start.getUTCDay() || 7;
+    start.setUTCDate(start.getUTCDate() - dayNum + 1);
+    return start.getTime();
+  }
+  if (granularity === "month") return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+  if (granularity === "quarter") {
+    const qStart = Math.floor(d.getUTCMonth() / 3) * 3;
+    return Date.UTC(d.getUTCFullYear(), qStart, 1);
+  }
+  return Date.UTC(d.getUTCFullYear(), 0, 1);
+}
+
 export async function getAdminDashboardMetrics(
   actor: VerifiedAdminContext,
-  options: { rangeDays?: number; nowMs?: number } = {},
+  options: {
+    rangeDays?: number;
+    period?: string;
+    value?: number;
+    unit?: "day" | "month" | "year";
+    nowMs?: number;
+  } = {},
   deps: AdminServerDeps = getDefaultAdminServerDeps()
 ) {
   assertPerm(actor, "dashboard.read");
-  const rangeDays = options.rangeDays === 7 || options.rangeDays === 90 ? options.rangeDays : 30;
   const nowMs = options.nowMs ?? Date.now();
   const startOfDay = new Date(nowMs);
   startOfDay.setUTCHours(0, 0, 0, 0);
@@ -90,13 +278,37 @@ export async function getAdminDashboardMetrics(
   const monthStartMs = nowMs - 30 * 24 * 60 * 60 * 1000;
 
   const canReadFinance = hasAdminPermission(actor.role, "finance.read");
+  const QUERY_CAP = 5000;
 
-  const [usersSnap, offersSnap, reportsSnap, txSnap] = await Promise.all([
-    deps.db.collection("users").limit(1000).get(),
-    deps.db.collection("offers").limit(1000).get(),
-    deps.db.collection("reports").limit(1000).get(),
-    canReadFinance ? deps.db.collection("financialTransactions").limit(1000).get() : Promise.resolve(null),
+  const [usersSnap, offersSnap, reportsSnap, feedbackSnap, txSnap] = await Promise.all([
+    deps.db.collection("users").limit(QUERY_CAP).get(),
+    deps.db.collection("offers").limit(QUERY_CAP).get(),
+    deps.db.collection("reports").limit(QUERY_CAP).get(),
+    deps.db.collection("appFeedback").limit(QUERY_CAP).get(),
+    canReadFinance ? deps.db.collection("financialTransactions").limit(QUERY_CAP).get() : Promise.resolve(null),
   ]);
+
+  const truncated =
+    usersSnap.size >= QUERY_CAP ||
+    offersSnap.size >= QUERY_CAP ||
+    reportsSnap.size >= QUERY_CAP ||
+    feedbackSnap.size >= QUERY_CAP;
+
+  let earliestMs: number | null = null;
+  const trackEarliest = (ms: number | null) => {
+    if (ms !== null && (earliestMs === null || ms < earliestMs)) earliestMs = ms;
+  };
+  for (const doc of usersSnap.docs) trackEarliest(parseDateMs((doc.data() as Record<string, unknown>).createdAt));
+  for (const doc of offersSnap.docs) trackEarliest(parseDateMs((doc.data() as Record<string, unknown>).createdAt));
+  for (const doc of reportsSnap.docs) trackEarliest(parseDateMs((doc.data() as Record<string, unknown>).createdAt));
+
+  const { rangeDays, isAllTime, periodLabel, startMs } = resolveDashboardPeriod(
+    options,
+    nowMs,
+    earliestMs
+  );
+  const granularity = chooseGranularity(rangeDays);
+  const prevStartMs = startMs - rangeDays * 86_400_000;
 
   let clientsCount = 0;
   let artisansCount = 0;
@@ -108,14 +320,41 @@ export async function getAdminDashboardMetrics(
   let suspendedUsers = 0;
   let bannedUsers = 0;
 
-  const dailyBuckets = new Map<
+  const buckets = new Map<
     string,
-    { date: string; signups: number; offers: number; completedOffers: number; reports: number }
+    {
+      date: string;
+      label: string;
+      fullLabel: string;
+      signups: number;
+      offers: number;
+      completedOffers: number;
+      reports: number;
+    }
   >();
-  for (let i = rangeDays - 1; i >= 0; i--) {
-    const key = new Date(dayStartMs - i * 86_400_000).toISOString().slice(0, 10);
-    dailyBuckets.set(key, { date: key, signups: 0, offers: 0, completedOffers: 0, reports: 0 });
+
+  let cursor = alignBucketStart(startMs, granularity);
+  const endAligned = alignBucketStart(dayStartMs, granularity);
+  let safety = 0;
+  while (cursor <= endAligned && safety < 240) {
+    const meta = bucketMeta(cursor, granularity);
+    if (!buckets.has(meta.key)) {
+      buckets.set(meta.key, {
+        date: meta.key,
+        label: meta.label,
+        fullLabel: meta.fullLabel,
+        signups: 0,
+        offers: 0,
+        completedOffers: 0,
+        reports: 0,
+      });
+    }
+    cursor = advanceBucketCursor(cursor, granularity);
+    safety++;
   }
+
+  const periodTotals = { signups: 0, offers: 0, completedOffers: 0, reports: 0 };
+  const previousTotals = { signups: 0, offers: 0, completedOffers: 0, reports: 0 };
 
   for (const doc of usersSnap.docs) {
     const d = doc.data() as Record<string, unknown>;
@@ -139,9 +378,14 @@ export async function getAdminDashboardMetrics(
       if (createdMs >= dayStartMs) newToday++;
       if (createdMs >= weekStartMs) newThisWeek++;
       if (createdMs >= monthStartMs) newThisMonth++;
-      const dayKey = new Date(createdMs).toISOString().slice(0, 10);
-      const b = dailyBuckets.get(dayKey);
-      if (b) b.signups++;
+      if (createdMs >= startMs && createdMs <= nowMs) {
+        periodTotals.signups++;
+        const meta = bucketMeta(createdMs, granularity);
+        const b = buckets.get(meta.key);
+        if (b) b.signups++;
+      } else if (!isAllTime && createdMs >= prevStartMs && createdMs < startMs) {
+        previousTotals.signups++;
+      }
     }
   }
 
@@ -162,10 +406,18 @@ export async function getAdminDashboardMetrics(
 
     const createdMs = parseDateMs(d.createdAt);
     if (createdMs !== null) {
-      const b = dailyBuckets.get(new Date(createdMs).toISOString().slice(0, 10));
-      if (b) {
-        b.offers++;
-        if (status === "completed") b.completedOffers++;
+      if (createdMs >= startMs && createdMs <= nowMs) {
+        periodTotals.offers++;
+        if (status === "completed") periodTotals.completedOffers++;
+        const meta = bucketMeta(createdMs, granularity);
+        const b = buckets.get(meta.key);
+        if (b) {
+          b.offers++;
+          if (status === "completed") b.completedOffers++;
+        }
+      } else if (!isAllTime && createdMs >= prevStartMs && createdMs < startMs) {
+        previousTotals.offers++;
+        if (status === "completed") previousTotals.completedOffers++;
       }
     }
   }
@@ -174,14 +426,29 @@ export async function getAdminDashboardMetrics(
   for (const doc of reportsSnap.docs) {
     const d = doc.data() as Record<string, unknown>;
     const st = String(d.status ?? "nouveau");
-    if (st === "open" || st === "nouveau" || st === "en_examen" || st === "en_attente") {
+    if (st === "open" || st === "new" || st === "nouveau" || st === "en_examen" || st === "en_attente") {
       pendingReports++;
     }
     const createdMs = parseDateMs(d.createdAt);
     if (createdMs !== null) {
-      const b = dailyBuckets.get(new Date(createdMs).toISOString().slice(0, 10));
-      if (b) b.reports++;
+      if (createdMs >= startMs && createdMs <= nowMs) {
+        periodTotals.reports++;
+        const meta = bucketMeta(createdMs, granularity);
+        const b = buckets.get(meta.key);
+        if (b) b.reports++;
+      } else if (!isAllTime && createdMs >= prevStartMs && createdMs < startMs) {
+        previousTotals.reports++;
+      }
     }
+  }
+
+  let pendingFeedback = 0;
+  let bugsFeedback = 0;
+  for (const doc of feedbackSnap.docs) {
+    const d = doc.data() as Record<string, unknown>;
+    const st = String(d.status ?? "nouveau");
+    if (st === "nouveau" || st === "en_examen") pendingFeedback++;
+    if (String(d.kind ?? "") === "bug" && (st === "nouveau" || st === "en_examen")) bugsFeedback++;
   }
 
   let revenueByCurrency: Record<string, number> | null = null;
@@ -204,6 +471,10 @@ export async function getAdminDashboardMetrics(
 
   return {
     rangeDays,
+    isAllTime,
+    periodLabel,
+    granularity,
+    truncated,
     generatedAtIso: new Date(nowMs).toISOString(),
     metrics: {
       totalUsers: usersSnap.size,
@@ -224,9 +495,25 @@ export async function getAdminDashboardMetrics(
       cancelledOffers,
       totalReports: reportsSnap.size,
       pendingReports,
+      totalFeedback: feedbackSnap.size,
+      pendingFeedback,
+      bugsFeedback,
       revenueByCurrency,
     },
-    timeline: Array.from(dailyBuckets.values()),
+    periodTotals,
+    previousTotals,
+    deltasPct: isAllTime
+      ? null
+      : {
+          signups: computeDeltaPct(periodTotals.signups, previousTotals.signups),
+          offers: computeDeltaPct(periodTotals.offers, previousTotals.offers),
+          completedOffers: computeDeltaPct(
+            periodTotals.completedOffers,
+            previousTotals.completedOffers
+          ),
+          reports: computeDeltaPct(periodTotals.reports, previousTotals.reports),
+        },
+    timeline: Array.from(buckets.values()),
   };
 }
 
@@ -1300,4 +1587,155 @@ export async function listAdminAuditLogs(
 
   logs.sort((a, b) => (b.occurredAtIso > a.occurredAtIso ? 1 : -1));
   return { totalMatched: logs.length, logs: logs.slice(0, limitCount) };
+}
+
+// ---------------------------------------------------------------------------
+// MODULE AVIS, RECOMMANDATIONS & BUGS (`appFeedback`)
+// ---------------------------------------------------------------------------
+
+const VALID_FEEDBACK_KINDS = new Set(["avis", "recommandation", "bug"]);
+const VALID_FEEDBACK_STATUSES = new Set(["nouveau", "en_examen", "planifie", "resolu", "archive"]);
+
+export async function listAdminFeedback(
+  actor: VerifiedAdminContext,
+  options: { kind?: string; status?: string; q?: string; limit?: number } = {},
+  deps: AdminServerDeps = getDefaultAdminServerDeps()
+) {
+  assertPerm(actor, "reports.read");
+  const limitCount = Math.min(Math.max(Number(options.limit) || 100, 1), 250);
+  const kindFilter = options.kind && VALID_FEEDBACK_KINDS.has(options.kind) ? options.kind : "";
+  const statusFilter =
+    options.status && VALID_FEEDBACK_STATUSES.has(options.status) ? options.status : "";
+  const rawQ = (options.q ?? "").trim();
+  const qLower = rawQ.toLowerCase();
+  const qPj = normalizeProxyjobIdSearch(rawQ);
+
+  const snap = await deps.db.collection("appFeedback").limit(500).get();
+
+  let nouveauxCount = 0;
+  let bugsCount = 0;
+  let recosCount = 0;
+  let avisCount = 0;
+  let ratingSum = 0;
+  let ratingCount = 0;
+
+  const items: Array<Record<string, unknown>> = [];
+
+  for (const doc of snap.docs) {
+    const d = doc.data() as Record<string, unknown>;
+    const kind = String(d.kind ?? "avis");
+    const status = String(d.status ?? "nouveau");
+    const rating = typeof d.rating === "number" && d.rating >= 1 && d.rating <= 5 ? d.rating : null;
+
+    if (status === "nouveau") nouveauxCount++;
+    if (kind === "bug") bugsCount++;
+    else if (kind === "recommandation") recosCount++;
+    else avisCount++;
+    if (rating !== null) {
+      ratingSum += rating;
+      ratingCount++;
+    }
+
+    if (kindFilter && kind !== kindFilter) continue;
+    if (statusFilter && status !== statusFilter) continue;
+
+    if (rawQ) {
+      const userPj = typeof d.userProxyjobId === "string" ? d.userProxyjobId : "";
+      const hay = `${d.title ?? ""} ${d.message ?? ""} ${d.userName ?? ""} ${d.page ?? ""}`.toLowerCase();
+      const pjHit = qPj ? userPj === qPj : userPj.toLowerCase().includes(qLower);
+      if (!pjHit && !hay.includes(qLower)) continue;
+    }
+
+    items.push({
+      id: doc.id,
+      userId: String(d.userId ?? ""),
+      userName: String(d.userName ?? "Utilisateur"),
+      userProxyjobId: typeof d.userProxyjobId === "string" ? d.userProxyjobId : null,
+      kind,
+      rating,
+      title: String(d.title ?? ""),
+      message: String(d.message ?? ""),
+      page: typeof d.page === "string" ? d.page : null,
+      deviceInfo: typeof d.deviceInfo === "string" ? d.deviceInfo : null,
+      status,
+      internalNote: typeof d.internalNote === "string" ? d.internalNote : "",
+      createdAt: String(d.createdAt ?? ""),
+      updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : null,
+    });
+  }
+
+  items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+
+  return {
+    stats: {
+      total: snap.size,
+      nouveaux: nouveauxCount,
+      bugs: bugsCount,
+      recommandations: recosCount,
+      avis: avisCount,
+      avgRating: ratingCount > 0 ? Math.round((ratingSum / ratingCount) * 10) / 10 : null,
+    },
+    items: items.slice(0, limitCount),
+  };
+}
+
+export async function updateAdminFeedback(
+  actor: VerifiedAdminContext,
+  input: {
+    feedbackId: string;
+    status: string;
+    internalNote?: string;
+    reason: string;
+    ipAddress?: string | null;
+  },
+  deps: AdminServerDeps = getDefaultAdminServerDeps()
+) {
+  assertPerm(actor, "reports.resolve");
+  const feedbackId = sanitizeUserText(input.feedbackId, 120);
+  if (!feedbackId || !/^[a-zA-Z0-9_-]{3,120}$/.test(feedbackId)) {
+    throw new AdminSecurityError("INVALID_INPUT", "Identifiant de retour invalide.", 400);
+  }
+  if (!VALID_FEEDBACK_STATUSES.has(input.status)) {
+    throw new AdminSecurityError("INVALID_INPUT", "Statut de traitement invalide.", 400);
+  }
+  const cleanReason = validateAdminActionReason(input.reason);
+  const cleanNote =
+    input.internalNote !== undefined ? sanitizeUserText(input.internalNote, 1000) : undefined;
+
+  const ref = deps.db.collection("appFeedback").doc(feedbackId);
+  const snap = await ref.get();
+  if (!snap.exists) {
+    throw new AdminSecurityError("RESOURCE_NOT_FOUND", "Avis ou signalement introuvable.", 404);
+  }
+  const prev = snap.data() as Record<string, unknown>;
+  const nowIso = new Date().toISOString();
+
+  const patch: Record<string, unknown> = {
+    status: input.status,
+    updatedAt: nowIso,
+    updatedBy: actor.uid,
+  };
+  if (cleanNote !== undefined) patch.internalNote = cleanNote;
+
+  await ref.update(patch);
+
+  await writeAdminAuditLog(
+    {
+      adminUid: actor.uid,
+      adminEmail: actor.email,
+      adminProxyjobId: actor.proxyjobId,
+      adminRole: actor.role,
+      action: "feedback.update",
+      targetType: "feedback",
+      targetId: feedbackId,
+      previousValue: { status: prev.status ?? "nouveau" },
+      newValue: { status: input.status, hasNote: Boolean(cleanNote) },
+      reason: cleanReason,
+      outcome: "allowed",
+      ipAddress: input.ipAddress ?? null,
+    },
+    deps
+  );
+
+  return { ok: true, id: feedbackId, status: input.status, updatedAt: nowIso };
 }

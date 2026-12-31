@@ -12,6 +12,7 @@ import {
   HelpCircle,
   LockKeyhole,
   Mail,
+  MessageSquareHeart,
   Phone,
   Settings,
   ShieldCheck,
@@ -72,6 +73,13 @@ function ParametresHubView() {
       title: "Mot de passe",
       description: "Recevoir un lien sécurisé pour réinitialiser votre mot de passe",
       meta: "Réinitialisation sécurisée par e-mail",
+    },
+    {
+      href: "/parametres/avis",
+      icon: MessageSquareHeart,
+      title: "Avis et recommandations",
+      description: "Noter ProxyJob, proposer une idée ou signaler un bug à l'équipe",
+      meta: "Envoyé directement à l'espace Admin",
     },
   ];
 

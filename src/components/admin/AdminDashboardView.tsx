@@ -1,20 +1,42 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertOctagon,
+  BarChart3,
   Briefcase,
   CheckCircle2,
   Coins,
+  LineChart,
+  MessageSquareHeart,
   RefreshCw,
   ShieldAlert,
+  TrendingDown,
+  TrendingUp,
   Users,
 } from "lucide-react";
 import { adminFetch, formatMoneyAmount, type AdminSessionProfile } from "@/lib/admin-client";
 
+type PeriodUnit = "day" | "month" | "year";
+type ChartSeriesKey = "signups" | "offers" | "completedOffers" | "reports";
+
+interface TimelinePoint {
+  date: string;
+  label?: string;
+  fullLabel?: string;
+  signups: number;
+  offers: number;
+  completedOffers: number;
+  reports: number;
+}
+
 interface DashboardResponse {
   rangeDays: number;
+  isAllTime?: boolean;
+  periodLabel?: string;
+  granularity?: "day" | "week" | "month" | "quarter" | "year";
+  truncated?: boolean;
   generatedAtIso: string;
   metrics: {
     totalUsers: number;
@@ -35,15 +57,85 @@ interface DashboardResponse {
     cancelledOffers: number;
     totalReports: number;
     pendingReports: number;
+    totalFeedback?: number;
+    pendingFeedback?: number;
+    bugsFeedback?: number;
     revenueByCurrency: Record<string, number> | null;
   };
-  timeline: Array<{
-    date: string;
-    signups: number;
-    offers: number;
-    completedOffers: number;
-    reports: number;
-  }>;
+  periodTotals?: Record<ChartSeriesKey, number>;
+  deltasPct?: Record<ChartSeriesKey, number | null> | null;
+  timeline: TimelinePoint[];
+}
+
+type PeriodQuery =
+  | { kind: "days"; days: number; label: string }
+  | { kind: "custom"; value: number; unit: PeriodUnit }
+  | { kind: "all" };
+
+const PRESET_PERIODS: ReadonlyArray<{ id: string; label: string; query: PeriodQuery }> = [
+  { id: "7d", label: "7j", query: { kind: "days", days: 7, label: "7 derniers jours" } },
+  { id: "30d", label: "30j", query: { kind: "days", days: 30, label: "30 derniers jours" } },
+  { id: "90d", label: "90j", query: { kind: "days", days: 90, label: "90 derniers jours" } },
+  { id: "1y", label: "1 an", query: { kind: "custom", value: 1, unit: "year" } },
+  { id: "18m", label: "18 mois", query: { kind: "custom", value: 18, unit: "month" } },
+  { id: "5y", label: "5 ans", query: { kind: "custom", value: 5, unit: "year" } },
+  { id: "10y", label: "10 ans", query: { kind: "custom", value: 10, unit: "year" } },
+  { id: "all", label: "Tout", query: { kind: "all" } },
+];
+
+const GRANULARITY_LABELS: Record<string, string> = {
+  day: "par jour",
+  week: "par semaine",
+  month: "par mois",
+  quarter: "par trimestre",
+  year: "par année",
+};
+
+const SERIES_META: ReadonlyArray<{
+  key: ChartSeriesKey;
+  label: string;
+  color: string;
+  dotCls: string;
+  barCls: string;
+}> = [
+  { key: "signups", label: "Inscriptions", color: "#2563eb", dotCls: "bg-client-600", barCls: "bg-client-600" },
+  { key: "offers", label: "Demandes", color: "#d97706", dotCls: "bg-amber-500", barCls: "bg-amber-500" },
+  {
+    key: "completedOffers",
+    label: "Terminées",
+    color: "#059669",
+    dotCls: "bg-emerald-600",
+    barCls: "bg-emerald-600",
+  },
+  { key: "reports", label: "Signalements", color: "#e11d48", dotCls: "bg-rose-600", barCls: "bg-rose-500" },
+];
+
+function buildQueryString(q: PeriodQuery): string {
+  if (q.kind === "all") return "period=all";
+  if (q.kind === "custom") return `value=${encodeURIComponent(q.value)}&unit=${encodeURIComponent(q.unit)}`;
+  return `days=${encodeURIComponent(q.days)}`;
+}
+
+function DeltaPill({ delta }: { delta?: number | null }) {
+  if (delta === undefined || delta === null) return null;
+  if (delta === 0) {
+    return (
+      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 tabular-nums">
+        0 %
+      </span>
+    );
+  }
+  const positive = delta > 0;
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+        positive ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+      }`}
+    >
+      {positive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+      {positive ? `+${delta} %` : `${delta} %`}
+    </span>
+  );
 }
 
 export function AdminDashboardView({
@@ -51,19 +143,37 @@ export function AdminDashboardView({
   onNavigateTab,
 }: {
   profile: AdminSessionProfile;
-  onNavigateTab: (tab: "users" | "reports" | "offers" | "finance") => void;
+  onNavigateTab: (tab: "users" | "reports" | "offers" | "finance" | "feedback") => void;
 }) {
-  const [days, setDays] = useState<7 | 30 | 90>(30);
+  const [activePreset, setActivePreset] = useState<string>("30d");
+  const [periodQuery, setPeriodQuery] = useState<PeriodQuery>({
+    kind: "days",
+    days: 30,
+    label: "30 derniers jours",
+  });
+  const [customVal, setCustomVal] = useState("18");
+  const [customUnit, setCustomUnit] = useState<PeriodUnit>("month");
+  const [chartType, setChartType] = useState<"line" | "bar">("line");
+  const [visibleSeries, setVisibleSeries] = useState<Record<ChartSeriesKey, boolean>>({
+    signups: true,
+    offers: true,
+    completedOffers: true,
+    reports: true,
+  });
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (selectedDays: 7 | 30 | 90) => {
+  const load = useCallback(async (q: PeriodQuery) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await adminFetch<DashboardResponse>(`/api/admin/dashboard?days=${selectedDays}`);
+      const res = await adminFetch<DashboardResponse>(
+        `/api/admin/dashboard?${buildQueryString(q)}`
+      );
       setData(res);
+      setHoveredIdx(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erreur lors du chargement des indicateurs.");
     } finally {
@@ -72,12 +182,65 @@ export function AdminDashboardView({
   }, []);
 
   useEffect(() => {
-    void load(days);
-  }, [days, load]);
+    void load(periodQuery);
+  }, [periodQuery, load]);
+
+  function applyCustomPeriod(e: React.FormEvent) {
+    e.preventDefault();
+    const parsed = Math.round(Number(customVal));
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 1000) {
+      setError("Saisissez une durée valide entre 1 et 1000.");
+      return;
+    }
+    setActivePreset("custom");
+    setPeriodQuery({ kind: "custom", value: parsed, unit: customUnit });
+  }
+
+  function toggleSeries(key: ChartSeriesKey) {
+    setVisibleSeries((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      if (!Object.values(next).some(Boolean)) return prev;
+      return next;
+    });
+  }
 
   const m = data?.metrics;
-  const maxTimelineVal =
-    data?.timeline.reduce((acc, p) => Math.max(acc, p.signups, p.offers, p.reports), 1) ?? 1;
+  const timeline = useMemo(() => data?.timeline ?? [], [data]);
+  const activeSeriesList = SERIES_META.filter((s) => visibleSeries[s.key]);
+
+  const maxVal = useMemo(() => {
+    let max = 1;
+    for (const pt of timeline) {
+      for (const s of activeSeriesList) {
+        if (pt[s.key] > max) max = pt[s.key];
+      }
+    }
+    // Arrondi propre au palier supérieur divisible par 4
+    if (max <= 4) return 4;
+    const step = Math.ceil(max / 4);
+    return step * 4;
+  }, [timeline, activeSeriesList]);
+
+  const yTicks = [maxVal, Math.round(maxVal * 0.75), Math.round(maxVal * 0.5), Math.round(maxVal * 0.25), 0];
+
+  const hoveredPoint =
+    hoveredIdx !== null && timeline[hoveredIdx] ? timeline[hoveredIdx] : null;
+
+  // Dimensions logiques du graphique SVG responsive
+  const W = 760;
+  const H = 220;
+  const PAD_L = 36;
+  const PAD_R = 16;
+  const PAD_T = 14;
+  const PAD_B = 28;
+  const plotW = W - PAD_L - PAD_R;
+  const plotH = H - PAD_T - PAD_B;
+
+  const getX = (i: number) =>
+    timeline.length <= 1 ? PAD_L + plotW / 2 : PAD_L + (i / (timeline.length - 1)) * plotW;
+  const getY = (val: number) => PAD_T + plotH - (val / maxVal) * plotH;
+
+  const labelStep = Math.max(1, Math.ceil(timeline.length / 8));
 
   return (
     <div className="space-y-5">
@@ -92,33 +255,16 @@ export function AdminDashboardView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-2xl border border-slate-200 bg-white p-1">
-            {([7, 30, 90] as const).map((d) => (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={days === d}
-                onClick={() => setDays(d)}
-                className={`min-h-11 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
-                  days === d ? "bg-client-600 text-white" : "text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                {d}j
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void load(days)}
-            aria-label="Actualiser le tableau de bord"
-            className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Actualiser
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => void load(periodQuery)}
+          aria-label="Actualiser le tableau de bord"
+          className="pj-btn min-h-11 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          Actualiser
+        </button>
       </div>
 
       {error && (
@@ -145,7 +291,7 @@ export function AdminDashboardView({
                 <span>UTILISATEURS TOTAUX</span>
                 <Users className="h-4 w-4 text-client-600" />
               </div>
-              <p className="mt-2 font-display text-2xl font-bold text-slate-900">
+              <p className="mt-2 font-display text-2xl font-bold text-slate-900 tabular-nums">
                 {m.totalUsers.toLocaleString("fr-FR")}
               </p>
               <p className="mt-1 text-xs text-slate-600">
@@ -159,7 +305,7 @@ export function AdminDashboardView({
                 <span>NOUVEAUX INSCRITS</span>
                 <Activity className="h-4 w-4 text-emerald-600" />
               </div>
-              <p className="mt-2 font-display text-2xl font-bold text-slate-900">
+              <p className="mt-2 font-display text-2xl font-bold text-slate-900 tabular-nums">
                 +{m.newThisMonth} <span className="text-xs font-semibold text-slate-500">/ 30j</span>
               </p>
               <p className="mt-1 text-xs text-slate-600">
@@ -176,7 +322,7 @@ export function AdminDashboardView({
                 <span>PRESTATIONS & DEMANDES</span>
                 <Briefcase className="h-4 w-4 text-amber-600" />
               </div>
-              <p className="mt-2 font-display text-2xl font-bold text-slate-900">
+              <p className="mt-2 font-display text-2xl font-bold text-slate-900 tabular-nums">
                 {m.totalOffers.toLocaleString("fr-FR")}
               </p>
               <p className="mt-1 text-xs text-slate-600">
@@ -194,7 +340,7 @@ export function AdminDashboardView({
                 <span>SIGNALEMENTS EN ATTENTE</span>
                 <AlertOctagon className="h-4 w-4 text-rose-600" />
               </div>
-              <p className="mt-2 font-display text-2xl font-bold text-rose-700">
+              <p className="mt-2 font-display text-2xl font-bold text-rose-700 tabular-nums">
                 {m.pendingReports}
               </p>
               <p className="mt-1 text-xs text-slate-600">
@@ -203,11 +349,11 @@ export function AdminDashboardView({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="soft-card flex items-center justify-between p-4">
               <div>
                 <p className="text-xs font-semibold uppercase text-slate-500">Comptes actifs</p>
-                <p className="mt-1 font-display text-xl font-bold text-emerald-700">
+                <p className="mt-1 font-display text-xl font-bold text-emerald-700 tabular-nums">
                   {m.activeUsers}
                 </p>
               </div>
@@ -217,12 +363,32 @@ export function AdminDashboardView({
             <div className="soft-card flex items-center justify-between p-4">
               <div>
                 <p className="text-xs font-semibold uppercase text-slate-500">Suspendus / Bannis</p>
-                <p className="mt-1 font-display text-xl font-bold text-rose-700">
-                  {m.suspendedUsers} <span className="text-xs font-semibold text-slate-400">({m.bannedUsers} bannis)</span>
+                <p className="mt-1 font-display text-xl font-bold text-rose-700 tabular-nums">
+                  {m.suspendedUsers}{" "}
+                  <span className="text-xs font-semibold text-slate-400">({m.bannedUsers} bannis)</span>
                 </p>
               </div>
               <ShieldAlert className="h-6 w-6 text-rose-600" />
             </div>
+
+            {profile.permissions.includes("reports.read") && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab("feedback")}
+                className="soft-card-hover flex items-center justify-between p-4 text-left"
+              >
+                <div>
+                  <p className="text-xs font-semibold uppercase text-slate-500">Avis &amp; bugs</p>
+                  <p className="mt-1 font-display text-xl font-bold text-client-700 tabular-nums">
+                    {m.pendingFeedback ?? 0}{" "}
+                    <span className="text-xs font-semibold text-rose-600">
+                      ({m.bugsFeedback ?? 0} bugs)
+                    </span>
+                  </p>
+                </div>
+                <MessageSquareHeart className="h-6 w-6 text-client-600" />
+              </button>
+            )}
 
             {profile.permissions.includes("finance.read") ? (
               <button
@@ -232,7 +398,7 @@ export function AdminDashboardView({
               >
                 <div>
                   <p className="text-xs font-semibold uppercase text-slate-500">Revenus plateforme</p>
-                  <p className="mt-1 font-display text-lg font-bold text-slate-900">
+                  <p className="mt-1 font-display text-lg font-bold text-slate-900 tabular-nums">
                     {m.revenueByCurrency
                       ? formatMoneyAmount(m.revenueByCurrency.XOF ?? 0, "XOF")
                       : "Accès restreint"}
@@ -253,56 +419,305 @@ export function AdminDashboardView({
             )}
           </div>
 
-          <div className="soft-card p-5">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-sm font-bold text-slate-900">
-                Évolution sur les {days} derniers jours
-              </h3>
-              <div className="flex flex-wrap gap-3 text-[11px] font-semibold text-slate-600">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-client-600" /> Inscriptions
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Demandes
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Signalements
-                </span>
+          {/* ── Graphe d'évolution périodique illimité & détaillé ── */}
+          <section className="soft-card space-y-4 p-4 sm:p-5">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  Évolution : {data?.periodLabel ?? `${data?.rangeDays ?? 30} derniers jours`}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Regroupement automatique{" "}
+                  <strong>{GRANULARITY_LABELS[data?.granularity ?? "day"] ?? "par jour"}</strong>{" "}
+                  ({timeline.length} points)
+                  {data?.truncated && (
+                    <span className="ml-2 text-amber-700 font-semibold">
+                      · plafond de lecture atteint (5 000 docs)
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              <div className="inline-flex self-start rounded-2xl border border-slate-200 bg-slate-50 p-1">
+                <button
+                  type="button"
+                  aria-pressed={chartType === "line"}
+                  onClick={() => setChartType("line")}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    chartType === "line" ? "bg-white text-client-700 shadow-xs" : "text-slate-600"
+                  }`}
+                >
+                  <LineChart className="h-3.5 w-3.5" /> Courbes
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={chartType === "bar"}
+                  onClick={() => setChartType("bar")}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    chartType === "bar" ? "bg-white text-client-700 shadow-xs" : "text-slate-600"
+                  }`}
+                >
+                  <BarChart3 className="h-3.5 w-3.5" /> Barres
+                </button>
               </div>
             </div>
 
-            <div className="flex h-36 items-end gap-1 overflow-x-auto pb-1">
-              {data?.timeline.map((pt) => {
-                const signupH = Math.max(4, Math.round((pt.signups / maxTimelineVal) * 100));
-                const offerH = Math.max(4, Math.round((pt.offers / maxTimelineVal) * 100));
-                const reportH = Math.max(2, Math.round((pt.reports / maxTimelineVal) * 100));
-                return (
-                  <div
-                    key={pt.date}
-                    title={`${pt.date} : ${pt.signups} inscrits, ${pt.offers} demandes, ${pt.reports} signalements`}
-                    className="flex min-w-[0.875rem] flex-1 flex-col items-center gap-1"
+            {/* Raccourcis + Barre personnalisée illimitée */}
+            <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-100 bg-slate-50/80 p-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-wrap gap-1.5">
+                {PRESET_PERIODS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={activePreset === preset.id}
+                    onClick={() => {
+                      setActivePreset(preset.id);
+                      setPeriodQuery(preset.query);
+                    }}
+                    className={`min-h-9 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      activePreset === preset.id
+                        ? "bg-client-600 text-white shadow-xs"
+                        : "bg-white text-slate-700 ring-1 ring-slate-200/80 hover:bg-slate-100"
+                    }`}
                   >
-                    <div className="flex h-28 w-full items-end justify-center gap-0.5">
-                      <div
-                        style={{ height: `${pt.signups > 0 ? signupH : 4}%` }}
-                        className="w-1.5 rounded-t bg-client-600/85"
-                      />
-                      <div
-                        style={{ height: `${pt.offers > 0 ? offerH : 4}%` }}
-                        className="w-1.5 rounded-t bg-amber-500/85"
-                      />
-                      {pt.reports > 0 && (
-                        <div
-                          style={{ height: `${reportH}%` }}
-                          className="w-1.5 rounded-t bg-rose-500"
-                        />
-                      )}
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <form onSubmit={applyCustomPeriod} className="flex flex-wrap items-center gap-1.5">
+                <label htmlFor="dash-custom-val" className="text-[11px] font-semibold text-slate-600">
+                  Personnalisé :
+                </label>
+                <input
+                  id="dash-custom-val"
+                  type="number"
+                  min={1}
+                  max={1000}
+                  value={customVal}
+                  onChange={(e) => setCustomVal(e.target.value)}
+                  className="min-h-9 w-20 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 tabular-nums"
+                />
+                <select
+                  aria-label="Unité de période"
+                  value={customUnit}
+                  onChange={(e) => setCustomUnit(e.target.value as PeriodUnit)}
+                  className="min-h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700"
+                >
+                  <option value="day">jours</option>
+                  <option value="month">mois</option>
+                  <option value="year">ans</option>
+                </select>
+                <button
+                  type="submit"
+                  className="min-h-9 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
+                >
+                  Appliquer
+                </button>
+              </form>
+            </div>
+
+            {/* Synthèse chiffrée de la période + filtres de séries */}
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              {SERIES_META.map((s) => {
+                const enabled = visibleSeries[s.key];
+                const total = data?.periodTotals?.[s.key] ?? 0;
+                const delta = data?.deltasPct?.[s.key] ?? null;
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    aria-pressed={enabled}
+                    onClick={() => toggleSeries(s.key)}
+                    className={`rounded-2xl border p-3 text-left transition-colors ${
+                      enabled
+                        ? "border-slate-200 bg-white shadow-2xs"
+                        : "border-slate-100 bg-slate-50 opacity-50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                        <span className={`h-2.5 w-2.5 rounded-full ${s.dotCls}`} />
+                        {s.label}
+                      </span>
+                      <DeltaPill delta={delta} />
                     </div>
-                  </div>
+                    <p className="mt-1 font-display text-lg font-bold text-slate-900 tabular-nums">
+                      {total.toLocaleString("fr-FR")}
+                    </p>
+                  </button>
                 );
               })}
             </div>
-          </div>
+
+            {/* Zone détail du point sélectionné */}
+            <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
+              {hoveredPoint ? (
+                <>
+                  <strong className="text-slate-900">
+                    {hoveredPoint.fullLabel ?? hoveredPoint.date}
+                  </strong>
+                  {activeSeriesList.map((s) => (
+                    <span key={s.key} className="inline-flex items-center gap-1 tabular-nums">
+                      <span className={`h-2 w-2 rounded-full ${s.dotCls}`} />
+                      {s.label} : <strong className="text-slate-900">{hoveredPoint[s.key]}</strong>
+                    </span>
+                  ))}
+                </>
+              ) : (
+                <span>Survolez ou touchez un point du graphique pour afficher le détail exact.</span>
+              )}
+            </div>
+
+            {/* Rendu SVG responsive */}
+            {timeline.length > 0 && (
+              <div className="w-full overflow-x-auto">
+                {chartType === "line" ? (
+                  <svg
+                    viewBox={`0 0 ${W} ${H}`}
+                    className="h-60 w-full min-w-[540px] select-none"
+                    role="img"
+                    aria-label="Graphique d'évolution des indicateurs ProxyJob"
+                    onMouseLeave={() => setHoveredIdx(null)}
+                  >
+                    {/* Grille Y + graduations */}
+                    {yTicks.map((tick) => {
+                      const y = getY(tick);
+                      return (
+                        <g key={tick}>
+                          <line
+                            x1={PAD_L}
+                            y1={y}
+                            x2={W - PAD_R}
+                            y2={y}
+                            stroke="#e2e8f0"
+                            strokeDasharray={tick === 0 ? undefined : "3 3"}
+                          />
+                          <text
+                            x={PAD_L - 8}
+                            y={y + 4}
+                            textAnchor="end"
+                            fontSize="10"
+                            fill="#64748b"
+                          >
+                            {tick}
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    {/* Ligne verticale survol */}
+                    {hoveredIdx !== null && (
+                      <line
+                        x1={getX(hoveredIdx)}
+                        y1={PAD_T}
+                        x2={getX(hoveredIdx)}
+                        y2={PAD_T + plotH}
+                        stroke="#94a3b8"
+                        strokeDasharray="2 2"
+                      />
+                    )}
+
+                    {/* Séries en courbes */}
+                    {activeSeriesList.map((s) => {
+                      const pts = timeline.map((pt, i) => `${getX(i)},${getY(pt[s.key])}`).join(" ");
+                      return (
+                        <g key={s.key}>
+                          <polyline
+                            fill="none"
+                            stroke={s.color}
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            points={pts}
+                          />
+                          {timeline.length <= 45 &&
+                            timeline.map((pt, i) => (
+                              <circle
+                                key={`${s.key}-${pt.date}`}
+                                cx={getX(i)}
+                                cy={getY(pt[s.key])}
+                                r={hoveredIdx === i ? 4.5 : 2.5}
+                                fill="#ffffff"
+                                stroke={s.color}
+                                strokeWidth="2"
+                              />
+                            ))}
+                        </g>
+                      );
+                    })}
+
+                    {/* Zones de survol / clic */}
+                    {timeline.map((pt, i) => {
+                      const x = getX(i);
+                      const colW = timeline.length <= 1 ? plotW : plotW / (timeline.length - 1);
+                      return (
+                        <g key={`hit-${pt.date}`}>
+                          <rect
+                            x={Math.max(PAD_L, x - colW / 2)}
+                            y={PAD_T}
+                            width={colW}
+                            height={plotH}
+                            fill="transparent"
+                            onMouseEnter={() => setHoveredIdx(i)}
+                            onClick={() => setHoveredIdx(i)}
+                            style={{ cursor: "pointer" }}
+                          />
+                          {(i % labelStep === 0 || i === timeline.length - 1) && (
+                            <text
+                              x={x}
+                              y={H - 8}
+                              textAnchor="middle"
+                              fontSize="10"
+                              fill="#64748b"
+                            >
+                              {pt.label ?? pt.date.slice(5)}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                ) : (
+                  <div className="flex h-52 min-w-[540px] items-end gap-1 border-b border-slate-200 px-2 pb-1">
+                    {timeline.map((pt, i) => (
+                      <button
+                        key={pt.date}
+                        type="button"
+                        onMouseEnter={() => setHoveredIdx(i)}
+                        onClick={() => setHoveredIdx(i)}
+                        title={`${pt.fullLabel ?? pt.date} — ${activeSeriesList
+                          .map((s) => `${s.label}: ${pt[s.key]}`)
+                          .join(", ")}`}
+                        className={`flex h-full flex-1 flex-col items-center justify-end gap-1 rounded-t px-0.5 transition-colors ${
+                          hoveredIdx === i ? "bg-slate-100" : "hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex h-40 w-full items-end justify-center gap-0.5">
+                          {activeSeriesList.map((s) => {
+                            const hPct =
+                              pt[s.key] > 0 ? Math.max(5, Math.round((pt[s.key] / maxVal) * 100)) : 0;
+                            return (
+                              <span
+                                key={s.key}
+                                style={{ height: `${hPct}%` }}
+                                className={`w-full max-w-2.5 rounded-t ${s.barCls}`}
+                              />
+                            );
+                          })}
+                        </div>
+                        <span className="h-4 truncate text-[9px] text-slate-500">
+                          {i % labelStep === 0 || i === timeline.length - 1
+                            ? pt.label ?? pt.date.slice(5)
+                            : ""}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
         </>
       ) : null}
     </div>

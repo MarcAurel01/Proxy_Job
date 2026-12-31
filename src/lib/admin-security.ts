@@ -86,6 +86,7 @@ export type AdminAuditAction =
   | "users.ban"
   | "users.delete_permanent"
   | "reports.update"
+  | "feedback.update"
   | "offers.moderate"
   | "finance.adjustment"
   | "config.update"

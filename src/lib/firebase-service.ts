@@ -357,6 +357,39 @@ export async function waitForAuthUser(): Promise<FirebaseUser | null> {
   return auth.currentUser;
 }
 
+/**
+ * Déclenche une seule fois par session navigateur le message de bienvenue serveur
+ * (notification interne `welcome_${uid}` + e-mail de bienvenue idempotent si Resend configuré).
+ */
+export async function triggerWelcomeOnce(): Promise<void> {
+  if (typeof window === "undefined") return;
+  const fbUser = await waitForAuthUser();
+  if (!fbUser || isEmailVerificationPending(fbUser)) return;
+  const apiBase = getAdminApiBaseUrl();
+  if (!apiBase) return;
+  const flagKey = `pj_welcome_sent_${fbUser.uid}`;
+  try {
+    if (window.sessionStorage.getItem(flagKey) === "1") return;
+    window.sessionStorage.setItem(flagKey, "1");
+  } catch {
+    // sessionStorage bloqué : continue sans bloquer l'UX
+  }
+  try {
+    const idToken = await fbUser.getIdToken();
+    await fetch(`${apiBase}/api/public/welcome`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+      cache: "no-store",
+    });
+  } catch {
+    // Non bloquant : sera retenté lors de la prochaine session
+  }
+}
+
 // ── Inscription Client Firebase ─────────────────────────────
 export async function registerFirebase(params: {
   name: string;

@@ -1739,3 +1739,233 @@ export async function updateAdminFeedback(
 
   return { ok: true, id: feedbackId, status: input.status, updatedAt: nowIso };
 }
+
+// ---------------------------------------------------------------------------
+// CENTRE DE NOTIFICATIONS & ALERTES ADMIN
+// ---------------------------------------------------------------------------
+
+export async function getAdminNotifications(
+  actor: VerifiedAdminContext,
+  options: { category?: string; limit?: number; nowMs?: number } = {},
+  deps: AdminServerDeps = getDefaultAdminServerDeps()
+) {
+  assertPerm(actor, "dashboard.read");
+  const nowMs = options.nowMs ?? Date.now();
+  const dayAgoMs = nowMs - 86_400_000;
+  const weekAgoMs = nowMs - 7 * 86_400_000;
+  const monthAgoMs = nowMs - 30 * 86_400_000;
+  const limitCount = Math.min(Math.max(Number(options.limit) || 60, 1), 150);
+
+  const canReadReports = hasAdminPermission(actor.role, "reports.read");
+  const canReadAudit = hasAdminPermission(actor.role, "audit.read");
+  const canReadOffers = hasAdminPermission(actor.role, "offers.read");
+  const canReadUsers = hasAdminPermission(actor.role, "users.read");
+
+  const [regSnap, usersSnap, reportsSnap, feedbackSnap, offersSnap, auditSnap] = await Promise.all([
+    deps.db.collection("adminRegistry").doc(actor.uid).get(),
+    canReadUsers ? deps.db.collection("users").limit(1000).get() : Promise.resolve(null),
+    canReadReports ? deps.db.collection("reports").limit(300).get() : Promise.resolve(null),
+    canReadReports ? deps.db.collection("appFeedback").limit(300).get() : Promise.resolve(null),
+    canReadOffers ? deps.db.collection("offers").limit(300).get() : Promise.resolve(null),
+    canReadAudit ? deps.db.collection("adminAuditLogs").limit(150).get() : Promise.resolve(null),
+  ]);
+
+  const lastNotifReadAt =
+    regSnap.exists && typeof (regSnap.data() as Record<string, unknown>)?.lastNotifReadAt === "string"
+      ? String((regSnap.data() as Record<string, unknown>).lastNotifReadAt)
+      : null;
+  const lastReadMs = parseDateMs(lastNotifReadAt) ?? 0;
+
+  let signups24h = 0;
+  let signups7d = 0;
+  let signups30d = 0;
+  let pendingReports = 0;
+  let pendingFeedback = 0;
+  let newBugs = 0;
+  let openOffers = 0;
+  let disputedOffers = 0;
+
+  const items: Array<{
+    id: string;
+    category: "users" | "reports" | "feedback" | "offers" | "audit";
+    severity: "info" | "warning" | "critical";
+    title: string;
+    detail: string;
+    createdAt: string;
+    unread: boolean;
+    targetTab: "users" | "reports" | "feedback" | "offers" | "audit";
+  }> = [];
+
+  if (usersSnap) {
+    const recentUsers: Array<{ id: string; name: string; pj: string; createdAt: string; ms: number }> = [];
+    for (const doc of usersSnap.docs) {
+      const d = doc.data() as Record<string, unknown>;
+      const ms = parseDateMs(d.createdAt);
+      if (ms === null) continue;
+      if (ms >= dayAgoMs) signups24h++;
+      if (ms >= weekAgoMs) signups7d++;
+      if (ms >= monthAgoMs) signups30d++;
+      recentUsers.push({
+        id: doc.id,
+        name: String(d.name ?? "Nouveau membre"),
+        pj: typeof d.proxyjob_id === "string" ? d.proxyjob_id : "",
+        createdAt: String(d.createdAt ?? ""),
+        ms,
+      });
+    }
+    recentUsers.sort((a, b) => b.ms - a.ms);
+    for (const u of recentUsers.slice(0, 15)) {
+      items.push({
+        id: `user_${u.id}`,
+        category: "users",
+        severity: "info",
+        title: `Nouvel inscrit : ${u.name}`,
+        detail: u.pj ? `Identifiant ${u.pj}` : "Compte créé sur ProxyJob",
+        createdAt: u.createdAt,
+        unread: u.ms > lastReadMs,
+        targetTab: "users",
+      });
+    }
+  }
+
+  if (reportsSnap) {
+    for (const doc of reportsSnap.docs) {
+      const d = doc.data() as Record<string, unknown>;
+      const st = String(d.status ?? "nouveau");
+      if (st === "open" || st === "new" || st === "nouveau" || st === "en_examen" || st === "en_attente") {
+        pendingReports++;
+      }
+      const ms = parseDateMs(d.createdAt) ?? 0;
+      const reason = String(d.reason ?? "Signalement utilisateur").slice(0, 140);
+      items.push({
+        id: `report_${doc.id}`,
+        category: "reports",
+        severity: "critical",
+        title: `Signalement (${st})`,
+        detail: reason,
+        createdAt: String(d.createdAt ?? ""),
+        unread: ms > lastReadMs,
+        targetTab: "reports",
+      });
+    }
+  }
+
+  if (feedbackSnap) {
+    for (const doc of feedbackSnap.docs) {
+      const d = doc.data() as Record<string, unknown>;
+      const kind = String(d.kind ?? "avis");
+      const st = String(d.status ?? "nouveau");
+      if (st === "nouveau" || st === "en_examen") {
+        pendingFeedback++;
+        if (kind === "bug") newBugs++;
+      }
+      const ms = parseDateMs(d.createdAt) ?? 0;
+      const title = String(d.title ?? "Retour utilisateur");
+      const userName = String(d.userName ?? "Membre");
+      items.push({
+        id: `fb_${doc.id}`,
+        category: "feedback",
+        severity: kind === "bug" ? "warning" : "info",
+        title:
+          kind === "bug"
+            ? `Bug signalé : ${title}`
+            : kind === "recommandation"
+              ? `Recommandation : ${title}`
+              : `Nouvel avis (${d.rating ?? "?"}/5) : ${title}`,
+        detail: `Par ${userName}`,
+        createdAt: String(d.createdAt ?? ""),
+        unread: ms > lastReadMs,
+        targetTab: "feedback",
+      });
+    }
+  }
+
+  if (offersSnap) {
+    for (const doc of offersSnap.docs) {
+      const d = doc.data() as Record<string, unknown>;
+      const st = String(d.status ?? "open");
+      if (st === "open") openOffers++;
+      if (st === "disputed") disputedOffers++;
+      if (st === "disputed" || st === "pending_validation" || st === "open") {
+        const ms = parseDateMs(d.createdAt) ?? 0;
+        items.push({
+          id: `offer_${doc.id}`,
+          category: "offers",
+          severity: st === "disputed" ? "critical" : "info",
+          title:
+            st === "disputed"
+              ? `Litige sur mission : ${String(d.title ?? "Mission")}`
+              : st === "pending_validation"
+                ? `En attente validation : ${String(d.title ?? "Mission")}`
+                : `Nouvelle mission : ${String(d.title ?? "Mission")}`,
+          detail: `${String(d.category ?? "Service")} · ${String(d.city ?? "Zone non précisée")}`,
+          createdAt: String(d.createdAt ?? ""),
+          unread: ms > lastReadMs,
+          targetTab: "offers",
+        });
+      }
+    }
+  }
+
+  if (auditSnap) {
+    const CRITICAL_ACTIONS = new Set([
+      "users.suspend",
+      "users.ban",
+      "users.delete_permanent",
+      "admin.role_assign",
+      "admin.emergency_lockdown",
+      "config.update_critical",
+    ]);
+    for (const doc of auditSnap.docs) {
+      const d = doc.data() as Record<string, unknown>;
+      const act = String(d.action ?? "");
+      if (!CRITICAL_ACTIONS.has(act)) continue;
+      const iso = String(d.occurredAtIso ?? "");
+      const ms = parseDateMs(iso) ?? 0;
+      items.push({
+        id: `audit_${doc.id}`,
+        category: "audit",
+        severity: "warning",
+        title: `Action sensible : ${act}`,
+        detail: String(d.reason ?? "Action enregistrée dans le journal d'audit").slice(0, 140),
+        createdAt: iso,
+        unread: ms > lastReadMs,
+        targetTab: "audit",
+      });
+    }
+  }
+
+  items.sort((a, b) => (b.createdAt > a.createdAt ? 1 : -1));
+  const unreadCount = items.filter((i) => i.unread).length;
+  const catFilter = options.category?.trim();
+  const filtered = catFilter ? items.filter((i) => i.category === catFilter) : items;
+
+  return {
+    unreadCount,
+    lastNotifReadAt,
+    summary: {
+      signups24h,
+      signups7d,
+      signups30d,
+      pendingReports,
+      pendingFeedback,
+      newBugs,
+      openOffers,
+      disputedOffers,
+    },
+    items: filtered.slice(0, limitCount),
+  };
+}
+
+export async function markAdminNotificationsRead(
+  actor: VerifiedAdminContext,
+  deps: AdminServerDeps = getDefaultAdminServerDeps()
+) {
+  assertPerm(actor, "dashboard.read");
+  const nowIso = new Date().toISOString();
+  await deps.db.collection("adminRegistry").doc(actor.uid).set(
+    { lastNotifReadAt: nowIso },
+    { merge: true }
+  );
+  return { ok: true, lastNotifReadAt: nowIso };
+}

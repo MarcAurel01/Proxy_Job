@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
+  Bell,
   Briefcase,
   Coins,
   FileSearch,
@@ -20,11 +21,12 @@ import {
   X,
 } from "lucide-react";
 import { ProxyJobIdBadge } from "@/components/ProxyJobIdBadge";
-import type { AdminSessionProfile } from "@/lib/admin-client";
+import { adminFetch, type AdminSessionProfile } from "@/lib/admin-client";
 import type { AdminPermission } from "@/lib/admin-security";
 import { AdminAuthGate } from "@/components/admin/AdminAuthGate";
 import { AdminDashboardView } from "@/components/admin/AdminDashboardView";
 import { AdminFeedbackView } from "@/components/admin/AdminFeedbackView";
+import { AdminNotificationsView } from "@/components/admin/AdminNotificationsView";
 import {
   AdminOffersView,
   AdminReportsView,
@@ -40,6 +42,7 @@ import {
 
 type AdminSection =
   | "dashboard"
+  | "notifications"
   | "users"
   | "reports"
   | "feedback"
@@ -59,6 +62,7 @@ interface NavItem {
 
 const NAV_ITEMS: readonly NavItem[] = [
   { id: "dashboard", label: "Vue d'ensemble", icon: LayoutDashboard, requiredPerm: "dashboard.read" },
+  { id: "notifications", label: "Notifications", icon: Bell, requiredPerm: "dashboard.read" },
   { id: "users", label: "Utilisateurs", icon: Users, requiredPerm: "users.read" },
   { id: "reports", label: "Signalements", icon: Flag, requiredPerm: "reports.read" },
   { id: "feedback", label: "Avis & bugs", icon: MessageSquareHeart, requiredPerm: "reports.read" },
@@ -82,7 +86,22 @@ function AdminBackofficeShell({
   const [section, setSection] = useState<AdminSection>("dashboard");
   const [globalSearch, setGlobalSearch] = useState("");
   const [usersQuery, setUsersQuery] = useState("");
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
   const mobileDrawerRef = useRef<HTMLDialogElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    adminFetch<{ unreadCount: number }>("/api/admin/notifications?limit=1")
+      .then((res) => {
+        if (active && typeof res.unreadCount === "number") {
+          setUnreadAlerts(res.unreadCount);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const visibleNav = NAV_ITEMS.filter(
     (item) => !item.requiredPerm || profile.permissions.includes(item.requiredPerm)
@@ -136,6 +155,11 @@ function AdminBackofficeShell({
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{item.label}</span>
+                {item.id === "notifications" && unreadAlerts > 0 && (
+                  <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                    {unreadAlerts > 99 ? "99+" : unreadAlerts}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -232,6 +256,12 @@ function AdminBackofficeShell({
             <AdminDashboardView
               profile={profile}
               onNavigateTab={(t) => selectSection(t)}
+            />
+          )}
+          {section === "notifications" && (
+            <AdminNotificationsView
+              onNavigateTab={(t) => selectSection(t)}
+              onUnreadChange={setUnreadAlerts}
             />
           )}
           {section === "users" && (

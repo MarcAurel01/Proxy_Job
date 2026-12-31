@@ -22,7 +22,7 @@ import {
 import { doc, getDoc } from "firebase/firestore";
 import { firestore } from "@/lib/firebase";
 import { clearStoredLocation, syncLocationFromUser } from "@/lib/location";
-import { subscribePresenceSession } from "@/lib/firebase-service";
+import { subscribePresenceSession, triggerWelcomeOnce } from "@/lib/firebase-service";
 import type { MeResponse, Space } from "@/lib/types";
 import { Avatar, SkeletonAppLayout } from "@/components/ui";
 import {
@@ -112,10 +112,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh]);
 
-  // Maintien temps réel du statut En ligne / Hors ligne dans Firebase RTDB (uniquement comptes vérifiés)
+  // Maintien temps réel du statut En ligne / Hors ligne + message de bienvenue unique
   const presenceUid = me && !me.emailVerificationRequired ? me.user?.id : undefined;
   useEffect(() => {
     if (!presenceUid) return;
+    void triggerWelcomeOnce();
     return subscribePresenceSession(presenceUid);
   }, [presenceUid]);
 

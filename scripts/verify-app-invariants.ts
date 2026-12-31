@@ -161,4 +161,14 @@ check("Module Avis & recommandations + graphe illimité présents", () => {
   assert.match(dashTxt, /listAdminFeedback/, "listAdminFeedback manquant dans admin-ops.server.ts");
 });
 
+check("Centre Notifications Admin + Bienvenue serveur présents", () => {
+  const opsTxt = fs.readFileSync(path.join(root, "src/lib/admin-ops.server.ts"), "utf8");
+  assert.match(opsTxt, /getAdminNotifications/, "getAdminNotifications manquant");
+  assert.match(opsTxt, /markAdminNotificationsRead/, "markAdminNotificationsRead manquant");
+  assert.ok(fs.existsSync(path.join(root, "src/app/api/admin/notifications/route.ts")));
+  assert.ok(fs.existsSync(path.join(root, "src/app/api/public/welcome/route.ts")));
+  const shellTxt = fs.readFileSync(path.join(root, "src/components/AppShell.tsx"), "utf8");
+  assert.match(shellTxt, /triggerWelcomeOnce/, "triggerWelcomeOnce non branché dans AppShell");
+});
+
 console.log(`\nALL_APP_INVARIANTS_PASSED (${passed}/${passed})`);
